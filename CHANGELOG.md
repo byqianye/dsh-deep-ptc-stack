@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## 未发布
+
+**修复：装进桌面端后整个应用起不来（client-modules 判同一包有两个来源）**
+
+- 现象：`dsh: startup failed: 1 required plugin did not activate`，根因行是
+  `client-modules: package dsh-deep-ptc-stack resolves from multiple active Loader sources:
+  "dsh-deep-ptc-stack" from <profile>/, "<profile>/node_modules/dsh-deep-ptc-stack/lib/uninstall-guard.mjs" from <profile>/`。
+- 原因：`@deepseek-ai/dsh-client-modules` 按 **Loader 行**解析最近的 package.json
+  （`lib/index.js:815-862`），本包声明了 `dsh.client`（浏览器半边），而补丁里有两行
+  指向包内（`dsh-deep-ptc-stack` 与 `./lib/uninstall-guard.mjs`）→ 同一客户端包出现两个
+  来源，`reconcilePackage` 直接 throw（`:946-951`），modules 判定启动失败。
+- 修法：守卫挪到 `lib/uninstall-guard/index.mjs`，并给它配一个**不带 `dsh.client`** 的
+  `lib/uninstall-guard/package.json`。最近的 manifest 换人后，该行不再是客户端来源。
+  补丁行、`exports["./uninstall-guard"]` 同步改路径。
+- 回归测试：`test/fusion.test.mjs` 新增「the guard row resolves outside the client-declaring
+  manifest (one client source)」——按宿主同一套「最近 package.json」规则断言，删掉子目录
+  manifest 或把路径挪回 `lib/` 顶层都会红。
+
 ## 1.0.0
 
 首个版本：把 `dsh-deep-ptc-mode` 与 `dsh-stack` 融合成一个包、一个预设。

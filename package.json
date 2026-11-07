@@ -75,7 +75,7 @@
     "./client": "./lib/client.js",
     "./package.json": "./package.json",
     "./stack-loop": "./lib/stack-loop.mjs",
-    "./uninstall-guard": "./lib/uninstall-guard.mjs",
+    "./uninstall-guard": "./lib/uninstall-guard/index.mjs",
     "./guard-lifecycle": "./lib/guard-lifecycle.mjs"
   },
   "scripts": {

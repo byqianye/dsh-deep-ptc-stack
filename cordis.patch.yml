@@ -13,8 +13,15 @@
 #
 # `insert[].name` 的相对路径以**patch 文件所在目录**（即包目录）为基准被重写成
 # file URL（dsh-app-boot/lib/index.js:4718-4725 的 anchorInsertedPluginNames），
-# 所以 `./lib/uninstall-guard.mjs` 是对的。本包不使用 cordis:include，因此不存在
-# 「include 的 config.path 按 profile 目录解析」那类路径歧义。
+# 所以 `./lib/uninstall-guard/index.mjs` 是对的。本包不使用 cordis:include，因此
+# 不存在「include 的 config.path 按 profile 目录解析」那类路径歧义。
+#
+# 守卫必须落在 `lib/uninstall-guard/` 这个自带 package.json 的子目录里，不能挪回
+# `lib/` 顶层：宿主 @deepseek-ai/dsh-client-modules 会把**每一行**解析到最近的
+# package.json，凡是该包声明了 dsh.client（本包有 ./client 浏览器半边），同一包被
+# 第二行引用就抛「resolves from multiple active Loader sources」并让整个桌面端
+# 启动失败（dsh-client-modules/lib/index.js:946-951）。子目录的 package.json 不带
+# dsh.client，这一行因此不是客户端来源。详见 lib/uninstall-guard/index.mjs 头注释。
 - insert:
     - id: deep-ptc-settings
       name: dsh-deep-ptc-stack
@@ -23,7 +30,7 @@
         wslDistribution: ''
 
     - id: deep-ptc-stack-uninstall-guard
-      name: "./lib/uninstall-guard.mjs"
+      name: "./lib/uninstall-guard/index.mjs"
       config:
         presetId: deep-ptc-stack
         fallbackId: standard

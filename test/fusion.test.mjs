@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { persona } from '../lib/persona.mjs'
 import { deriveDeepPtc, PRESET_META } from '../lib/model.mjs'
@@ -147,4 +147,35 @@ test('the package manifest exposes every subpath the derived rows import', () =>
   }
   assert.equal(manifest.name, 'dsh-deep-ptc-stack')
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
+})
+
+test('the guard row resolves outside the client-declaring manifest (one client source)', async () => {
+  // Host rule (dsh-client-modules/lib/index.js:815-862, 946-951): every Loader row is
+  // resolved to its NEAREST package.json, and a package that declares dsh.client may be
+  // the source of exactly one row. This bundle ships a browser half, so a second row
+  // pointing anywhere inside the package root makes the whole host refuse to boot with
+  // "resolves from multiple active Loader sources".
+  const yaml = (await import('js-yaml')).default
+  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  assert.equal(manifest.dsh.client.platform, 'web', 'this bundle is a client package')
+
+  const patch = yaml.load(readFileSync(join(root, 'cordis.patch.yml'), 'utf8'))
+  const rows = patch.flatMap(entry => entry.insert ?? [])
+  const settings = rows.find(row => row.id === 'deep-ptc-settings')
+  const guard = rows.find(row => row.id === 'deep-ptc-stack-uninstall-guard')
+  assert.ok(settings !== undefined && guard !== undefined, 'both profile-root rows are inserted')
+
+  // Row 1 owns the client half: it names the package root.
+  assert.equal(settings.name, manifest.name)
+
+  // Row 2 must land on a manifest that does not declare dsh.client.
+  let dir = dirname(join(root, guard.name))
+  while (!existsSync(join(dir, 'package.json'))) {
+    const parent = dirname(dir)
+    assert.notEqual(parent, dir, 'the guard row resolves to no package at all')
+    dir = parent
+  }
+  const nearest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+  assert.equal(nearest.dsh?.client, undefined)
+  assert.notEqual(nearest.name, manifest.name, 'the guard row must not resolve back to the client package')
 })

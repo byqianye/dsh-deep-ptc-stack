@@ -1,0 +1,7 @@
+{
+  "name": "dsh-deep-ptc-stack-uninstall-guard",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "宿主侧卸载守卫的内部 manifest：最近的 package.json 不含 dsh.client，宿主才不会把它算成 dsh-deep-ptc-stack 的第二个客户端来源。不要单独发布，也不要删。"
+}
