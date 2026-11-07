@@ -1,0 +1,38 @@
+# 协作约定
+
+## 分支策略：只有 `main`
+
+本仓库**只保留 `main` 一个分支**，不创建任何其他分支。
+
+- 不开 `dev` / `develop` / `next` / `release/*` / `feature/*` 之类的长期或临时分支。
+- 改动直接提交到 `main`，小步提交，一个提交一件事。
+- 不建 PR 分支流程。需要评审就在提交信息里写清动机与验证，事后可回溯。
+- 不建 tag 之外的发版分支：发版靠 `npm version` 改 `package.json` 的版本号，
+  版本历史看 [CHANGELOG.md](CHANGELOG.md)。
+
+这条约定是**刻意的**，不是省事：本包每个版本都要能对着某个确定的 `main` 提交
+复现，派生引擎依赖宿主已装的 `ptc.patch.yml`，多一条并行分支就多一份
+「这个改动是相对哪个宿主版本验证的」的歧义。
+
+## 提交信息
+
+第一行说清「改了什么、为什么」，正文列验证方式。不要写「fix bug」「update」。
+
+## 发版
+
+```bash
+npm version patch          # 或 minor / major
+npm publish                # prepack 会跑 check + 126 项测试 + 发布自检
+git push                   # 只推 main
+```
+
+`prepack` 里的三道闸（`scripts/check.mjs`、`node --test`、
+`scripts/prepublish-check.mjs`）任何一道不过，发布就中断。
+
+## 报告问题
+
+本包融合了三个上游 MIT 项目，先看 [NOTICE.md](NOTICE.md) 判断问题该报给谁：
+
+- 派生引擎、运行环境、reachability guard 的问题 → 上游 `lishize20040802-rgb/dsh-deep-ptc-mode`
+- `st-*` 技能正文的问题 → 上游 `aicodeking/deepseek-stack`
+- 融合本身的接线问题（事件适配、技能根、压缩换行、人格合并）→ 本仓库
