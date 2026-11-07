@@ -1,0 +1,142 @@
+{
+  "name": "dsh-deep-ptc-stack",
+  "version": "1.0.0",
+  "description": "深度PTC模式：自适应深度 PTC（动态宿主预设、后台可插话、运行环境选择）+ DeepSeek Stack 的 st-* 循环技能与轮次收尾守卫。一个预设、一个包。",
+  "type": "module",
+  "keywords": [
+    "dsh-plugin",
+    "deepseek-harness",
+    "agent-preset",
+    "ptc",
+    "deep-ptc",
+    "deepseek-stack",
+    "agent-team",
+    "subagent",
+    "background-jobs",
+    "skills",
+    "st-loop"
+  ],
+  "license": "MIT",
+  "author": {
+    "name": "lishize20040802-rgb",
+    "email": "lishize20040802@gmail.com",
+    "url": "https://github.com/lishize20040802-rgb"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/byqianye/dsh-deep-ptc-stack.git"
+  },
+  "homepage": "https://github.com/byqianye/dsh-deep-ptc-stack#readme",
+  "bugs": {
+    "url": "https://github.com/byqianye/dsh-deep-ptc-stack/issues"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "lib",
+    "skills",
+    "compatibility.json",
+    "README.md",
+    "README.zh.md",
+    "CHANGELOG.md",
+    "assets/icon.png",
+    "NOTICE.md",
+    "TEST_REPORT.md"
+  ],
+  "engines": {
+    "node": ">=24",
+    "dsh": ">=0.2.2-rc.1"
+  },
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-settings",
+        "@deepseek-ai/dsh-client-ui-plugin-manager",
+        "@deepseek-ai/dsh-client-ui-commands"
+      ]
+    }
+  },
+  "main": "lib/index.mjs",
+  "exports": {
+    ".": "./lib/index.mjs",
+    "./executor": "./lib/executor.mjs",
+    "./terminal": "./lib/terminal.mjs",
+    "./jobs-tool": "./lib/jobs-tool.mjs",
+    "./ask-user": "./lib/ask-user.mjs",
+    "./guard": "./lib/guard.mjs",
+    "./tool-compatibility": "./lib/tool-compatibility.mjs",
+    "./environment": "./lib/environment.mjs",
+    "./lab": "./lib/lab.mjs",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json",
+    "./stack-loop": "./lib/stack-loop.mjs",
+    "./uninstall-guard": "./lib/uninstall-guard.mjs",
+    "./guard-lifecycle": "./lib/guard-lifecycle.mjs"
+  },
+  "scripts": {
+    "test": "NODE_ENV=development node --test",
+    "check": "node scripts/check.mjs",
+    "check:upstream": "node scripts/check.mjs --upstream",
+    "check:parity": "node scripts/check-parity.mjs",
+    "prepack": "npm run check && npm run test && npm run prepublish:check",
+    "sync:snapshot": "node scripts/sync-snapshot.mjs",
+    "prepublish:check": "node scripts/prepublish-check.mjs",
+    "prepublish:check:registry": "node scripts/prepublish-check.mjs --registry",
+    "audit:conflicts": "node scripts/audit-conflicts.mjs"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/schemastery": "^3.18.4",
+    "@deepseek-ai/dsh-client-ui-renderer": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-ui-settings": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-ui-slots": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-locale": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-web-app": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-base": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-ui-commands": ">=0.2.2-rc.1"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-renderer": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-settings": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-slots": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-locale": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-web-app": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-base": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-commands": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "js-yaml": "4.3.2"
+  },
+  "devDependencies": {
+    "react": "18.3.1",
+    "react-test-renderer": "18.3.1"
+  },
+  "contributors": [
+    {
+      "name": "sunjingzhi",
+      "email": "dlyh@vip.qq.com",
+      "url": "https://github.com/58fly"
+    }
+  ]
+}

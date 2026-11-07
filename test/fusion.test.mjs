@@ -1,0 +1,150 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync, existsSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { persona } from '../lib/persona.mjs'
+import { deriveDeepPtc, PRESET_META } from '../lib/model.mjs'
+import snapshot from '../lib/preset.json' with { type: 'json' }
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const skillsDir = join(root, 'skills')
+
+test('the fusion registers its own preset id, never reusing a source id', () => {
+  assert.equal(PRESET_META.id, 'deep-ptc-stack')
+  // Both source presets keep working side by side; reusing either id would make
+  // the host reject the second registration as a duplicate.
+  assert.notEqual(PRESET_META.id, 'deep-ptc')
+  assert.notEqual(PRESET_META.id, 'dsh-stack')
+  // The co-existence display name carries a suffix so the picker never shows two
+  // identical entries while the old packages are still installed.
+  assert.match(PRESET_META.name, /深度PTC模式/)
+  assert.match(PRESET_META.name, /\(Stack\)/)
+})
+
+test('the skill strategy is unchanged: catalog summaries, bodies load on demand', () => {
+  // The 29 skills ship as directories with SKILL.md, which is exactly what the
+  // host's skill provider discovers. Nothing here preloads a body.
+  const dirs = readdirSync(skillsDir, { withFileTypes: true }).filter(entry => entry.isDirectory())
+  assert.equal(dirs.length, 29, 'all 29 st-* skills ship with the bundle')
+  for (const entry of dirs) {
+    assert.ok(existsSync(join(skillsDir, entry.name, 'SKILL.md')), `${entry.name} has a SKILL.md`)
+  }
+  // No loose .md at the root: a stray file there would be discovered as a
+  // root-level skill and pollute the catalog.
+  const loose = readdirSync(skillsDir, { withFileTypes: true }).filter(entry => entry.isFile())
+  assert.deepEqual(loose, [], 'no loose files at the skills root')
+
+  // The catalog cap is raised to 400 because the routing clause ("Use when …")
+  // sits at the END of these descriptions; a tighter cap would cut it off.
+  const { preset } = deriveDeepPtc(snapshot, { stackSkillsDir: skillsDir })
+  const catalog = preset.plugins.find(row => row.id === 'tool-skill')
+  assert.equal(catalog.config.catalogDescriptionMaxLength, 400)
+
+  // The skill provider is reconfigured additively; the bundled default root is
+  // left alone (bundledSkillDir would REPLACE the deployment default).
+  const skills = preset.plugins.find(row => row.id === 'skill-filesystem')
+  assert.deepEqual(skills.config.customSkillDirs, [skillsDir])
+  assert.equal('bundledSkillDir' in skills.config, false)
+})
+
+test('a missing skills directory skips the root instead of inventing a row', () => {
+  const { preset, report } = deriveDeepPtc(structuredClone(snapshot), {})
+  const skills = preset.plugins.find(row => row.id === 'skill-filesystem')
+  // No directory supplied -> the official row is untouched, not duplicated.
+  assert.equal(skills.config, undefined)
+  assert.equal(preset.plugins.filter(row => row.id === 'skill-filesystem').length, 1)
+  assert.match(report.skipped.join(' '), /stackSkillsDir/)
+})
+
+test('a preset without an official skill row warns instead of adding one', () => {
+  const upstream = structuredClone(snapshot)
+  upstream.plugins = upstream.plugins.filter(row => row.id !== 'skill-filesystem')
+  const { preset, report } = deriveDeepPtc(upstream, { stackSkillsDir: skillsDir })
+  // The reason this matters: a pushed row would start a SECOND provider with
+  // includeDefaultRoots defaulting to true, mounting a deployment default root.
+  assert.equal(preset.plugins.some(row => row.id === 'skill-filesystem'), false)
+  assert.match(report.skipped.join(' '), /skill-filesystem row/)
+})
+
+test('compaction is handed to dsh-live-compact without touching the group realm', () => {
+  const { preset, report } = deriveDeepPtc(structuredClone(snapshot), { stackSkillsDir: skillsDir })
+  const group = preset.plugins.find(row => row.id === 'compaction')
+  assert.equal(group.isolate.compaction, true, 'the official realm isolation stays in place')
+  assert.equal(group.isolate.toolResultPruner, true)
+  const engine = group.config.find(row => row.id === 'compaction-basic')
+  assert.equal(engine.name, 'dsh-live-compact')
+  assert.equal(engine.config.thresholdRatio, 0.8)
+  assert.equal(report.compaction, 'dsh-live-compact')
+})
+
+test('the stack loop guard rides beside the reachability guard, not over it', () => {
+  const { preset, report } = deriveDeepPtc(structuredClone(snapshot), { stackSkillsDir: skillsDir })
+  const names = preset.plugins.map(row => row.name)
+  assert.ok(names.includes('dsh-deep-ptc-stack/guard'), 'reachability guard still mounted')
+  assert.ok(names.includes('dsh-deep-ptc-stack/stack-loop'), 'turn guard mounted too')
+  assert.equal(report.stackLoop, true)
+  // Different hook, different plane: one denies a call, the other steers a turn.
+  assert.notEqual('dsh-deep-ptc-stack/guard', 'dsh-deep-ptc-stack/stack-loop')
+})
+
+test('both guards can be turned off independently for diagnosis', () => {
+  const { preset } = deriveDeepPtc(structuredClone(snapshot), { stackSkillsDir: skillsDir, stackLoop: false })
+  assert.equal(preset.plugins.some(row => row.name === 'dsh-deep-ptc-stack/stack-loop'), false)
+  assert.equal(preset.plugins.some(row => row.name === 'dsh-deep-ptc-stack/guard'), true)
+})
+
+test('the merged persona carries every conflict resolution', () => {
+  const text = `${persona().prefix}\n${persona().suffix}`
+  // C1: size decides the ANNOUNCEMENT, never the tracking.
+  assert.match(text, /Five minutes or less/)
+  assert.match(text, /do NOT write a plan message/)
+  assert.match(text, /More than twenty minutes/)
+  // C2: run_code is the only entry point, inner calls obey the same rules.
+  assert.match(text, /only tool you can call directly/)
+  assert.match(text, /inner tool call counts as the same evidence/)
+  // C3: reversible work starts; user-owned unknowns are asked about.
+  assert.match(text, /The user owns:/)
+  assert.match(text, /The tools own inspectable facts/)
+  // C4: unlimited budget is not unlimited verbosity.
+  assert.match(text, /unlimited token budget/)
+  assert.match(text, /not unlimited verbosity/)
+  // C5: tracking and announcing are separate.
+  assert.match(text, /Tracking is not announcing/)
+  // The skill contract stays routing-first and lazy.
+  assert.match(text, /load on demand/)
+  assert.match(text, /st-skill-router/)
+  // The turn guard is announced, so the model knows why it was sent back.
+  assert.match(text, /sends you back to verify/)
+})
+
+test('the persona does not promise a plan message for short work', () => {
+  const text = `${persona().prefix}\n${persona().suffix}`
+  // The naive Stack rule ("more than two steps -> write a numbered plan") must
+  // never appear without the C1 band qualifier, or the model gets two
+  // contradictory orders and alternates between them.
+  const bareRule = /For work with more than two steps, keep a short numbered plan in the todo list\./
+  const banded = /Five minutes or less[\s\S]{0,400}do NOT write a plan message/
+  assert.equal(bareRule.test(text) && !banded.test(text), false)
+  assert.ok(banded.test(text))
+})
+
+test('no source package name leaks into the derived composition', () => {
+  const { preset } = deriveDeepPtc(structuredClone(snapshot), { stackSkillsDir: skillsDir })
+  const serialized = JSON.stringify(preset)
+  assert.equal(serialized.includes('dsh-deep-ptc-mode'), false)
+  assert.equal(serialized.includes('dsh-stack/'), false)
+})
+
+test('the package manifest exposes every subpath the derived rows import', () => {
+  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  const exportsMap = manifest.exports
+  // Each derived row names `<pkg>/<subpath>`; a missing export entry makes the
+  // row throw ERR_PACKAGE_PATH_NOT_EXPORTED and puts the whole preset in broken.
+  for (const id of ['executor', 'terminal', 'jobs-tool', 'ask-user', 'guard', 'tool-compatibility', 'environment', 'lab', 'stack-loop', 'uninstall-guard']) {
+    assert.ok(exportsMap[`./${id}`], `exports ./${id}`)
+    assert.ok(existsSync(join(root, exportsMap[`./${id}`])), `${exportsMap[`./${id}`]} exists`)
+  }
+  assert.equal(manifest.name, 'dsh-deep-ptc-stack')
+  assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
+})

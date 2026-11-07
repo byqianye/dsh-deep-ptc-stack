@@ -1,0 +1,29 @@
+# 深度PTC模式 —— 一个包、一个预设。
+#
+# 这两行都挂在 PROFILE 根，不在预设内部：
+#
+#   1) deep-ptc-settings 注册预设派生器。它 inject `agentPresets`，在 apply 里
+#      读宿主已安装的官方 ptc 预设，派生出 `deep-ptc-stack` 并注册。
+#   2) deep-ptc-stack-uninstall-guard 收悬空指针。宿主把「当前默认预设」记在
+#      profile 的 cordis.patch.yml（agent-preset-registry 的 config.selectedDefault），
+#      这个值只在用户换预设时才改写；插件被停用/卸载时宿主只删 bundles 项，
+#      指针留在原地 → 下一次 presets.resolve() 抛 agent-preset/not-found，
+#      新建会话在模型开始第一步之前就失败。崩溃发生在会话被创建之前，所以
+#      修它的行必须挂在 profile 根，挂在预设里等于修不到。
+#
+# `insert[].name` 的相对路径以**patch 文件所在目录**（即包目录）为基准被重写成
+# file URL（dsh-app-boot/lib/index.js:4718-4725 的 anchorInsertedPluginNames），
+# 所以 `./lib/uninstall-guard.mjs` 是对的。本包不使用 cordis:include，因此不存在
+# 「include 的 config.path 按 profile 目录解析」那类路径歧义。
+- insert:
+    - id: deep-ptc-settings
+      name: dsh-deep-ptc-stack
+      config:
+        environment: auto
+        wslDistribution: ''
+
+    - id: deep-ptc-stack-uninstall-guard
+      name: "./lib/uninstall-guard.mjs"
+      config:
+        presetId: deep-ptc-stack
+        fallbackId: standard
