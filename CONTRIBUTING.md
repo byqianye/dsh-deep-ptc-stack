@@ -14,6 +14,21 @@
 复现，派生引擎依赖宿主已装的 `ptc.patch.yml`，多一条并行分支就多一份
 「这个改动是相对哪个宿主版本验证的」的歧义。
 
+### 这条约定由 hook 强制，不只是文档
+
+GitHub 的分支保护对 **private** 仓库要 Pro 订阅（REST 会返回
+`Upgrade to GitHub Pro or make this repository public`），所以拒绝点放在推送前：
+
+```bash
+git config core.hooksPath hooks     # 本仓库已设；clone 后需自己执行一次
+```
+
+`hooks/pre-push` 遇到任何非 `main` 的分支引用（含删除 `main`）都会拒绝并打印
+原因。实测有效：建一个 `test-should-be-blocked` 分支推送会被拦下。
+
+它只是本地闸——`--no-verify` 能绕过，所以这是**约定 + 提醒**，不是安全边界。
+真正的保证是你我都遵守这条规则。
+
 ## 提交信息
 
 第一行说清「改了什么、为什么」，正文列验证方式。不要写「fix bug」「update」。

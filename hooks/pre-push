@@ -1,0 +1,24 @@
+#!/bin/sh
+# 只有一个 main 分支。
+#
+# 这条约定的落地形式是 hook 而不是文档：GitHub 的分支保护对 private 仓库要
+# Pro 订阅（REST 返回 403 "Upgrade to GitHub Pro"），所以把拒绝点放在推送前，
+# 它对任何 clone 都生效（配合 core.hooksPath，见 CONTRIBUTING.md）。
+#
+# 读取 stdin 的格式：`<local ref> <local sha> <remote ref> <remote sha>`，
+# 删除分支时 local sha 是全零。
+zero="0000000000000000000000000000000000000000"
+status=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ -z "$remote_ref" ] && continue
+  case "$remote_ref" in
+    refs/heads/main) continue ;;
+    refs/heads/*)
+      echo "拒绝：本仓库只保留 main 分支，不能推送 $remote_ref" >&2
+      echo "      改动直接提交到 main（见 CONTRIBUTING.md）。" >&2
+      status=1
+      ;;
+    *) continue ;;
+  esac
+done
+exit $status
