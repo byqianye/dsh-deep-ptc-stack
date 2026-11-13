@@ -1,131 +1,202 @@
-# dsh-deep-ptc-stack — 深度PTC模式
+# dsh-deep-ptc-stack — Deep PTC Mode
 
-`dsh-deep-ptc-mode`（动态派生宿主 PTC 预设、运行环境可选、后台可插话）与
-`dsh-stack`（29 个 st-* 循环技能、轮次收尾守卫）融合成**一个包、一个预设**。
+Fuses `dsh-deep-ptc-mode` (a dynamically derived host PTC preset, selectable shells,
+interruptible background jobs) with `dsh-stack` (29 st-* loop skills and a turn-ending
+guard) into **one package, one preset**.
 
-- 预设 id：`deep-ptc-stack`
-- 显示名：`深度PTC模式 (Stack)`（共存期后缀，见下）
-- 骨架：deep-ptc 的**运行时派生**引擎 —— 宿主升级，预设跟着走
-- 技能：29 个 st-* 原样随包，**路由式按需加载**，不预加载正文
+- Preset id: `deep-ptc-stack`
+- Display name: `深度PTC模式 (Stack)` — the `(Stack)` suffix is a co-existence marker, see below
+- Skeleton: deep-ptc's **derived-at-runtime** engine (currently aligned with upstream 1.9.3) —
+  the host upgrades, the preset follows
+- Skills: 29 st-* shipped verbatim, **loaded on demand through a router**, never preloaded
+- Side panel: subagents, background jobs, output files and SSH connections, opened from the
+  capsule under the composer
 
-## 为什么以 deep-ptc 为骨架
+## Why the skeleton is deep-ptc
 
-两边的根本差异不在功能，在**预设怎么产生**：
+The two sides differ not in features but in **how the preset comes to exist**:
 
-- `dsh-deep-ptc-mode` 读**已安装宿主**的官方 `ptc.patch.yml`，逐行改写后注册。
-  宿主升级 → 官方预设变 → 它跟着变。
-- `dsh-stack` 把全部行写死在 `preset/agent.cordis.yml`。宿主加行它不跟。
+- `dsh-deep-ptc-mode` reads the official `ptc.patch.yml` of the **installed host**, rewrites
+  it row by row, and registers the result. Host upgrade → official preset changes → it follows.
+- `dsh-stack` hard-codes every row in `preset/agent.cordis.yml`. When the host adds a row it
+  does not follow.
 
-融合选前者当骨架，是因为 stack 提供的两样东西（技能目录、`st-loop.mjs`）
-都只是普通 plugin 行，塞进派生结果毫无难度；反过来把 deep-ptc 塞进静态 YAML，
-等于把最难替代的能力扔掉。
+The fusion takes the former as the skeleton because both things stack contributes (the skill
+directory and `st-loop.mjs`) are ordinary plugin rows that slot into a derived result with no
+difficulty. The reverse direction — pushing deep-ptc into static YAML — throws away the one
+capability that is hardest to replace.
 
-## 组成
+## Layout
 
-| 文件 | 作用 |
+| File | Role |
 |---|---|
-| `cordis.patch.yml` | 只两行：settings 行 + 卸载守卫行，都挂在 profile 根 |
-| `lib/index.mjs` | 读设置、读官方声明、派生并注册预设；5 秒轮询感知上游变化 |
-| `lib/model.mjs` | `deriveDeepPtc()` —— 四处融合扩展都在这里 |
-| `lib/persona.mjs` | 合并人格的**唯一来源**，C1–C5 冲突逐条改写 |
-| `lib/stack-loop.mjs` | 轮次收尾守卫，已适配 PTC 的内层派发事件 |
-| `lib/uninstall-guard.mjs` + `lib/guard-lifecycle.mjs` | 收悬空预设指针 |
-| `skills/` | 29 个 st-*，逐字节保留 |
+| `cordis.patch.yml` | Two rows only: the settings row and the uninstall guard, both at the profile root |
+| `lib/index.mjs` | Reads settings and the official declaration, derives and registers the preset; upstream changes are confirmed on settings change and before a session starts |
+| `lib/model.mjs` | `deriveDeepPtc()` — all four fusion extensions live here |
+| `lib/persona.mjs` | The **single source** of the merged persona; the C1–C5 conflicts are rewritten one by one |
+| `lib/stack-loop.mjs` | Turn-ending guard, adapted to PTC's inner dispatch events |
+| `lib/preset-compat.mjs` | Session-scoped preset identity: when an external plugin gates on a preset id, answer with the id it recognises |
+| `lib/freshness.mjs` | Confirms the upstream declaration once before a session is created or resumed, instead of polling |
+| `lib/preset-health.mjs` | Splits the host diagnosis into "failed" and "still waiting for a service"; only the former enters safe mode |
+| `lib/session-activity.mjs` | Session projection of output files and SSH connections, including files written inside `run_code` |
+| `lib/skill-context.mjs` + `lib/skill-card.mjs` | Skill context card: per-skill switches; a closed skill leaves the model context before the next turn |
+| `lib/tool-state.mjs` | Tool state and its reset command registered at the plugin root, so idle sessions can read it too |
+| `lib/mapped-shell.mjs` | WSL/Zsh/Bash executors; host executor interface probing is unified here |
+| `lib/ssh.mjs` | Reads host names, addresses, users and ports from `~/.ssh/config`; never keys |
+| `lib/uninstall-guard/index.mjs` + `lib/guard-lifecycle.mjs` | Collects dangling preset pointers (the guard sits in its own subdirectory so the client package has one source) |
+| `locale/{zh,en}.json` | Bilingual plugin-page title and summary |
+| `skills/` | 29 st-*, byte-for-byte |
 
-## 四处融合扩展
+## The four fusion extensions
 
-`deriveDeepPtc()` 在官方 PTC 组合之上做四件事，**每一件都只改已有的行，不新增**：
+`deriveDeepPtc()` does four things on top of the official PTC composition.
+**Every one of them changes an existing row; none adds a copy.**
 
-1. **技能根** — 给官方 `skill-filesystem` 行的 `customSkillDirs` 追加本包 `skills/`。
-   rank 300，**叠加**：项目根（100/200）与用户自己的技能根（400/500）都还在。
-   官方行缺失时**只 warn 不 push** —— push 一条新行会带默认 `includeDefaultRoots: true`
-   和宿主默认 `bundledSkillDir`，凭空多挂一个部署默认根。
-2. **目录描述上限** — `tool-skill.catalogDescriptionMaxLength = 400`。
-   st-* 的「Use when …」在描述**尾部**（最长 349 字符），更紧的上限会正好截掉路由信号。
-3. **轮次收尾守卫** — 追加一条 `stack-loop` 行。与 reachability guard 并存：
-   前者在工具调用期拦单次调用，它在轮次收尾期把「改完没验证」打回。
-4. **压缩换行** — 把 `compaction-basic` 换成 `dsh-live-compact`。
-   `dsh-live-compact` 的 gate 用 `PRESET_IDS` 白名单判定接管与否，白名单里没有
-   任何第三方预设 id，所以不改名的话长会话会静默退回原版压缩。
+1. **Skill root** — appends this package's `skills/` to `customSkillDirs` on the official
+   `skill-filesystem` row. Rank 300, **additive**: the project roots (100/200) and the user's
+   own skill roots (400/500) stay. When the official row is missing it **warns instead of
+   pushing a row** — a pushed row would carry the default `includeDefaultRoots: true` and the
+   host's default `bundledSkillDir`, mounting a deployment default root out of nowhere.
+2. **Catalog description cap** — `tool-skill.catalogDescriptionMaxLength = 400`.
+   The st-* "Use when …" clause sits at the **end** of the description (349 characters at
+   most), so a tighter cap would cut off the routing signal.
+3. **Turn-ending guard** — appends one `stack-loop` row. It co-exists with the reachability
+   guard: that one blocks a single call during tool execution, this one bounces an unverified
+   edit at the end of the turn.
+4. **Compaction swap** — replaces `compaction-basic` with `dsh-live-compact`.
+   `dsh-live-compact`'s gate decides takeover from a `PRESET_IDS` allowlist that contains no
+   third-party preset id, so without the rename a long session silently falls back to the
+   stock engine.
 
-## 技能策略（未改变）
+## Preset identity compatibility for external plugins
 
-- 技能**正文不进上下文**。只注入 29 条一行摘要（约 1.7k token 的固定前缀）。
-- 模型按需调 `skill({ name })` 加载**一个**。
-- 路由：需要 st-* 之外的能力时，先走 `st-skill-router`，它映射到唯一目标模块，
-  你只读那一个 `GUIDE.md`。新增/合并 skill 走 `st-skill-governance`。
-- 同名技能**跨层**时 nearest layer wins：预设层会盖掉用户层。本包 29 个技能名
-  与 `~/.dsh/skills/` 下现有的（`st-skill-router`、`st-skill-governance`）不重叠。
+Third-party plugins often treat an agent preset id as a **capability switch** (the id decides
+whether they take over compaction, whether they light up interface controls). This package
+registers `deep-ptc-stack`, an id none of them has heard of, so such a plugin stays inert even
+though it is looking at a PTC composition.
 
-## 与已装插件的关系
+`lib/preset-compat.mjs` wraps the host's `agentPresets.composedPreset` and answers in two
+layers, **per caller**:
 
-`node scripts/audit-conflicts.mjs` 会把这件事变成可复核的清单，不靠推断。
-本机（22 个 bundle）实测：**无阻塞冲突**。
-
-| 相邻插件 | 关系 | 结论 |
+| Layer | Who receives it | Which id |
 |---|---|---|
-| `dsh-live-compact` | 它 disabled 了根层 `compaction-basic` 并 insert `compaction-spine`；本包在预设内换成 `dsh-live-compact` | 不双注册 —— 预设内行落在预设自己的 realm（官方 `compaction` 组本就带 `isolate`），根层那条落在 root realm，互不可见 |
-| `@deepseek-harness-tui/dsh-tui` | 它 disabled 了根层 `compaction-basic` / `skill-filesystem` / `tool-skill` | 只影响根层；预设内是独立 `EntryTree`，不受影响 |
-| `@tt-a1i/archify-dsh` | 它自带一个 `skill-filesystem` 实例（`includeDefaultRoots: false`） | 服务多实例，各自 provider；技能名不重叠 |
-| `dsh-stack` | 旧包，preset id `dsh-stack` | 可共存（id 不同）。验证通过后再摘 |
-| `dsh-deep-ptc-mode` | 旧包，preset id `deep-ptc` | 同上 |
-| `dsh-purge-community` | 注册 `unrestricted` 预设 | id 不同，不冲突 |
-| `@michengai/dsh-skills-manager` | 管理用户级 skill | 不碰预设层技能根 |
+| 1 (native) | A plugin that does not limit preset names, or that declares `deep-ptc-stack` itself | `deep-ptc-stack` |
+| 2 (base) | A plugin that limits preset names in code and does not declare this package's id | The id its own allowlist accepts (default `ptc`; a creative-mode row gets `cordis`) |
+| Always | Host internals: subagent header inheritance, scheduled tasks, the registry itself | The exact `deep-ptc-stack` |
 
-## 安装
+`ptc` is not an impersonation: this preset really is derived from the official PTC
+composition, with a persona and a few rewritten rows on top.
+
+- The decision happens **before returning**; there is no runtime retry. `composedPreset()`
+  returns one string and the host offers no rejection callback, so a missed gate simply stays
+  inert. The caller's own package contents are read once (bounded, cached).
+- Settings: `presetCompat` (on by default, the kill switch), `presetFallback` (default
+  `ptc`), `presetSupport` (force `native` / `base` per package name).
+- Limits: this wraps an instance method and depends on `composedPreset` keeping a synchronous
+  signature — **re-check after a DSH upgrade**. Probing package contents is heuristic; an id
+  assembled dynamically in code may go unrecognised, in which case use `presetSupport`.
+
+## Skill strategy (unchanged)
+
+- Skill **bodies never enter the context**. Only 29 one-line summaries are injected (a fixed
+  prefix of roughly 1.7k tokens).
+- The model calls `skill({ name })` to load **one** body on demand.
+- Routing: when a request needs a capability outside st-*, go through `st-skill-router` first;
+  it maps the request to exactly one module and you read only that `GUIDE.md`. Adding or
+  merging a skill goes through `st-skill-governance`.
+- A name present in **several layers** resolves nearest-layer-wins: the preset layer shadows
+  the user layer. This package's 29 names do not overlap the ones already under
+  `~/.dsh/skills/` (`st-skill-router`, `st-skill-governance`).
+
+## Relationship to installed plugins
+
+`node scripts/audit-conflicts.mjs` turns this into a reviewable list instead of an inference.
+Measured on this machine (22 bundles): **no blocking conflicts**.
+
+| Neighbouring plugin | Relationship | Verdict |
+|---|---|---|
+| `dsh-live-compact` | It disables the root-level `compaction-basic` and inserts `compaction-spine`; this package swaps the in-preset row to `dsh-live-compact` | No double registration — the in-preset row lives in the preset's own realm (the official `compaction` group already carries `isolate`), the root row in the root realm; neither sees the other |
+| `@deepseek-harness-tui/dsh-tui` | It disables root-level `compaction-basic` / `skill-filesystem` / `tool-skill` | Root level only; the preset is a separate `EntryTree` |
+| `@tt-a1i/archify-dsh` | It brings its own `skill-filesystem` instance (`includeDefaultRoots: false`) | Services allow several instances, each with its own provider; skill names do not overlap |
+| `dsh-stack` | Old package, preset id `dsh-stack` | Can co-exist (different id). Remove after verification |
+| `dsh-deep-ptc-mode` | Old package, preset id `deep-ptc` | Same as above |
+| `dsh-purge-community` | Registers the `unrestricted` preset | Different id, no conflict |
+| `@michengai/dsh-skills-manager` | Manages user-level skills | Does not touch the preset-layer skill root |
+
+## Install
 
 ```bash
-# 插件页
+# From the plugin page
 plugin_manager({ action: "install_bundle", target: "dsh-deep-ptc-stack" })
 ```
 
-装完**新建一个空会话**，在选择器里选「深度PTC模式 (Stack)」。
-已在跑的会话保留它启动时的组合，不会切换。
+After installing, **create a new empty session** and pick “深度PTC模式 (Stack)” in the selector.
+Sessions already running keep the composition they started with; they do not switch.
 
-**共存期命名**：显示名带 `(Stack)` 后缀，因为旧的 `dsh-deep-ptc-mode` 显示名
-本来就是「深度PTC模式」，共存期选择器里会出现两个同名项。摘掉旧包后，
-把 `lib/model.mjs` 里的 `PRESET_META.name` 改回「深度PTC模式」发一版。
+**Co-existence naming**: the display name carries the `(Stack)` suffix because the old
+`dsh-deep-ptc-mode` is already named “深度PTC模式”, so during co-existence the selector would
+show two identically named entries. Once the old package is removed, change
+`PRESET_META.name` in `lib/model.mjs` back to “深度PTC模式” and publish.
 
-## 升级
+## Upgrade
 
-**必须发 npm registry**。插件页的「有新版本」判定走
-`pnpm view <name> versions`，且 `updateRefusal` 明确拒绝非 registry 源
-（`is not installed from a registry under its own name`）。
-git 源与 tarball 源**永远不会有更新提示**。
+**It must be published to the npm registry.** The plugin page decides "a newer version exists"
+from `pnpm view <name> versions`, and `updateRefusal` explicitly rejects non-registry
+sources (`is not installed from a registry under its own name`). A git source or a tarball
+source **never** produces an update prompt.
 
 ```bash
 npm version patch && npm publish
 ```
 
-## 卸载
+## Uninstall
 
-`lib/uninstall-guard.mjs` 在磁盘上判断三项（包在不在、bundles 有没有、行有没有
-`disabled: true`），只在**不可用**时把 `selectedDefault` 回落到 `standard`，
-并在 profile 留 `.dsh-deep-ptc-stack-guard.json` 备忘；重新装回时若指针仍是
-回落值就自动恢复，用户期间另选过则不覆盖。
+`lib/uninstall-guard/index.mjs` checks three things on disk (is the package there, is it in
+bundles, does its row carry `disabled: true`) and only when it is **unusable** falls
+`selectedDefault` back to `standard`, leaving `.dsh-deep-ptc-stack-guard.json` in the profile
+as a note. On reinstall it restores the pointer if that pointer is still the fallback value; a
+choice the user made in the meantime is never overwritten.
 
-正常退出时三项都在，它一个字节都不改。
+On a normal exit all three are present and it does not change a single byte.
 
-## 验证
+## Verification
 
 ```bash
-NODE_ENV=development node --test          # 126 项
-node scripts/check.mjs                     # 派生自检 + 源码形状
-node scripts/audit-conflicts.mjs           # 与本机已装插件的冲突清单
+NODE_ENV=development node --test           # 141 cases (11 of them preset identity)
+node scripts/check.mjs                     # derivation self-check + source shape
+node scripts/audit-conflicts.mjs           # conflict list against installed plugins
+
+# Real host composition (needs the host runtime's node_modules)
+export PTC_RUNTIME_MODULES="/path/to/dsh/node_modules"
+node scripts/check-parity.mjs                   # align tool by tool with official PTC
+node scripts/check-parity.mjs own-row-fails     # broken row -> safe-mode fallback
+node scripts/check-parity.mjs runtime-update    # host declaration changes -> follows
+node scripts/check-preset.cjs                   # every derived row resolves in the real runtime
+node scripts/check-preset-identity.mjs          # identity layer end to end (two third-party plugins)
 ```
 
-`NODE_ENV=development` 是必需的：两个 UI 测试用 `react-test-renderer` 的 `act()`，
-生产构建的 React 会直接抛 `act(...) is not supported in production builds`。
+`NODE_ENV=development` is required: the two UI tests use `react-test-renderer`'s `act()`, and
+a production build of React throws `act(...) is not supported in production builds`.
 
-## 已知限制
+`PTC_RUNTIME_MODULES` must point at **the host's own** `node_modules` (the desktop install's
+`resources/app/dsh/node_modules`). All three real-host scripts resolve official modules
+through it; without it they cannot run.
 
-- **只对装了 `dsh-live-compact` 的机器有意义**。没装时会多一条加载告警，
-  压缩行解析失败但不会崩（`shell.js` 是薄入口设计）。本包不做探测，
-  理由见下。
-- **不做 `dsh-live-compact` 探测**：它是 profile 的依赖，不在本包模块图里，
-  从包里 import 会 `ERR_MODULE_NOT_FOUND`；它的 peer 也靠宿主 `routeLinked`
-  的 peer interception 路由，Node 原生解析同样失败。所以无条件换名，
-  让宿主自己的路由去解析。
-- **压缩组未加额外 `isolate`**：官方 PTC 的 `compaction` 组本来就带
-  `isolate: { compaction: true, toolResultPruner: true }`，预设内那条与服务
-  组内那条天然分属两个 realm。
+`check-preset.cjs` derives with `liveCompact: false` for its row-resolution pass, because
+`dsh-live-compact` is a profile dependency and is absent from the host `node_modules`, so
+resolving it through the host's module graph must fail. The swap itself is asserted separately
+in the same script.
+
+## Known limits
+
+- **The compaction swap needs `dsh-live-compact`.** On a machine without it, turn the
+  `liveCompact` setting off (default `true`): that row names `dsh-live-compact` by module
+  name, and when the package is absent the host judges the **whole preset** as
+  `broken: never started` — not just one lost warning.
+- **No probe for `dsh-live-compact`.** It is a dependency of the profile and not part of this
+  package's module graph, so importing it from here yields `ERR_MODULE_NOT_FOUND`; its peer
+  also relies on the host's `routeLinked` peer interception, which native Node resolution
+  fails as well. Hence the unconditional rename, letting the host's own routing resolve it.
+- **The compaction group gets no extra `isolate`.** The official PTC `compaction` group
+  already carries `isolate: { compaction: true, toolResultPruner: true }`, so the in-preset row
+  and the service-group row belong to two realms by construction.
