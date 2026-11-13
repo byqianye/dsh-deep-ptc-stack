@@ -32,7 +32,8 @@ function setup(platform) {
     locale: { bind: () => key => key, register: () => () => {} },
     effect: callback => callback(),
     configForms: { get: () => form, whileServed: (_, register) => register(new Set(['deep-ptc-settings'])) },
-    slots: { inject: (_, register) => register(), register: (_, component) => { Card = component; return () => {}; } },
+    slots: { inject: (_, register) => register(),
+      register: (slot, component) => { if (slot.name === 'plugins.item') Card = component; return () => {}; } },
   };
   plugin.apply(ctx);
   return { Card, form, writes, setSnapshot: value => { snapshot = value; for (const listener of listeners) listener(); } };
@@ -50,19 +51,19 @@ test('Windows settings save WSL and distribution atomically through the revision
   await act(async () => { await view.root.findByType('form').props.onSubmit({ preventDefault() {} }); });
   assert.equal(fixture.writes.length, 1);
   assert.equal(fixture.writes[0].revision, 4);
+  // Creative mode is always on since 1.8.5: the key stays accepted but is no longer written.
   assert.deepEqual(JSON.parse(JSON.stringify(fixture.writes[0].ops)), [
     { op: 'set', path: ['environment'], value: 'wsl' },
     { op: 'set', path: ['wslDistribution'], value: 'Ubuntu' },
     { op: 'set', path: ['shellExecutable'], value: '' },
-    { op: 'set', path: ['pluginLab'], value: false },
   ]);
   await act(async () => { view.unmount(); });
 });
 
-test('PowerShell can select a discovered executable, and plugin lab is saved without the discovery list', async () => {
+test('PowerShell can select a discovered executable, and the discovery list is never written back', async () => {
   const fixture = setup('win32');
   fixture.setSnapshot({ status: 'ready', writable: true, revision: 4, value: {
-    environment: 'powershell', wslDistribution: '', hostPlatform: 'win32', shellExecutable: '', pluginLab: false,
+    environment: 'powershell', wslDistribution: '', hostPlatform: 'win32', shellExecutable: '',
     shellChoices: [{ id: 'path:C:\\PowerShell\\7\\pwsh.exe', label: 'PowerShell 7', path: 'C:\\PowerShell\\7\\pwsh.exe', family: 'powershell' }],
   } });
   let view;
@@ -70,11 +71,11 @@ test('PowerShell can select a discovered executable, and plugin lab is saved wit
   const shell = view.root.findByProps({ id: 'deep-ptc-shell' });
   assert.equal(shell.props.value, '');
   await act(async () => { shell.props.onChange({ target: { value: 'path:C:\\PowerShell\\7\\pwsh.exe' } }); });
-  await act(async () => { view.root.findByProps({ id: 'deep-ptc-plugin-lab' }).props.onChange({ target: { checked: true } }); });
   await act(async () => { await view.root.findByType('form').props.onSubmit({ preventDefault() {} }); });
-  assert.deepEqual(JSON.parse(JSON.stringify(fixture.writes[0].ops)).map(op => op.path[0]), ['environment', 'wslDistribution', 'shellExecutable', 'pluginLab']);
+  // The host form carries the choice; shellChoices is a discovered read-only fact.
+  assert.deepEqual(JSON.parse(JSON.stringify(fixture.writes[0].ops)).map(op => op.path[0]),
+    ['environment', 'wslDistribution', 'shellExecutable']);
   assert.equal(fixture.writes[0].ops[2].value, 'path:C:\\PowerShell\\7\\pwsh.exe');
-  assert.equal(fixture.writes[0].ops[3].value, true);
   assert.equal(fixture.writes[0].ops.some(op => op.path[0] === 'shellChoices'), false);
   await act(async () => { view.unmount(); });
 });

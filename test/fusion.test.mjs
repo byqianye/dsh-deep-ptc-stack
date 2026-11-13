@@ -67,6 +67,27 @@ test('a preset without an official skill row warns instead of adding one', () =>
   assert.match(report.skipped.join(' '), /skill-filesystem row/)
 })
 
+test('the compaction row keeps the official engine when dsh-live-compact is not installed', () => {
+  // The row is swapped by name, so a machine without that package leaves a row the host cannot
+  // resolve and the whole preset mounts as broken. liveCompact:false is the documented escape.
+  const { preset, report } = deriveDeepPtc(structuredClone(snapshot), { stackSkillsDir: skillsDir, liveCompact: false })
+  const engine = preset.plugins.find(row => row.id === 'compaction').config.find(row => row.id === 'compaction-basic')
+  assert.equal(engine.name, '@deepseek-ai/dsh-compaction-basic')
+  assert.equal(report.compaction, undefined)
+})
+
+test('every preset-id comparison in the shipped code names THIS bundle, not a source preset', () => {
+  // Upstream comparisons to 'deep-ptc' survived the merge in four places (the safe-mode probe, the
+  // tool-state dock, the settings card and its locale namespace), which silently disabled them:
+  // the preset id this package registers is deep-ptc-stack, so those checks never matched again.
+  const files = ['lib/index.mjs', 'lib/client.js', 'scripts/check-preset.cjs']
+  for (const file of files) {
+    const text = readFileSync(join(root, file), 'utf8')
+    const stale = [...text.matchAll(/'deep-ptc'(?!-stack)/gu)].map(match => match[0])
+    assert.deepEqual(stale, [], `${file} compares against the source preset id`)
+  }
+})
+
 test('compaction is handed to dsh-live-compact without touching the group realm', () => {
   const { preset, report } = deriveDeepPtc(structuredClone(snapshot), { stackSkillsDir: skillsDir })
   const group = preset.plugins.find(row => row.id === 'compaction')
@@ -116,6 +137,17 @@ test('the merged persona carries every conflict resolution', () => {
   assert.match(text, /st-skill-router/)
   // The turn guard is announced, so the model knows why it was sent back.
   assert.match(text, /sends you back to verify/)
+})
+
+test('the persona keeps the run readable step by step', () => {
+  const text = `${persona().prefix}\n${persona().suffix}`
+  // The status line is per step, and the program description never stands in for it.
+  assert.match(text, /one status line at the top of every step/)
+  assert.match(text, /Per step, not per turn/)
+  assert.match(text, /description` on run_code labels the program, it does not narrate/)
+  // One visible command -> its own row through the shell binding, not raw child_process.
+  assert.match(text, /tools\.bash\(\{ description, command \}\)/)
+  assert.match(text, /Raw Node stays for what no binding covers/)
 })
 
 test('the persona does not promise a plan message for short work', () => {

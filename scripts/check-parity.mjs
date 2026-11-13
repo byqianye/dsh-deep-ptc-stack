@@ -47,7 +47,7 @@ const patches = [
   ...declared('@deepseek-ai/dsh-base/cordis.patch.yml'),
   { insert: [{ id: 'agent-preset-registry', name: '@deepseek-ai/dsh-agent-preset-registry', config: { default: 'ptc' } }] },
   ...declared('@deepseek-ai/dsh-web-app/presets/ptc.patch.yml'),
-  { insert: [{ id: 'deep-ptc-settings', name: 'dsh-deep-ptc-stack', config: { environment: process.platform === 'win32' ? 'powershell' : 'bash', wslDistribution: '' } }] },
+  { insert: [{ id: 'deep-ptc-settings', name: 'dsh-deep-ptc-stack', config: { environment: process.platform === 'win32' ? 'powershell' : 'bash', wslDistribution: '', liveCompact: false } }] },
   ...extra.length ? [{ insert: extra }] : [],
 ];
 let updateFile, updateSource;
@@ -63,10 +63,10 @@ await ctx.get('loader')?.await();
 const presets = ctx.get('agentPresets');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const inventoryOf = async id => (await presets.compositionInventory()).find(row => row.id === id);
-for (let i = 0; i < 200 && (await inventoryOf('deep-ptc')) === undefined; i++) await sleep(25);
-if (scenario === 'own-row-fails') for (let i = 0; i < 200 && (await inventoryOf('deep-ptc'))?.broken; i++) await sleep(25);
+for (let i = 0; i < 200 && (await inventoryOf('deep-ptc-stack')) === undefined; i++) await sleep(25);
+if (scenario === 'own-row-fails') for (let i = 0; i < 200 && (await inventoryOf('deep-ptc-stack'))?.broken; i++) await sleep(25);
 assert.equal((await inventoryOf('ptc')).broken, undefined, 'the official preset itself must mount');
-assert.equal((await inventoryOf('deep-ptc')).broken, undefined, 'Deep PTC must mount');
+assert.equal((await inventoryOf('deep-ptc-stack')).broken, undefined, 'Deep PTC must mount');
 
 const view = async id => {
   const lease = await presets.acquireScope(id);
@@ -87,7 +87,7 @@ const attribution=toolDirectory(()=>ctx.get('loader'),{modules:officialRows,base
 const missedOfficial=[...official.tools.keys()].filter(name=>!name.startsWith('misbehaving_')&&!attribution.isOfficial(name));
 assert.deepEqual(missedOfficial,[],'all tools in the installed official-only composition must be identified as official');
 
-const deep = await view('deep-ptc');
+const deep = await view('deep-ptc-stack');
 const names = tools => [...tools.keys()].sort();
 const inSdk = (side, name) => new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}\\b`, 'u').test(side.sdk);
 
@@ -129,7 +129,7 @@ if(scenario==='runtime-update'){
  assert.equal(deep.tools.has('apply_patch'),false);
  writeFileSync(updateFile,updateSource.replace('applyPatch: false','applyPatch: true'));
  let updated;
- for(let i=0;i<100;i++){await sleep(100);updated=await view('deep-ptc');if(updated.tools.has('apply_patch'))break;}
+ for(let i=0;i<100;i++){await sleep(100);updated=await view('deep-ptc-stack');if(updated.tools.has('apply_patch'))break;}
  assert.ok(updated.tools.has('apply_patch'),'detect changed installed declarations and publish the new tools automatically');
  assert.equal(deep.tools.has('apply_patch'),false,'leased old generations remain unchanged');
  console.log('ok  installed declaration changed: new apply_patch capability detected automatically; old scope retained');

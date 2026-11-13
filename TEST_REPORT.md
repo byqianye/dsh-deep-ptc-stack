@@ -1,22 +1,32 @@
 # 实测汇总
 
-日期：2026-11-07。宿主 DSH 0.2.2-rc.1，Node v26.13.0，Linux（Arch/CachyOS 系，niri 桌面）。
+日期：2026-11-13。宿主 DSH 0.2.2-rc.2，Node v26.13.1，Linux（Arch/CachyOS 系，niri 桌面）。
 
 ## 中文
 
-本包把 `dsh-deep-ptc-mode` 1.7.4 与 `dsh-stack` 0.3.3 融合成一个预设
+本包把 `dsh-deep-ptc-mode` **1.9.3** 与 `dsh-stack` 0.3.3 融合成一个预设
 （id `deep-ptc-stack`，显示名「深度PTC模式 (Stack)」）。骨架取自前者的运行时
 派生引擎，后者的 29 个 st-* 技能与轮次收尾守卫作为普通 plugin 行并入。
 
+1.2.0 的同步方式是**整包 rebase 到 1.9.3 后重新应用融合差异**：上游在这一段新增
+10 个模块、把浏览器客户端从 205 行改写到 1660 行，逐文件移植必漏。
+
 | 检查 | 汇总结果 |
 | --- | --- |
-| 自动化回归 | **126 项全通过**（`npm test`，需 `NODE_ENV=development`） |
-| 派生自检 | 通过：23 条官方顶层行 → 25 行；9 种环境组合；persona 2101 词 |
+| 自动化回归 | **141 项全通过**（`npm test`，需 `NODE_ENV=development`） |
+| 派生自检 | 通过：24 条官方顶层行 → 26 行；9 种环境组合；persona 2292 词 |
 | 冲突审计 | 本机 22 个 bundle **无阻塞冲突**：preset id / 根层 row id / 技能名三类均无撞车 |
-| 打包 | 126.1 kB / 69 文件；干净目录的 `prepack` 三关（check + test + prepublish-check）全过 |
-| 真实 import | 11 个 exports 子路径全部可加载；从 profile 上下文 import 包入口成功 |
-| 配置组合 | `dsh --profile headless --patch ... --dump-config` 确认两行进入组合树，相对路径被重写成 file URL |
-| 卸载守卫 | 8 项专项测试：可用时不动作、移除后回落、重装后恢复、用户另选不覆盖 |
+| 身份兼容层 | 11 项单元 + 端到端实测：门控插件拿 `ptc` 且自己的模式表命中，不看 id 的插件仍拿 `deep-ptc-stack` |
+| 真实宿主对齐 | `check-parity`：35 个官方工具逐一对齐，SDK 全含，仅人格两段 prompt 不同 |
+| 派生行解析 | `check-preset.cjs`：派生预设的每一行都能在真实宿主模块图里解析 |
+| 入口加载 | 从 profile 上下文 import 包入口成功；16 个设置键齐全（含 `liveCompact`、`sshClient`/`sshHosts`） |
+| 内置快照 | 按 rc.2 重新生成（官方 PTC 24 行）；`compatibility.json` 的 `verifiedUpstream` 与夹具哈希同步 |
+
+### 相对 rc.1 的上游变化（本包自动继承）
+
+- 官方 PTC 新增 `tool-office` 行，`tool-subagent-control` 增加 `interrupt: false`。
+- 基座新增 `dsh-agent-team` / `dsh-tool-agent-team`，账号包从
+  `dsh-deepseek-account-platform` 改名 `dsh-deepseek-account`。
 
 ## 关键改动（相对两个上游）
 

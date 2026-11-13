@@ -26,9 +26,12 @@ test('copies only rows the creative declaration adds, using that declaration\'s 
   const future = additions.find(row => row.id === 'tool-future');
   assert.equal(future.name, '@someone/renamed-runtime-tool');
   assert.deepEqual(future.config, { keep: true });
-  const skill = additions.find(row => row.id === 'skill-filesystem-creative');
-  assert.equal(skill.name, '@vendor/skill-filesystem-next');
-  assert.deepEqual(skill.config.customSkillDirs, [join(root, 'skills')]);
+  // A skill provider that already exists in the baseline is not duplicated: its own
+  // directories are merged in place. A second provider would register a second
+  // filesystem source for the same skill names.
+  assert.equal(additions.some(row => row.id === 'skill-filesystem-creative'), false);
+  const merged = baseline.find(row => row.id === 'skill-filesystem');
+  assert.deepEqual(merged.config.customSkillDirs, [join(root, 'skills')]);
   assert.equal(additions.some(row => row.id === 'tool-fs' || row.id === 'persona'), false);
 });
 

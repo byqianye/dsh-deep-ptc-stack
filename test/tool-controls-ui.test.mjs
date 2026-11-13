@@ -5,65 +5,105 @@ import { readFileSync } from 'node:fs';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
 
+// The tool state lives in the conversation-side panel since 1.9.0, not in a composer dock.
+// These cases drive the composer capsule, which is the dock entry that decides whether a Deep
+// PTC conversation shows the panel at all.
 function fixture() {
-  let plugin, component, descriptor;
-  const calls = [];
-  let outcome = { ok: true, value: { commandId: 'test-command', result: { kind: 'success' } } };
+  let plugin;
+  let descriptor;
+  let component;
+  const registrations = [];
   vm.runInNewContext(readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8'), {
-    window: { __ModuleLoader__: { load: definition => { plugin = definition.factory(() => React); } } },
+    window: {
+      __ModuleLoader__: { load: definition => { plugin = definition.factory(() => React); } },
+      addEventListener() {}, removeEventListener() {},
+      matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }),
+    },
+    localStorage: { getItem: () => null, setItem() {} },
+    navigator: {},
+    IntersectionObserver: class { observe() {} disconnect() {} },
+    setInterval: () => 0,
+    clearInterval() {},
+    // The effects layer styles the host's own DOM nodes; a stub keeps it inert here.
+    document: {
+      hidden: true,
+      body: { hasAttribute: () => false, toggleAttribute() {}, removeAttribute() {}, appendChild() {}, setAttribute() {} },
+      head: { appendChild() {} },
+      documentElement: { style: { setProperty() {}, removeProperty() {} } },
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      createElement: () => ({ style: { setProperty() {} }, dataset: {}, textContent: '', remove() {}, setAttribute() {}, appendChild() {} }),
+      addEventListener() {},
+      removeEventListener() {},
+    },
+    requestAnimationFrame: () => 0,
+    cancelAnimationFrame() {},
   });
-  const ctx = { locale: { bind: () => key => key, register() {} }, effect: fn => fn(),
-    configForms: { get() {}, whileServed: () => () => {} },
-    remote: { commands: { async execute(...args) { calls.push(args); return outcome; } } },
-    slots: { inject: (name, callback) => callback(), register: (slot, render) => { descriptor = slot; component = render; } },
+  const child = {
+    locale: { bind: () => key => key, register: () => () => {}, subscribe: () => () => {}, getSnapshot: () => ({ revision: 0 }) },
+    effect: fn => fn(),
+    configForms: { get: () => undefined, whileServed: () => () => {} },
+    slots: { inject: (name, callback) => callback(), register: (slot, render) => {
+      registrations.push({ slot, render });
+      if (slot.name === 'conversation.composer.dock') { descriptor = slot; component = render; }
+      return () => {};
+    } },
+    remote: { commands: { execute: async () => ({ ok: true, value: { result: { kind: 'success' } } }) } },
   };
-  ctx.inject = (deps, callback) => { assert.deepEqual(Array.from(deps), ['remote', 'remote.commands']); callback(ctx); };
+  const ctx = { ...child, inject: (deps, callback) => callback(child) };
   plugin.apply(ctx);
-  return { component, descriptor, calls, setOutcome: value => outcome = value };
+  return { component, descriptor, registrations };
 }
-test('reload button is in the composer footer and resets only the current conversation through the host command', async () => {
+
+test('the composer capsule names the failing tools and never renders a stray reload button alone', async () => {
   const f = fixture();
   assert.equal(f.descriptor.name, 'conversation.composer.dock');
-  const injected = f.descriptor.inject('session-A');
   let view;
-  await act(async () => { view = Renderer.create(React.createElement(f.component, { ...injected,
-    useProjection: key => key === 'agentPreset' ? 'deep-ptc' : { report: { tools: [{name:'bad_tool',provider:'example-plugin'}] } } })); });
-  assert.equal(view.root.findByType('button').props.children, 'toolReset');
-  assert.match(JSON.stringify(view.toJSON()), /bad_tool/);
-  await act(async () => { await view.root.findByType('button').props.onClick(); });
-  assert.equal(f.calls.length, 1);
-  assert.equal(f.calls[0][0], 'session-A');
-  assert.equal(f.calls[0][1], '/deep-ptc-reset-tools');
-  assert.match(JSON.stringify(view.toJSON()), /toolResetDone/);
-  await act(async () => view.unmount());
-});
-test('server denial is displayed as failure; the UI never claims a successful reset', async () => {
-  const f = fixture();
-  f.setOutcome({ ok: false, error: { code: 'access-denied', message: 'access denied' } });
-  let view;
-  await act(async () => { view = Renderer.create(React.createElement(f.component, { ...f.descriptor.inject('s'), useProjection: key => key === 'agentPreset' ? 'deep-ptc' : {blocked:[],report:null} })); });
-  await act(async () => { await view.root.findByType('button').props.onClick(); });
-  assert.match(JSON.stringify(view.toJSON()), /toolResetFailed/);
-  assert.doesNotMatch(JSON.stringify(view.toJSON()), /toolResetDone/);
-  await act(async () => view.unmount());
-});
-test('a missing or throwing projection leaves the composer empty', async () => {
-  const f = fixture();
-  let view;
-  await act(async () => { view = Renderer.create(React.createElement(f.component, { ...f.descriptor.inject('s') })); });
-  assert.equal(view.toJSON(), null);
-  await act(async () => view.unmount());
-  await act(async () => { view = Renderer.create(React.createElement(f.component, { ...f.descriptor.inject('s'),
-    useProjection: () => { throw new Error('projection unavailable'); } })); });
-  assert.equal(view.toJSON(), null);
-  assert.equal(f.calls.length, 0);
+  await act(async () => { view = Renderer.create(React.createElement(f.component, {
+    sessionId: 's1',
+    useProjection: key => key === 'agentPreset' ? 'deep-ptc-stack'
+      : key === 'deepPtcTools' ? { report: { tools: [{ name: 'bad_tool', provider: 'example-plugin' }] } } : undefined,
+    useSessions: () => undefined,
+  })); });
+  const text = JSON.stringify(view.toJSON());
+  // The capsule summarizes the failure count; the tool rows themselves live in the panel.
+  assert.match(text, /toolFailures/);
   await act(async () => view.unmount());
 });
 
-test('other modes do not show Deep PTC tool controls', async () => {
-  const f = fixture(); let view;
-  await act(async () => { view = Renderer.create(React.createElement(f.component, { ...f.descriptor.inject('s'), useProjection: () => 'standard' })); });
+test('a healthy Deep PTC conversation still renders its capsule', async () => {
+  const f = fixture();
+  let view;
+  await act(async () => { view = Renderer.create(React.createElement(f.component, {
+    sessionId: 's1',
+    useProjection: key => key === 'agentPreset' ? 'deep-ptc-stack'
+      : key === 'deepPtcTools' ? { blocked: [], report: null } : undefined,
+    useSessions: () => undefined,
+  })); });
+  const root = view.toJSON();
+  assert.ok(root, 'the capsule is the entry point to the panel');
+  assert.doesNotMatch(JSON.stringify(root), /toolFailures/);
+  await act(async () => view.unmount());
+});
+
+test('a missing or throwing projection leaves the capsule without failures', async () => {
+  const f = fixture();
+  let view;
+  await act(async () => { view = Renderer.create(React.createElement(f.component, { sessionId: 's1', useSessions: () => undefined })); });
+  assert.doesNotMatch(JSON.stringify(view.toJSON() ?? {}), /toolFailures/);
+  await act(async () => view.unmount());
+  await act(async () => { view = Renderer.create(React.createElement(f.component, {
+    sessionId: 's1', useSessions: () => undefined,
+    useProjection: () => { throw new Error('projection unavailable'); } })); });
+  assert.doesNotMatch(JSON.stringify(view.toJSON() ?? {}), /toolFailures/);
+  await act(async () => view.unmount());
+});
+
+test('other modes draw no Deep PTC capsule', async () => {
+  const f = fixture();
+  let view;
+  await act(async () => { view = Renderer.create(React.createElement(f.component, {
+    sessionId: 's1', useProjection: key => key === 'agentPreset' ? 'standard' : undefined, useSessions: () => undefined })); });
   assert.equal(view.toJSON(), null);
-  assert.equal(f.calls.length, 0);
   await act(async () => view.unmount());
 });

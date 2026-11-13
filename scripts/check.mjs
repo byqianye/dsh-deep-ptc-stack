@@ -67,7 +67,8 @@ export function assertPeerCoverage() {
 export function assertDerivation(upstream, preset, { environment = 'wsl', wslDistribution = '', platform = 'win32', foregroundSeconds = 30, ...more } = {}) {
   assert.equal(preset.id, PRESET_META.id);
   assert.equal(preset.name, PRESET_META.name);
-  assert.ok(typeof preset.description === 'string' && preset.description.includes('当前环境'));
+  assert.ok(typeof preset.description === 'string' && preset.description.startsWith(`${PRESET_META.name} · `),
+    'published description is the brand plus a language-neutral status line');
   assert.ok(Array.isArray(preset.plugins) && preset.plugins.length > 0);
 
   const derivedRows = flatten(preset.plugins);
@@ -143,7 +144,10 @@ export function assertDerivation(upstream, preset, { environment = 'wsl', wslDis
   assert.equal(guard[0].config.foregroundSeconds, foregroundSeconds);
   const compatibility = derivedRows.filter(row => row.name === 'dsh-deep-ptc-stack/tool-compatibility');
   assert.equal(compatibility.length, 1, 'one scoped compatibility observer, no extra capability');
-  assert.equal(preset.description.endsWith(`当前环境：${environment}${environment === 'wsl' && wslDistribution ? ` (${wslDistribution})` : ''}`), true);
+  // The published description ends with a language-neutral status; the client localizes it.
+  const expectedStatus = environment === 'wsl' && wslDistribution ? `WSL (${wslDistribution})`
+    : environment === 'powershell' ? 'PowerShell' : environment === 'zsh' ? 'Zsh' : environment === 'bash' ? 'Bash' : undefined;
+  if (expectedStatus !== undefined) assert.equal(preset.description.endsWith(expectedStatus), true);
 
   // Top-level order among untouched rows is preserved.
   const upstreamOrder = upstream.plugins.filter(row => !isPersona(row) && !isShell(row)).map(row => row.id);

@@ -5,8 +5,9 @@
 
 - 预设 id：`deep-ptc-stack`
 - 显示名：`深度PTC模式 (Stack)`（共存期后缀，见下）
-- 骨架：deep-ptc 的**运行时派生**引擎 —— 宿主升级，预设跟着走
+- 骨架：deep-ptc 的**运行时派生**引擎（当前对齐上游 1.9.3）—— 宿主升级，预设跟着走
 - 技能：29 个 st-* 原样随包，**路由式按需加载**，不预加载正文
+- 侧边面板：子代理、后台任务、输出文件、SSH 连接；输入框下方胶囊打开
 
 ## 为什么以 deep-ptc 为骨架
 
@@ -25,11 +26,20 @@
 | 文件 | 作用 |
 |---|---|
 | `cordis.patch.yml` | 只两行：settings 行 + 卸载守卫行，都挂在 profile 根 |
-| `lib/index.mjs` | 读设置、读官方声明、派生并注册预设；5 秒轮询感知上游变化 |
+| `lib/index.mjs` | 读设置、读官方声明、派生并注册预设；上游变化在设置变更与会话启动前确认 |
 | `lib/model.mjs` | `deriveDeepPtc()` —— 四处融合扩展都在这里 |
 | `lib/persona.mjs` | 合并人格的**唯一来源**，C1–C5 冲突逐条改写 |
 | `lib/stack-loop.mjs` | 轮次收尾守卫，已适配 PTC 的内层派发事件 |
-| `lib/uninstall-guard.mjs` + `lib/guard-lifecycle.mjs` | 收悬空预设指针 |
+| `lib/preset-compat.mjs` | 会话级 preset 身份兼容：外部插件按 preset id 门控时，给出它认得的那个 id |
+| `lib/freshness.mjs` | 在会话创建/恢复前确认一次上游声明，替代定时轮询 |
+| `lib/preset-health.mjs` | 把宿主诊断拆成「已失败」与「仍在等服务」，后者不进安全模式 |
+| `lib/session-activity.mjs` | 输出文件与 SSH 连接的会话投影（含 `run_code` 内写入的文件） |
+| `lib/skill-context.mjs` + `lib/skill-card.mjs` | Skill 上下文卡片：逐项开关，关闭项在下一轮前移出上下文 |
+| `lib/tool-state.mjs` | 工具状态与重置指令注册在插件根，闲置会话也能读 |
+| `lib/mapped-shell.mjs` | WSL/Zsh/Bash 执行器，宿主执行器接口的探测统一在这里 |
+| `lib/ssh.mjs` | 读 `~/.ssh/config` 的主机名/地址/用户/端口，不读密钥 |
+| `lib/uninstall-guard/index.mjs` + `lib/guard-lifecycle.mjs` | 收悬空预设指针（守卫单独子目录，避免客户端包出现两个来源） |
+| `locale/{zh,en}.json` | 插件页标题与简介的双语条目 |
 | `skills/` | 29 个 st-*，逐字节保留 |
 
 ## 四处融合扩展
@@ -47,6 +57,31 @@
 4. **压缩换行** — 把 `compaction-basic` 换成 `dsh-live-compact`。
    `dsh-live-compact` 的 gate 用 `PRESET_IDS` 白名单判定接管与否，白名单里没有
    任何第三方预设 id，所以不改名的话长会话会静默退回原版压缩。
+
+## 外部插件的 preset 身份兼容
+
+第三方插件常把 agent preset id 当**能力开关**（用 id 决定要不要接管压缩、要不要点亮
+界面控制）。本包注册的 id 是 `deep-ptc-stack`，这些插件全不认识，于是会出现
+「插件装了却静默不动」。
+
+`lib/preset-compat.mjs` 包住宿主的 `agentPresets.composedPreset`，按**调用方**分两层回答：
+
+| 层 | 谁拿到 | 给什么 id |
+|---|---|---|
+| 第一层（原生） | 不限制预设名的插件；或自己声明了 `deep-ptc-stack` 的插件 | `deep-ptc-stack` |
+| 第二层（基座） | 代码里限制预设名、且没声明本包 id 的插件 | 它自己白名单里真正接受的那个 id（默认 `ptc`；创造模式行是 `cordis`） |
+| 恒定 | 宿主内部：子代理 header 继承、定时任务、注册表自身 | 永远是精确的 `deep-ptc-stack` |
+
+`ptc` 不是冒充：本预设确实派生自官方 PTC 组合，只是加了人格与几行改写。
+
+- 判定在**返回前**完成，不做运行时重试 —— `composedPreset()` 只返回一个字符串，
+  宿主没有拒绝回调，插件门控不中就直接静默。所以读调用方自己的包内容（有界、带缓存）
+  一次决定。
+- 设置：`presetCompat`（默认开，kill switch）、`presetFallback`（默认 `ptc`）、
+  `presetSupport`（按包名强制 `native` / `base`）。
+- 局限：这是对实例方法的包装，依赖 `composedPreset` 保持同步签名；**DSH 升级后要复核**。
+  按包内容探测是启发式的，代码里动态拼出来的 id 可能识别不到——那种情况用
+  `presetSupport` 显式指定。
 
 ## 技能策略（未改变）
 
@@ -99,7 +134,7 @@ npm version patch && npm publish
 
 ## 卸载
 
-`lib/uninstall-guard.mjs` 在磁盘上判断三项（包在不在、bundles 有没有、行有没有
+`lib/uninstall-guard/index.mjs` 在磁盘上判断三项（包在不在、bundles 有没有、行有没有
 `disabled: true`），只在**不可用**时把 `selectedDefault` 回落到 `standard`，
 并在 profile 留 `.dsh-deep-ptc-stack-guard.json` 备忘；重新装回时若指针仍是
 回落值就自动恢复，用户期间另选过则不覆盖。
@@ -109,19 +144,32 @@ npm version patch && npm publish
 ## 验证
 
 ```bash
-NODE_ENV=development node --test          # 126 项
+NODE_ENV=development node --test           # 141 项（含 preset 身份兼容 11 项）
 node scripts/check.mjs                     # 派生自检 + 源码形状
 node scripts/audit-conflicts.mjs           # 与本机已装插件的冲突清单
+
+# 真实宿主组合（需要宿主 runtime 的 node_modules）
+export PTC_RUNTIME_MODULES="/path/to/dsh/node_modules"
+node scripts/check-parity.mjs                   # 与官方 PTC 逐工具对齐
+node scripts/check-parity.mjs own-row-fails     # 坏行 -> safe mode 兜底
+node scripts/check-parity.mjs runtime-update    # 宿主声明变化 -> 自动跟进
+node scripts/check-preset-identity.mjs          # 身份兼容层端到端（两个第三方插件实测）
 ```
 
 `NODE_ENV=development` 是必需的：两个 UI 测试用 `react-test-renderer` 的 `act()`，
 生产构建的 React 会直接抛 `act(...) is not supported in production builds`。
 
+`PTC_RUNTIME_MODULES` 指向**宿主自己的** `node_modules`（桌面端安装目录下
+`resources/app/dsh/node_modules`）。三个真实宿主脚本都用它解析官方模块；不给就跑不了。
+
+`check-preset.cjs` 的行解析用 `liveCompact: false` 派生，因为 `dsh-live-compact` 是 profile
+依赖、不在宿主 `node_modules` 里，从宿主的模块图解析必然失败。换行本身在同一脚本里单独断言。
+
 ## 已知限制
 
-- **只对装了 `dsh-live-compact` 的机器有意义**。没装时会多一条加载告警，
-  压缩行解析失败但不会崩（`shell.js` 是薄入口设计）。本包不做探测，
-  理由见下。
+- **压缩换行需要 `dsh-live-compact`**。没装它的机器要把设置 `liveCompact` 关掉
+  （默认 `true`）：那一行按名字指向 `dsh-live-compact`，包不存在时宿主会把整个
+  预设判成 `broken: never started`，不是只掉一条告警。
 - **不做 `dsh-live-compact` 探测**：它是 profile 的依赖，不在本包模块图里，
   从包里 import 会 `ERR_MODULE_NOT_FOUND`；它的 peer 也靠宿主 `routeLinked`
   的 peer interception 路由，Node 原生解析同样失败。所以无条件换名，

@@ -64,13 +64,35 @@ function resolveRows(rows, unresolved, resolved) {
   const { BASE_DECLARATION_SPECIFIER, parseOfficialExecutors } = await load(path.join(stage, 'lib', 'upstream.mjs'));
   const executors = parseOfficialExecutors(require('node:fs').readFileSync(fromRuntime.resolve(BASE_DECLARATION_SPECIFIER), 'utf8'));
   assert.ok(executors.bash && executors.pwsh, 'the base declaration names both shell executors');
+  // dsh-live-compact is a profile dependency, not part of the host runtime this check resolves
+  // against, so the row-resolution pass runs with the official compaction engine. The swap
+  // itself is asserted separately below and needs no module lookup.
   const derived = model.deriveDeepPtc(official.preset,
-    { environment, wslDistribution: process.env.PTC_WSL_DISTRIBUTION || '', executors }, 'win32');
+    { environment, wslDistribution: process.env.PTC_WSL_DISTRIBUTION || '', executors, liveCompact: false }, 'win32');
   const fallback = model.deriveDeepPtc(
     JSON.parse(require('node:fs').readFileSync(path.join(stage, 'lib', 'preset.json'), 'utf8')),
-    { environment, wslDistribution: process.env.PTC_WSL_DISTRIBUTION || '' }, 'win32');
+    { environment, wslDistribution: process.env.PTC_WSL_DISTRIBUTION || '', liveCompact: false }, 'win32');
+  const compacted = model.deriveDeepPtc(official.preset,
+    { environment, wslDistribution: process.env.PTC_WSL_DISTRIBUTION || '', executors }, 'win32');
+  // The compaction row sits inside the official service group, so walk the tree.
+  const findRow = (rows, id) => {
+    for (const row of rows) {
+      if (!row || typeof row !== 'object') continue;
+      if (row.id === id) return row;
+      if (row.group === true && Array.isArray(row.config)) {
+        const found = findRow(row.config, id);
+        if (found) return found;
+      }
+    }
+    return undefined;
+  };
+  const compactionRow = findRow(compacted.preset.plugins, 'compaction-basic');
+  assert.ok(compactionRow, 'the official compaction row is inherited');
+  assert.equal(compactionRow.name, 'dsh-live-compact', 'the compaction row is swapped for dsh-live-compact by default');
+  assert.equal(compactionRow.config.thresholdRatio, 0.8);
+  assert.equal(compacted.report.compaction, 'dsh-live-compact');
 
-  assert.equal(derived.preset.id, 'deep-ptc');
+  assert.equal(derived.preset.id, 'deep-ptc-stack');
   assert.ok(derived.preset.plugins.length >= official.preset.plugins.length - 1,
     'derived preset keeps the official rows');
   assert.equal(JSON.stringify(derived.preset.plugins).includes('dsh-tool-subagent-control/list-agents'), false,

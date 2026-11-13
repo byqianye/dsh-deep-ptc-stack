@@ -9,7 +9,9 @@ import { loadCreativePreset, loadOfficialPreset, OFFICIAL_PRESET_SPECIFIER, pars
 import { assertDerivation, assertPeerCoverage, requiredPeerPackages } from '../scripts/check.mjs';
 
 const fixtureUrl = name => new URL(`fixtures/${name}`, import.meta.url);
-const current = () => parseOfficialPreset(readFileSync(fixtureUrl('ptc-0.2.2-rc.1.patch.yml'), 'utf8'));
+// The declaration the plugin is verified against; compatibility.json pins it.
+const VERIFIED = JSON.parse(readFileSync(new URL('../compatibility.json', import.meta.url), 'utf8')).verifiedUpstream;
+const current = () => parseOfficialPreset(readFileSync(fixtureUrl(`ptc-${VERIFIED}.patch.yml`), 'utf8'));
 const older = () => parseOfficialPreset(readFileSync(fixtureUrl('ptc-0.2.1-rc.3.patch.yml'), 'utf8'));
 const derive = (upstream, overrides = {}) => deriveDeepPtc(upstream, { environment: 'wsl', wslDistribution: '', ...overrides }, 'win32');
 
@@ -144,7 +146,11 @@ test('default derivation is unchanged, and plugin lab copies only rows the creat
   assert.equal(lab.plugins.filter(row => row.id === 'persona').length, 1);
   assert.ok(!lab.plugins.some(row => String(row.name).includes('host-runner')));
   assert.ok(lab.plugins.some(row => row.name === 'dsh-deep-ptc-stack/lab'));
-  assert.equal(lab.plugins.find(row => row.id === 'skill-filesystem-creative').config.customSkillDirs[0], join('C:/presets', 'cordis', 'skills'));
+  // The creative declaration's skill directory is merged into the baseline provider,
+  // so the lab adds no second filesystem row.
+  assert.equal(lab.plugins.some(row => row.id === 'skill-filesystem-creative'), false);
+  const merged = lab.plugins.find(row => row.id === 'skill-filesystem');
+  assert.deepEqual(merged.config.customSkillDirs, [join('C:/presets', 'cordis', 'skills')]);
 });
 
 test('reads the official executors from the base deployment declaration', () => {

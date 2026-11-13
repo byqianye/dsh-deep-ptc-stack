@@ -168,13 +168,20 @@ test('temporary and unexplained failures need consecutive strikes, and a success
   assert.equal(f.state.status(f.agent).blocked.length, 0, 'reset also clears the count');
 });
 
-test('a broken provider is recognised from a plain error and quarantined at once', () => {
-  const f = setup();
-  f.state.observe(f.call(), { isError: true, error: { message: 'client.fetch is not a function' } });
-  assert.match(f.state.guard(f.call()), /quarantined/);
+test('a missing module is quarantined at once, while a code defect needs strikes', () => {
+  // A provider whose own module cannot be loaded is broken for every call; a TypeError inside
+  // the tool may depend on the arguments, so it is a strike rather than proof.
   const g = setup();
   g.state.observe(g.call(), { isError: true, error: { message: "Cannot find module 'left-pad'" } });
+  assert.match(g.state.guard(g.call()), /quarantined/);
   assert.equal(g.state.status(g.agent).blocked[0].kind, 'unavailable', 'a missing module is not a missing file');
+  const f = setup();
+  for (let strike = 0; strike < 3; strike += 1)
+    f.state.observe(f.call(), { isError: true, error: { message: 'client.fetch is not a function' } });
+  assert.match(f.state.guard(f.call()), /quarantined/);
+  const once = setup();
+  once.state.observe(once.call(), { isError: true, error: { message: 'client.fetch is not a function' } });
+  assert.equal(once.state.status(once.agent).blocked.length, 0, 'one defect is not a broken provider');
 });
 
 test('a normal result reporting on its own subject is not a tool failure', () => {

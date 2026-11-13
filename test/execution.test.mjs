@@ -10,13 +10,24 @@ import { presetLifecycle } from '../lib/lifecycle.mjs';
 import { assertDerivation, check } from '../scripts/check.mjs';
 import { loadOfficialPreset, parseOfficialPreset } from '../lib/upstream.mjs';
 
+// The checked-in snapshot is a complete composition; the derivation tests below care about the
+// shell rows, so they read it as-is rather than through the bundled personas.
+const snapshotWithoutSkills = () => structuredClone(template);
+
 test('auto selects the host native shell without guessing the existing root provider', () => {
   assert.equal(resolveEnvironment('auto', 'win32'), 'powershell');
   assert.equal(resolveEnvironment('auto', 'darwin'), 'zsh');
   assert.equal(resolveEnvironment('auto', 'linux'), 'bash');
   assert.throws(() => resolveEnvironment('wsl', 'darwin'), /unavailable/);
-  assert.throws(() => resolveEnvironment('bash', 'win32'), /unavailable/);
   assert.throws(() => resolveEnvironment('unknown', 'win32'), /unavailable/);
+  // Windows native Bash is a selectable environment, but only with an explicit bash.exe:
+  // the derivation keeps the official shell rows when that path is missing.
+  assert.equal(resolveEnvironment('bash', 'win32'), 'bash');
+  const windowsBash = deriveDeepPtc(snapshotWithoutSkills(), { environment: 'bash' }, 'win32');
+  assert.equal(windowsBash.preset.plugins.find(row => row.id === 'execution'), undefined);
+  assert.match(windowsBash.report.skipped.join(' '), /bash\.exe/);
+  const withPath = deriveDeepPtc(snapshotWithoutSkills(), { environment: 'bash', shellExecutable: 'C:\\tools\\bash.exe' }, 'win32');
+  assert.equal(withPath.preset.plugins.find(row => row.id === 'execution').config[0].config.environment, 'bash');
 });
 
 test('WSL keeps command text and host cwd as distinct argv, including spaces and quotes', () => {
@@ -46,6 +57,8 @@ test('environment selection isolates executors and leaves every other official t
   const before = structuredClone(template);
   const upstream = loadOfficialPreset({ presetPath: new URL('fixtures/ptc-0.2.2-rc.1.patch.yml', import.meta.url) }).preset;
   for (const platform of ['win32', 'darwin', 'linux']) for (const environment of availableEnvironments(platform)) {
+    // Windows native Bash needs an explicit bash.exe; without one the official shell rows stay.
+    if (platform === 'win32' && environment === 'bash') continue;
     const preset = configuredPreset(upstream, { environment, wslDistribution: 'Ubuntu' }, platform);
     const group = preset.plugins.find(row => row.id === 'execution');
     assert.deepEqual(group.isolate, { shell: true });
@@ -115,5 +128,10 @@ test('teardown during asynchronous registration releases the late definition exa
 });
 
 test('package and verified fixture checks pass', () => {
-  assert.equal(check().version, '1.0.0');
+  // Read the manifest instead of pinning a version here: a release bump is not a test change.
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const report = check();
+  assert.equal(report.version, manifest.version);
+  assert.ok(report.officialTopLevelRows > 0);
+  assert.ok(report.peerPackages > 0);
 });

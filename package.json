@@ -1,6 +1,6 @@
 {
   "name": "dsh-deep-ptc-stack",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "深度PTC模式：自适应深度 PTC（动态宿主预设、后台可插话、运行环境选择）+ DeepSeek Stack 的 st-* 循环技能与轮次收尾守卫。一个预设、一个包。",
   "type": "module",
   "keywords": [
@@ -14,7 +14,8 @@
     "subagent",
     "background-jobs",
     "skills",
-    "st-loop"
+    "st-loop",
+    "preset-compatibility"
   ],
   "license": "MIT",
   "author": {
@@ -33,6 +34,7 @@
   "files": [
     "cordis.patch.yml",
     "lib",
+    "locale",
     "skills",
     "compatibility.json",
     "README.md",
@@ -70,13 +72,16 @@
     "./ask-user": "./lib/ask-user.mjs",
     "./guard": "./lib/guard.mjs",
     "./tool-compatibility": "./lib/tool-compatibility.mjs",
+    "./preset-compat": "./lib/preset-compat.mjs",
+    "./skill-context": "./lib/skill-context.mjs",
     "./environment": "./lib/environment.mjs",
     "./lab": "./lib/lab.mjs",
     "./client": "./lib/client.js",
     "./package.json": "./package.json",
     "./stack-loop": "./lib/stack-loop.mjs",
     "./uninstall-guard": "./lib/uninstall-guard/index.mjs",
-    "./guard-lifecycle": "./lib/guard-lifecycle.mjs"
+    "./guard-lifecycle": "./lib/guard-lifecycle.mjs",
+    "./locale/*.json": "./locale/*.json"
   },
   "scripts": {
     "test": "NODE_ENV=development node --test",

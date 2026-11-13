@@ -1,6 +1,146 @@
 # CHANGELOG
 
-## 未发布
+## 1.2.0 — 2026-11-13
+
+**上游同步：`dsh-deep-ptc-mode` 1.8.2 → 1.9.3（跨 9 个版本）**
+
+这次不是逐文件打补丁，而是**把整包 rebase 到 1.9.3，再重新应用全部融合差异**。
+原因：上游在这一段里新增了 10 个模块、把浏览器客户端从 205 行改写成 1660 行，
+逐处手工移植必然会漏。
+
+结构变化：
+
+- `lib/` 换成 1.9.3 的 37 个模块，新增 `freshness.mjs`、`mapped-shell.mjs`、
+  `preset-health.mjs`、`session-activity.mjs`、`session-preset.mjs`、`skill-card.mjs`、
+  `skill-context.mjs`、`ssh.mjs`、`tool-state.mjs`，以及新增 `locale/{zh,en}.json`。
+- 融合自己的三个模块原样保留：`persona.mjs`（人格唯一来源）、`stack-loop.mjs`（轮次收尾守卫）、
+  `guard-lifecycle.mjs`（卸载守卫生命周期）。
+- `package.json` 的 `exports` 补 `./skill-context` 与 `./locale/*.json`，`files` 补 `locale`。
+
+**四处融合扩展在 1.9.3 上重新落地（`lib/model.mjs`）**
+
+全部仍然**只改官方已有的行，不新增复制行**：
+
+1. **技能根** — `skill-filesystem` 的 `customSkillDirs` 追加本包 `skills/`（叠加，不替换默认根）。
+2. **目录描述上限** — `tool-skill.catalogDescriptionMaxLength = 400`。
+3. **轮次收尾守卫** — 追加 `stack-loop` 行。
+4. **压缩换行** — `compaction-basic` → `dsh-live-compact`；受设置 `liveCompact`（默认开）控制。
+
+**上游新增能力（1.9.x 带来，随 rebase 一并获得）**
+
+- **对话侧边面板**：子代理行（状态点 + 名字 + 用时）、后台任务、输出文件（可点击按会话打开）、
+  通用 SSH 连接记录；输入框下方胶囊打开，右侧栏由宿主停靠/浮动/全屏。
+- **Skill 上下文卡片**：挂在对话末尾，逐项开关，关闭项在下一轮前从模型上下文移除，
+  历史仍完整保留；同时识别直连 `skill` 与 `run_code` 内层加载。
+- **输出文件与 SSH 投影**：`deepPtcActivity`，从 `tool/call`、`tool/ptc-dispatch` 与
+  `deliverables/presented` 折叠，包含 `run_code` 内写入的文件。
+- **工具状态移到插件根部**：`tool-state.mjs` 在根上注册投影与重置指令，闲置会话也能读状态；
+  预设层复用，根不可用时才自行注册。
+- **安全模式判定更准**（`preset-health.mjs`）：只有**真正启动失败**的行才进安全模式，
+  「waiting for <services>」的行仍留在预设里等。
+- **上游检测不再 5 秒轮询**（`freshness.mjs`）：改成设置变更时 + 每个深度PTC会话创建/恢复前
+  各确认一次，最多等 5 秒。
+- **Mapped shell 抽成独立模块**（`mapped-shell.mjs`）：`executable` 显式化，宿主执行器接口探测统一。
+- **预设名与人设语言中立**：预设名改为 `深度PTC模式 (Stack)`、描述改为
+  `深度PTC模式 (Stack) · <环境>`，客户端按 DSH 语言本地化。
+- **人格同步 1.9.0 的新增条款**：遵循用户指令、工作纪律（不认识的词先问用户、不擅自换方案、
+  多项请求逐项核对、不虚报验证结果）。
+- `ask-user` 与 `sleep-lint` 的上游加固：问题服务形状不符时只告警一次；
+  PowerShell `Start-Job`/`Start-ThreadJob` 脚本块不再被误判成前台等待。
+
+**测试与校验**
+
+- 141 项单测全绿（含上游 1.9.x 的新语义：Windows 原生 Bash 需显式 `bash.exe`、
+  工具缺陷按 strikes 计数、host caller 必须落在 `@deepseek-ai/` 作用域下）。
+- `scripts/check.mjs` 通过：24 个官方行、9 组环境、人格 2292 词。
+- `scripts/check-parity.mjs`：真实宿主 35 个官方工具逐一对齐。
+- `scripts/check-preset-identity.mjs`：门控插件拿到 `ptc`、普通插件拿到 `deep-ptc-stack`、
+  宿主内部保持精确 id。
+- `scripts/check-preset.cjs`：派生行在真实运行时全部可解析。
+- `scripts/audit-conflicts.mjs`：与已装 22 个 bundle 无阻塞冲突。
+- 内置快照按 **rc.2** 重新生成（官方 PTC 24 行，rc.1 是 23 行），
+  `compatibility.json` 的 `verifiedUpstream` 与夹具哈希同步更新。
+
+**已知限制（未变）**
+
+- `dsh-live-compact` 不在本包模块图里，换行后由宿主路由解析；未安装它的机器请把
+  `liveCompact` 关掉，否则整行解析失败会把预设拖成 `broken`。
+- 内置快照的 persona 必须与 `lib/persona.mjs` 保持一致：`npm run sync:snapshot` 会从
+  `personaFrom()` 重新写入。
+
+**历史：输入框下方那颗常驻「重载所有工具状态」按钮**
+
+1.1.0 时期它挂在 `conversation.composer.dock`（order 90），只要预设是 `deep-ptc-stack`
+就无条件渲染。1.2.0 把工具状态整体并入对话侧边面板之后，这条 dock 已改由胶囊承担，
+重置仍走 `/deep-ptc-reset-tools` 指令；这里保留原文以说明演进，不再代表当前实现。
+
+## 1.1.0
+
+**上游同步：dsh-deep-ptc-mode 1.7.4 → 1.8.2 的会话级 preset 身份兼容层**
+
+- 新模块 `lib/preset-compat.mjs`，随插件启动安装在 live registry 的
+  `composedPreset` 上。外部插件常把 agent preset id 当能力开关；本包注册的
+  `deep-ptc-stack` 它们都不认识，于是会出现「插件装了却静默不动」。
+  现在按调用方分两层回答：
+  - **第一层（原生）**：调用方不限制预设名，或它自己声明了 `deep-ptc-stack` →
+    拿原生 id；
+  - **第二层（基座）**：调用方在代码里限制预设名、且没声明原生 id → 拿它自己
+    白名单里真正接受的那个 id（默认 `ptc`，创造模式行用 `cordis`）。
+- 宿主内部（子代理 header 继承、定时任务创建、注册表自身）始终拿精确
+  `deep-ptc-stack`，继承与调度不受影响；官方工具永不被误判。
+- 判定在返回前完成，不做运行时重试：`composedPreset()` 只返回一个字符串，
+  宿主没有拒绝回调，所以按调用方包内容（有界、带缓存）一次决定。
+- 新设置（均为 volatile，即改即生效）：`presetCompat`（默认开）、
+  `presetFallback`（默认 `ptc`）、`presetSupport`（按包名覆盖
+  `native` / `base`）。
+- 相对上游 1.8.0 的三处适配：
+  1. 原生 id 改成 `deep-ptc-stack`，不硬编码上游的 `deep-ptc`；
+  2. 诊断日志从上游写死的 Windows 路径改成 `~/.dsh/tmp/deep-ptc-stack-preset-compat.log`
+     （可用 `DSH_DEEP_PTC_COMPAT_LOG` 覆盖）——不落进包目录，不会被打进发布物；
+  3. registry 除了 `ctx.agentPresets` 也认 `ctx.get('agentPresets')`，
+     否则在只暴露 `get()` 的上下文里会「装上了但什么都没做」。
+- 回归测试：`test/preset-compat.test.mjs` 11 项，覆盖两层判定、按包覆盖、
+  kill switch、Cordis 服务代理帧跳过、宿主内部调用保持精确 id、幂等安装与
+  dispose 还原、registry 两种取法、`composedPreset` 非函数时不乱动。
+
+**修复：五处 preset id 还写着上游的 `deep-ptc`，对应功能一直是死的**
+
+从上游搬代码时只改了包名与行名，preset id 留在了上游值。本包注册的是
+`deep-ptc-stack`，于是这些比较永远不成立：
+
+| 位置 | 症状 | 修法 |
+|---|---|---|
+| `lib/index.mjs` 的 `verify()` | `compositionInventory()` 找不到行 → `row` 为 `undefined` → **safe mode 兜底从未触发**：预设挂载失败时不会退到「官方组合 + 人格」，而是继续拿着坏预设 | 查 `deep-ptc-stack` |
+| `lib/client.js` 工具状态卡 | `preset !== 'deep-ptc'` 恒真 → **卡片从不渲染**，隔离提示与「重载所有工具状态」按钮永远不出现 | 同上 |
+| `lib/client.js` 设置卡 | locale 命名空间与 `plugins.item` 的 `id` 用了 `deep-ptc` → 插件页设置项的归属与文案键与包不一致 | 同上 |
+| `scripts/check-preset.cjs` | 断言 `derived.preset.id === 'deep-ptc'`，跑就红（该脚本未被 npm scripts 调用，所以没被发现） | 同上 |
+| `scripts/check-parity.mjs` | `inventoryOf('deep-ptc').broken` 抛 TypeError，**从来没跑通过** | 同上 |
+
+回归测试：`test/fusion.test.mjs` 新增「every preset-id comparison in the shipped code
+names THIS bundle」——扫 `lib/index.mjs`、`lib/client.js`、`scripts/check-preset.cjs`，
+出现裸 `'deep-ptc'` 即红。
+
+**新增：`liveCompact` 开关，没装 dsh-live-compact 的机器不再被判 broken**
+
+- 压缩行按名字换成 `dsh-live-compact`。该包不在本包模块图里（故意的，见下），
+  所以在**没有装它**的机器上这一行解析失败，整个预设被宿主判成 `broken: never started`。
+- 新设置 `liveCompact`（默认 `true`，即保持本机现状）：关掉后压缩行保留官方
+  `@deepseek-ai/dsh-compaction-basic`。
+- 发现方式：`scripts/check-parity.mjs` 在临时 home 里跑真实宿主组合时撞出来的——
+  这正是该脚本存在的意义，它修好之前一直被上面的 preset id 问题挡在前面。
+
+**新增：`scripts/check-preset-identity.mjs`（真实宿主端到端验证身份兼容层）**
+
+在临时 home 里 boot 真实宿主组合，挂两个第三方插件（一个按 preset id 门控、一个
+不看 preset id），从**插件自己的包内**调用 `composedPreset()`，断言：
+
+- 门控插件拿到 `ptc`，且它自己的模式查表命中（`{preset:"ptc",mode:"ptc"}`）；
+- 不看 preset id 的插件仍拿到 `deep-ptc-stack`；
+- 宿主内部调用（`dsh-subagent` / `dsh-tool-schedule` / registry）保持精确 id；
+- kill switch（`presetCompat: false`）让所有调用方都拿到原生 id；
+- 打补丁后的方法对宿主透明。
+
+## 1.1.0 之后随 1.2.0 一并发布的修复
 
 **修复：装进桌面端后整个应用起不来（client-modules 判同一包有两个来源）**
 
