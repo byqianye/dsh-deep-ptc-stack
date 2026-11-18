@@ -24,6 +24,8 @@ function fixture() {
     IntersectionObserver: class { observe() {} disconnect() {} },
     setInterval: () => 0,
     clearInterval() {},
+    setTimeout: () => 0,
+    clearTimeout() {},
     // The effects layer styles the host's own DOM nodes; a stub keeps it inert here.
     document: {
       hidden: true,

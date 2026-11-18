@@ -84,7 +84,9 @@ const officialRows=[];
 const collect=rows=>{for(const row of rows){if(row.group===true)collect(row.config);else officialRows.push({name:row.name,toolName:row.config?.toolName});}};
 collect(parseOfficialPreset(readFileSync(path.join(modules,'@deepseek-ai/dsh-web-app/presets/ptc.patch.yml'),'utf8')).plugins);
 const attribution=toolDirectory(()=>ctx.get('loader'),{modules:officialRows,base:pathToFileURL(path.join(modules,'package.json')).href});
-const missedOfficial=[...official.tools.keys()].filter(name=>!name.startsWith('misbehaving_')&&!attribution.isOfficial(name));
+// ui_card is registered at the plugin root so cards work in every mode; it is ours, not official.
+const OWN_ROOT_TOOLS = new Set(['ui_card']);
+const missedOfficial=[...official.tools.keys()].filter(name=>!name.startsWith('misbehaving_')&&!OWN_ROOT_TOOLS.has(name)&&!attribution.isOfficial(name));
 assert.deepEqual(missedOfficial,[],'all tools in the installed official-only composition must be identified as official');
 
 const deep = await view('deep-ptc-stack');
@@ -98,7 +100,7 @@ if (scenario === 'own-row-fails') {
   process.exit(0);
 }
 
-const features = new Set(['deep_ptc_tools']);
+const features = new Set(['deep_ptc_tools', 'project_cards']);
 const featureTools = new Set(['ask_user_question']);
 const externals = names(official.tools).filter(name => name.startsWith('misbehaving_'));
 assert.deepEqual(names(official.tools).filter(name => !deep.tools.has(name)), [], 'no official tool is missing');
@@ -128,6 +130,8 @@ if (scenario === 'misbehaving') {
 if(scenario==='runtime-update'){
  assert.equal(deep.tools.has('apply_patch'),false);
  writeFileSync(updateFile,updateSource.replace('applyPatch: false','applyPatch: true'));
+ // A new conversation resolves the preset before mounting; that resolve is where freshness runs.
+ await presets.resolve('deep-ptc-stack');
  let updated;
  for(let i=0;i<100;i++){await sleep(100);updated=await view('deep-ptc-stack');if(updated.tools.has('apply_patch'))break;}
  assert.ok(updated.tools.has('apply_patch'),'detect changed installed declarations and publish the new tools automatically');

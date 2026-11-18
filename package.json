@@ -1,7 +1,7 @@
 {
   "name": "dsh-deep-ptc-stack",
-  "version": "1.2.0",
-  "description": "深度PTC模式：自适应深度 PTC（动态宿主预设、后台可插话、运行环境选择）+ DeepSeek Stack 的 st-* 循环技能与轮次收尾守卫。一个预设、一个包。",
+  "version": "1.3.0",
+  "description": "深度PTC模式：自适应深度 PTC（对话卡片、项目卡片、可排序侧栏、随时插话、运行环境选择）+ DeepSeek Stack 的 st-* 循环技能与轮次收尾守卫。一个预设、一个包。",
   "type": "module",
   "keywords": [
     "dsh-plugin",
@@ -72,10 +72,12 @@
     "./ask-user": "./lib/ask-user.mjs",
     "./guard": "./lib/guard.mjs",
     "./tool-compatibility": "./lib/tool-compatibility.mjs",
+    "./tool-overrides": "./lib/tool-overrides.mjs",
     "./preset-compat": "./lib/preset-compat.mjs",
     "./skill-context": "./lib/skill-context.mjs",
     "./environment": "./lib/environment.mjs",
     "./lab": "./lib/lab.mjs",
+    "./project-tool": "./lib/project-tool.mjs",
     "./client": "./lib/client.js",
     "./package.json": "./package.json",
     "./stack-loop": "./lib/stack-loop.mjs",
@@ -102,7 +104,8 @@
     "@deepseek-ai/dsh-client-locale": ">=0.2.2-rc.1",
     "@deepseek-ai/dsh-web-app": ">=0.2.2-rc.1",
     "@deepseek-ai/dsh-base": ">=0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-commands": ">=0.2.2-rc.1"
+    "@deepseek-ai/dsh-client-ui-commands": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.1"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/schemastery": {
@@ -127,6 +130,9 @@
       "optional": true
     },
     "@deepseek-ai/dsh-client-ui-commands": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tools": {
       "optional": true
     }
   },

@@ -6,7 +6,7 @@ guard) into **one package, one preset**.
 
 - Preset id: `deep-ptc-stack`
 - Display name: `深度PTC模式 (Stack)` — the `(Stack)` suffix is a co-existence marker, see below
-- Skeleton: deep-ptc's **derived-at-runtime** engine (currently aligned with upstream 1.9.3) —
+- Skeleton: deep-ptc's **derived-at-runtime** engine (currently aligned with upstream 2.0.0) —
   the host upgrades, the preset follows
 - Skills: 29 st-* shipped verbatim, **loaded on demand through a router**, never preloaded
 - Side panel: subagents, background jobs, output files and SSH connections, opened from the

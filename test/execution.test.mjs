@@ -61,7 +61,7 @@ test('environment selection isolates executors and leaves every other official t
     if (platform === 'win32' && environment === 'bash') continue;
     const preset = configuredPreset(upstream, { environment, wslDistribution: 'Ubuntu' }, platform);
     const group = preset.plugins.find(row => row.id === 'execution');
-    assert.deepEqual(group.isolate, { shell: true });
+    assert.deepEqual(group.isolate, { shell: true, deepPtcCardShell: true });
     assert.equal(group.config.filter(row => row.id.startsWith('tool-')).length, 1);
     if (resolveEnvironment(environment, platform) === 'powershell')
       assert.equal(group.config[0].name, '@deepseek-ai/dsh-pwsh-sandbox');

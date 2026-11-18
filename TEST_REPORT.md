@@ -1,15 +1,15 @@
 # 实测汇总
 
-日期：2026-11-13。宿主 DSH 0.2.2-rc.2，Node v26.13.1，Linux（Arch/CachyOS 系，niri 桌面）。
+日期：2026-11-18。宿主 DSH 0.2.2-rc.3，Node v26.13.1，Linux（Arch/CachyOS 系，niri 桌面）。
 
 ## 中文
 
-本包把 `dsh-deep-ptc-mode` **1.9.3** 与 `dsh-stack` 0.3.3 融合成一个预设
+本包把 `dsh-deep-ptc-mode` **2.0.0** 与 `dsh-stack` 0.3.3 融合成一个预设
 （id `deep-ptc-stack`，显示名「深度PTC模式 (Stack)」）。骨架取自前者的运行时
 派生引擎，后者的 29 个 st-* 技能与轮次收尾守卫作为普通 plugin 行并入。
 
-1.2.0 的同步方式是**整包 rebase 到 1.9.3 后重新应用融合差异**：上游在这一段新增
-10 个模块、把浏览器客户端从 205 行改写到 1660 行，逐文件移植必漏。
+1.3.0 的同步方式是**整包 rebase 到 2.0.0 后重新应用融合差异**：上游新增 12 个模块
+（对话卡片、项目卡片、工具覆盖、进度提示等），逐文件移植必漏。
 
 | 检查 | 汇总结果 |
 | --- | --- |
@@ -17,10 +17,10 @@
 | 派生自检 | 通过：24 条官方顶层行 → 26 行；9 种环境组合；persona 2292 词 |
 | 冲突审计 | 本机 22 个 bundle **无阻塞冲突**：preset id / 根层 row id / 技能名三类均无撞车 |
 | 身份兼容层 | 11 项单元 + 端到端实测：门控插件拿 `ptc` 且自己的模式表命中，不看 id 的插件仍拿 `deep-ptc-stack` |
-| 真实宿主对齐 | `check-parity`：35 个官方工具逐一对齐，SDK 全含，仅人格两段 prompt 不同 |
+| 真实宿主对齐 | `check-parity`：36 个官方工具逐一对齐，SDK 全含，仅人格两段 prompt 不同；四个场景（safe mode / 声明变更 / 第三方工具按需 / 坏插件）全过 |
 | 派生行解析 | `check-preset.cjs`：派生预设的每一行都能在真实宿主模块图里解析 |
 | 入口加载 | 从 profile 上下文 import 包入口成功；16 个设置键齐全（含 `liveCompact`、`sshClient`/`sshHosts`） |
-| 内置快照 | 按 rc.2 重新生成（官方 PTC 24 行）；`compatibility.json` 的 `verifiedUpstream` 与夹具哈希同步 |
+| 内置快照 | 按 rc.3 重新生成（官方 PTC 24 行）；`compatibility.json` 的 `verifiedUpstream` 与夹具哈希同步 |
 
 ### 相对 rc.1 的上游变化（本包自动继承）
 

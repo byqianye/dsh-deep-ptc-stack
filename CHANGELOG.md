@@ -1,5 +1,54 @@
 # CHANGELOG
 
+## 1.3.0 — 2026-11-18
+
+**上游同步：`dsh-deep-ptc-mode` 1.9.3 → 2.0.0（跨 7 个版本）**
+
+整包 rebase 到 2.0.0，再重新落地四处融合扩展。上游这一段新增 12 个模块：
+对话卡片（`cards` / `card-blocks` / `card-runner` / `card-skill` / `cards-context`）、
+项目卡片（`project-cards` / `project-context` / `project-guide` / `project-store` / `project-tool`）、
+工具覆盖（`tool-overrides`）与进度提示（`progress`）。
+
+### 随 rebase 获得的上游能力
+
+- 对话卡片升级为可组合接口：页头 + 最多 6 块 + 脚注 + 最多 4 个按钮；
+  按钮可执行真实动作（删除定时任务、运行命令）或把选择回传模型。
+- 项目卡片：工作区 `PROJECT-CARDS.md` 保存用户设定 R、已实现功能 F、用户要求 Q；
+  设置页支持编辑、润色、审批、历史与回滚。
+- `toolOverrides`：在当前预设停用指定工具行、屏蔽继承的同名工具并声明替代项。
+- 安全模式只保留「执行环境行之外的故障」时才回落官方 shell；执行环境仍在时保留所选 shell。
+- 侧边面板区块可拖动排序；跟随 DSH 语言切换；卡片特效开关移入设置页。
+
+### 四处融合扩展在 2.0.0 上重新落地（`lib/model.mjs`）
+
+仍然**只改官方已有行，不新增复制行**：
+
+1. **技能根** — `skill-filesystem.customSkillDirs` 追加本包 `skills/`。
+2. **目录描述上限** — `tool-skill.catalogDescriptionMaxLength = 400`。
+3. **轮次收尾守卫** — 追加 `stack-loop` 行（与 reachability guard 并存）。
+4. **压缩换行** — `compaction-basic` → `dsh-live-compact`，受设置 `liveCompact`（默认开）控制。
+
+### 本地修正保留
+
+- `preset-compat` 的 `ctx.get('agentPresets')` 回退：只暴露 `get()` 的上下文不再「装上了但什么都没做」。
+- `index.mjs` 的 `stackSkillsDir()` 与 `liveCompact` 设置。
+- 卸载守卫 `lib/uninstall-guard/` + `lib/guard-lifecycle.mjs` 原样保留。
+
+### 验证（全部实测）
+
+- `NODE_ENV=development node --test`：141/141 通过。
+- `scripts/check.mjs`：24 条官方顶层行、9 组环境、人格 2292 词。
+- `check-parity.mjs`：真实宿主 36 个官方工具逐一对齐；safe mode、声明变更、第三方工具按需、坏插件四个场景全过。
+- `check-preset.cjs`：派生行在真实宿主模块图全部可解析。
+- `check-preset-identity.mjs`：6 项全过。
+- `audit-conflicts.mjs`：与已装 bundle 无阻塞冲突。
+- `prepublish-check.mjs`：可以发布。
+- 内置快照按宿主 rc.3 重新生成；`compatibility.json` 的 `verifiedUpstream` 与夹具哈希同步。
+
+### 已知限制（未变）
+
+- `dsh-live-compact` 不在本包模块图里；没装它的机器请把 `liveCompact` 关掉，否则整行解析失败会把预设拖成 `broken`。
+
 ## 1.2.0 — 2026-11-13
 
 **上游同步：`dsh-deep-ptc-mode` 1.8.2 → 1.9.3（跨 9 个版本）**

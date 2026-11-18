@@ -5,9 +5,11 @@
 
 - 预设 id：`deep-ptc-stack`
 - 显示名：`深度PTC模式 (Stack)`（共存期后缀，见下）
-- 骨架：deep-ptc 的**运行时派生**引擎（当前对齐上游 1.9.3）—— 宿主升级，预设跟着走
+- 骨架：deep-ptc 的**运行时派生**引擎（当前对齐上游 2.0.0）—— 宿主升级，预设跟着走
 - 技能：29 个 st-* 原样随包，**路由式按需加载**，不预加载正文
-- 侧边面板：子代理、后台任务、输出文件、SSH 连接；输入框下方胶囊打开
+- 侧边面板：子代理、后台任务、输出文件、SSH 连接，区块可拖动排序；输入框下方胶囊打开
+- 对话卡片：`ui_card` 工具，页头 + 最多 6 块 + 4 个按钮，按钮可执行真实动作
+- 项目卡片：`PROJECT-CARDS.md` 保存 R/F/Q，设置页编辑、审批、历史与回滚
 
 ## 为什么以 deep-ptc 为骨架
 
@@ -39,6 +41,9 @@
 | `lib/mapped-shell.mjs` | WSL/Zsh/Bash 执行器，宿主执行器接口的探测统一在这里 |
 | `lib/ssh.mjs` | 读 `~/.ssh/config` 的主机名/地址/用户/端口，不读密钥 |
 | `lib/uninstall-guard/index.mjs` + `lib/guard-lifecycle.mjs` | 收悬空预设指针（守卫单独子目录，避免客户端包出现两个来源） |
+| `lib/cards*.mjs` + `lib/card-*.mjs` | 对话卡片：块词汇、状态、按钮执行与按需 Skill |
+| `lib/project-*.mjs` | 项目卡片：`PROJECT-CARDS.md` 的读写、审批与历史 |
+| `lib/tool-overrides.mjs` | 按预设停用/屏蔽工具行并声明替代项 |
 | `locale/{zh,en}.json` | 插件页标题与简介的双语条目 |
 | `skills/` | 29 个 st-*，逐字节保留 |
 
