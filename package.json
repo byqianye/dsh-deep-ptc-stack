@@ -1,6 +1,6 @@
 {
   "name": "dsh-deep-ptc-stack",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "深度PTC模式：自适应深度 PTC（对话卡片、项目卡片、可排序侧栏、随时插话、运行环境选择）+ DeepSeek Stack 的 st-* 循环技能与轮次收尾守卫。一个预设、一个包。",
   "type": "module",
   "keywords": [
@@ -35,14 +35,15 @@
     "cordis.patch.yml",
     "lib",
     "locale",
-    "skills",
     "compatibility.json",
     "README.md",
     "README.zh.md",
     "CHANGELOG.md",
     "assets/icon.png",
-    "NOTICE.md",
-    "TEST_REPORT.md"
+    "TEST_REPORT.md",
+    "COMPATIBILITY.md",
+    "skills",
+    "NOTICE.md"
   ],
   "engines": {
     "node": ">=24",
@@ -77,13 +78,17 @@
     "./skill-context": "./lib/skill-context.mjs",
     "./environment": "./lib/environment.mjs",
     "./lab": "./lib/lab.mjs",
+    "./bundled-skills": "./lib/bundled-skills.mjs",
     "./project-tool": "./lib/project-tool.mjs",
+    "./question-tool": "./lib/question-tool.mjs",
+    "./brief-tool": "./lib/brief-tool.mjs",
+    "./virtual-dsh-tool": "./lib/virtual-dsh-tool.mjs",
     "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json",
     "./stack-loop": "./lib/stack-loop.mjs",
     "./uninstall-guard": "./lib/uninstall-guard/index.mjs",
-    "./guard-lifecycle": "./lib/guard-lifecycle.mjs",
-    "./locale/*.json": "./locale/*.json"
+    "./guard-lifecycle": "./lib/guard-lifecycle.mjs"
   },
   "scripts": {
     "test": "NODE_ENV=development node --test",

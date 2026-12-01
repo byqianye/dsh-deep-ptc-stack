@@ -185,11 +185,17 @@ test('the preset wraps the official shell, job and question modules and caps the
   assert.deepEqual(group.config[0].config, { environment: 'wsl', wslDistribution: 'Ubuntu', base: '@deepseek-ai/dsh-bash-sandbox',
     options: { timeoutMs: 45000, maxTimeoutMs: 45000 } });
   assert.deepEqual(group.config[1], { id: 'tool-bash', name: 'dsh-deep-ptc-stack/terminal', config: { upstream: '@deepseek-ai/dsh-tool-bash' } });
-  assert.deepEqual(preset.plugins.find(row => row.id === 'reachability').config, { foregroundSeconds: 45 });
+  // 2.0.0 起 reachability guard 同时承担提问卡开关，字段随会话卡设置一起下发。
+  assert.deepEqual(preset.plugins.find(row => row.id === 'reachability').config,
+    { foregroundSeconds: 45, questionCards: true });
   assert.deepEqual(preset.plugins.find(row => row.id === 'tool-jobs').config,
     { upstream: '@deepseek-ai/dsh-tool-jobs', overrides: { waitTimeoutMs: 45000, maxWaitTimeoutMs: 45000 } });
-  assert.deepEqual(preset.plugins.find(row => row.id === 'tool-ask-user').config,
+  // 2.1.0 起提问卡取代官方 ask_user：官方行保留但置 disabled，配置仍是 wrap 后的 timed 模式，
+  // 关掉对话卡片时这一行会原样回来。
+  const askRow = preset.plugins.find(row => row.id === 'tool-ask-user');
+  assert.deepEqual(askRow.config,
     { upstream: '@deepseek-ai/dsh-tool-ask-user', overrides: { mode: 'timed', timeout: 120 } });
+  assert.equal(askRow.disabled, true, 'question cards replace the official ask row');
   const pwsh = configuredPreset(template, { environment: 'powershell', wslDistribution: '' }, 'win32');
   assert.deepEqual(pwsh.plugins.find(row => row.id === 'execution').config[1].config, { upstream: '@deepseek-ai/dsh-tool-pwsh' });
   assert.deepEqual(pwsh.plugins.find(row => row.id === 'execution').config[0],

@@ -100,10 +100,16 @@ if (scenario === 'own-row-fails') {
   process.exit(0);
 }
 
-const features = new Set(['deep_ptc_tools', 'project_cards']);
+// 本预设独有的特性工具：不来自官方组合，因此不算「多余工具」。
+//   deep_ptc_tools / project_cards —— 融合与项目卡
+//   ask_user（2.1.0 提问卡）/ task_brief（2.1.0 任务卡）/ virtual_dsh（2.3.0 虚拟 DSH）
+const features = new Set(['deep_ptc_tools', 'project_cards', 'ask_user', 'task_brief', 'virtual_dsh']);
 const featureTools = new Set(['ask_user_question']);
 const externals = names(official.tools).filter(name => name.startsWith('misbehaving_'));
-assert.deepEqual(names(official.tools).filter(name => !deep.tools.has(name)), [], 'no official tool is missing');
+// 2.1.0 起提问卡（question-tool）取代官方 ask_user_question：官方行保留但置 disabled，
+// 所以派生预设里这个工具名按设计缺席，不是缺失。
+assert.deepEqual(names(official.tools).filter(name => !deep.tools.has(name) && !featureTools.has(name)), [],
+  'no official tool is missing');
 assert.deepEqual(names(deep.tools).filter(name => !official.tools.has(name) && !features.has(name)), [], 'no unexpected tool is added');
 for (const name of names(official.tools)) {
   if (featureTools.has(name)) continue;

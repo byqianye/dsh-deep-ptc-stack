@@ -1,5 +1,68 @@
 # CHANGELOG
 
+## 1.4.0 — 2026-11-21
+
+**上游同步：`dsh-deep-ptc-mode` 2.0.0 → 2.3.0；宿主基准 0.2.2-rc.3 → 0.2.2-rc.5**
+
+整包 rebase 到 2.3.0，再重新落地四处融合扩展。上游这一段新增 28 个文件：
+任务卡（`task-brief` / `brief-tool` / `brief-context`）、提问卡（`card-questions` /
+`question-tool` / `card-state` / `model-view`）、虚拟 DSH（`virtual-dsh` /
+`virtual-dsh-tool` / `virtual-client` / `preview`）、审批任务（`approval-jobs`）、
+项目卡润色（`project-polish`）与 10 个内置 Skill（`bundled-skills`）。
+
+### 随 rebase 获得的上游能力
+
+- **任务卡「本次任务」**：模型把用户消息整理成目标、约束、验收、背景与待确认条目，
+  复述条带经过核对的原话引文；确认后原话在上下文里换成替身，原事件仍可在聊天中读回。
+- **提问卡结构化送达**：`ask_user` 的回答与按钮选择由服务端以结构化格式送模型
+  （卡片 id、问题 id、选项值与用户看到的文字），旧客户端回退文字回复。
+- **深度创造模式 + 虚拟 DSH**：一键启动与当前宿主版本、插件、Skill、设置一致的全新 DSH，
+  不含会话/工作区/记忆；`virtual_dsh` 工具可启动、重启、停止、看日志、增删插件、
+  读写 `cordis.patch.yml`，并在其中对话读回每轮回复与工具调用。
+- **内置 Skill 增至 10 个**：新增 `windows-wsl` / `dsh-plugin-dev` / `virtual-dsh-testing` /
+  `tool-evaluation`，`dsh-operations` 补充卡片等待、审批、失效工具与常见误用。
+
+### 四处融合扩展在 2.3.0 上重新落地（`lib/model.mjs`）
+
+仍然**只改官方已有行，不新增复制行**：
+
+1. **技能根** — `skill-filesystem.customSkillDirs` 追加本包 `skills/`（与上游 10 个内置
+   Skill 两套并存：上游走 `bundled-skills` 行，本包 29 个 st-* 走自定义技能根）。
+2. **目录描述上限** — `tool-skill.catalogDescriptionMaxLength = 400`。
+3. **轮次收尾守卫** — 追加 `stack-loop` 行（与 reachability guard 并存，时机不同）。
+4. **压缩换行** — `compaction-basic` → `dsh-live-compact`，受设置 `liveCompact`（默认开）控制。
+
+### 本次 rebase 修的三个真问题
+
+- **预设身份被覆盖**：`PRESET_META` 是融合包定制（id `deep-ptc-stack`、名
+  `深度PTC模式 (Stack)`、order 7），整包覆盖后被上游的 `deep-ptc` 替换，导致 9 个测试
+  失败且预设与 `cordis.patch.yml` 注册的 `presetId` 不一致。已恢复并加注释说明不可复用上游 id。
+- **源预设 id 比较残留**：上游有 4 处拿 `'deep-ptc'` 做判定（safe-mode 探针、tool-state 面板、
+  设置卡及其 locale 命名空间），在本包里永远匹配不上 → 静默失效。全量改为本包 id，
+  涉及 `index.mjs` / `client.js` / `freshness.mjs` / `preset-compat.mjs` / `session-preset.mjs` /
+  `skill-card.mjs` / `project-guide.mjs` / `project-polish.mjs` 与 `lib/preset.json`。
+- **`preset-compat` 的 `ctx.get` 回退丢失**：只暴露 `get()` 的上下文会「装上了但什么都没做」。
+  已恢复（1.3.0 记过的本地修正，整包覆盖时丢了）。
+
+### 验证（全部实测）
+
+- `NODE_ENV=development node --test`：**141/141 通过**。
+- `scripts/check.mjs`：24 条官方顶层行、9 组环境、persona 1924 词、版本 1.4.0。
+- `check-parity.mjs`：真实宿主 36 个官方工具逐一对齐，SDK 35 个全在；差异只有
+  `ask_user_question`（2.1.0 起由提问卡取代，官方行置 disabled，按设计缺席）。
+- `check-preset-identity.mjs`：6 项全过；`check-preset.cjs`：派生行全部可解析。
+- `audit-conflicts.mjs`：desktop / headless 两个 profile 均无阻塞冲突。
+- `prepublish-check.mjs`：可以发布；`check-degrade.cjs`：3 项降级全过；
+  `check-compatibility.cjs`：PTC SDK 与 DSH 管线全过。
+- **真实宿主 roster（rc.5）**：`deep-ptc-stack: broken=(无)`，七个预设全部正常。
+- `check-host.cjs` 未跑：该脚本是 Windows WSL/PowerShell 专用烟测，在 Linux 上按设计拒绝执行。
+
+### 已知限制（未变）
+
+- `dsh-live-compact` 不在本包模块图里；没装它的机器请把 `liveCompact` 关掉，
+  否则整行解析失败会把预设拖成 `broken`。
+- 上游 2.3.0 的虚拟 DSH 需要宿主具备创造模式与 profile 写权限；本包只做接线，不代管其生命周期。
+
 ## 1.3.0 — 2026-11-18
 
 **上游同步：`dsh-deep-ptc-mode` 1.9.3 → 2.0.0（跨 7 个版本）**
