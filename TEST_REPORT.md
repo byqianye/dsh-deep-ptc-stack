@@ -1,5 +1,29 @@
 # Deep PTC 测试报告 / Test report
 
+## 2.6.5 · 2026-12-01
+
+本轮把融合包 rebase 到上游 2.6.5（跨 34 个提交、120 个文件），宿主基准 0.2.2-rc.5。以下全部为本次实测输出。
+
+- **单元与集成测试**：`node --test` 478 项，477 通过、1 跳过、0 失败（Node 26.13.1）。上游 2.6.5 原版在同一宿主基线为 446 项全过，本包多出的 32 项来自融合包自带的 fusion / stack-loop / uninstall-guard 测试。
+- **派生检查**：`npm run check` 输出 24 个官方顶层行、10 组环境组合、人格 1924 词、2 个 peer 包。
+- **真实宿主对齐**：`check-parity` 在隔离环境挂载官方 ptc 与本包，36 个共享工具同名、同参数、同描述（提问卡替换的 `ask_user_question` 除外）；SDK 里官方工具一个不少，提示词区块差异仅 `deployment:persona-prefix` 与 `deployment:persona-suffix`。
+- **行解析**：`check-preset.cjs` 用宿主实际模块图解析全部派生行，无 MODULE_NOT_FOUND。压缩行在 `liveCompact` 默认开启时换成 `dsh-live-compact`，阈值为 0.8。
+- **预设身份**：`check-preset-identity.mjs` 通过——真实注册表里第二次安装是空操作，gating 插件看到 `ptc`、普通插件看到 `deep-ptc-stack`，宿主内部（subagent / schedule / registry）保留精确 id。
+- **冲突审计**：`audit-conflicts` 在 desktop 与 headless 两个 profile 下均无预设 id、根层 row id、技能名撞车（融合包 29 个技能，其它根 264 个）。
+- **发布自检**：`prepublish-check` 通过，14 个自引用全部有 export 且文件存在，无本地绝对路径；1 项提醒为 `package-lock.json` 可删。
+
+### 本轮修掉的问题
+
+- 铺上游代码时 `lib/preset.json` 与 `compatibility.json` 一度降回 rc.1 基准，已恢复 rc.5（24 行），与宿主实际声明逐行一致。
+- `upstream.test` 的 `current()` 改为读 `compatibility.json` 的 `verifiedUpstream`，不再硬编码某个宿主版本。
+- parity 与 check-preset 在隔离环境按 `liveCompact: false` 跑行解析：`dsh-live-compact` 是 profile 依赖，隔离环境里换名会让整行加载失败并触发 safe mode；换名本身单独断言。
+- `skill` 工具由 2.6.x 的 skill-manager 重写，参数差异列为设计内差异，不再计作漂移。
+
+### 未验证
+
+- 真实模型下的深睡模式批量提问、提示音上传与选段、移动端卡片在真机 DSH Go 上的表现，本轮只做了静态与单元级验证，没有连真机与真实模型。
+- 桌面版 UI 观感（设置页三段切换、侧栏面板）未截图核对。
+
 ## 2.3.0 · 2026-11-20
 
 - Windows、Node 24，306 项自动化测试通过，`npm run check` 通过。新增测试覆盖环境复制（不含会话与记忆）、残留目录清理、启动参数、桌面版 CLI 查找、侧栏命令、`virtual_dsh` 工具与审批（每个对话一次）、状态推送和对话记录摘要。

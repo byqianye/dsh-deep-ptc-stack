@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { deriveDeepPtc, personaFrom, PRESET_META, SHELL_ROWS, SHELL_TOOLS, walkRows } from '../lib/model.mjs';
+import { availableEnvironments, deriveDeepPtc, personaFrom, PRESET_META, presetDescription, SHELL_ROWS, STATUS_SEPARATOR, SHELL_TOOLS, walkRows } from '../lib/model.mjs';
 import { OFFICIAL_PACKAGE, OFFICIAL_PRESET_ID, parseOfficialPreset } from '../lib/upstream.mjs';
 
 const root = new URL('../', import.meta.url);
 export { parseOfficialPreset as parsePreset };
-
-/** Official rows this plugin intentionally reconfigures; see lib/model.mjs. */
-const STACK_REWRITTEN_IDS = new Set(['skill-filesystem', 'tool-skill', 'compaction-basic']);
 
 const isPersona = row => row.name === '@deepseek-ai/dsh-persona' || row.id === 'persona';
 const isShell = row => SHELL_ROWS.names.includes(row.name) || SHELL_ROWS.ids.includes(row.id);
@@ -67,8 +64,7 @@ export function assertPeerCoverage() {
 export function assertDerivation(upstream, preset, { environment = 'wsl', wslDistribution = '', platform = 'win32', foregroundSeconds = 30, ...more } = {}) {
   assert.equal(preset.id, PRESET_META.id);
   assert.equal(preset.name, PRESET_META.name);
-  assert.ok(typeof preset.description === 'string' && preset.description.startsWith(`${PRESET_META.name} · `),
-    'published description is the brand plus a language-neutral status line');
+  assert.ok(typeof preset.description === 'string' && preset.description.startsWith(`${PRESET_META.name}${STATUS_SEPARATOR}`));
   assert.ok(Array.isArray(preset.plugins) && preset.plugins.length > 0);
 
   const derivedRows = flatten(preset.plugins);
@@ -100,6 +96,21 @@ export function assertDerivation(upstream, preset, { environment = 'wsl', wslDis
         `official shell row ${row.id} must be replaced`);
       continue;
     }
+    if (row.id === 'compaction-basic') {
+      // 融合扩展 ④：压缩行被有意换成 dsh-live-compact（gate.js 白名单不含第三方预设 id），
+      // 配置也随之改写。这是本包唯一一处「官方行被替换而非继承」的非 shell 例外。
+      const compact = derivedById.get(row.id);
+      assert.ok(compact, 'compaction row survives under the same id');
+      assert.equal(compact.name, 'dsh-live-compact', 'compaction row loads dsh-live-compact');
+      continue;
+    }
+    if (row.id === 'tool-skill' && row.name === '@deepseek-ai/dsh-tool-skill') {
+      // Deep PTC owns the model-visible skill catalog: the official row stays as the fallback but is
+      // disabled, and the skill manager registers the same tool at the same scope.
+      assert.equal(derivedById.get(row.id)?.disabled, true, 'official skill row is disabled in favour of the skill manager');
+      assert.ok(derivedRows.some(item => item.name === 'dsh-deep-ptc-stack/skill-manager'), 'the skill manager row is present');
+      continue;
+    }
     const candidate = derivedById.get(row.id) ?? derivedRows.find(item => item.name === row.name || item.config?.upstream === row.name);
     assert.ok(candidate, `official row ${row.id ?? row.name} is missing from the derived preset`);
     if (isWrapped(row)) {
@@ -117,15 +128,6 @@ export function assertDerivation(upstream, preset, { environment = 'wsl', wslDis
       assert.deepEqual(derivedRest, officialRest, `official group ${row.id} keeps its declaration`);
       continue;
     }
-    // Rows this plugin deliberately rewrites. Each one is a merge decision, not
-    // drift: the skill root and the catalog cap are how the Stack skills mount,
-    // and the compaction row is how dsh-live-compact takes over (its gate reads
-    // a preset-id allowlist that no third-party preset is in).
-    if (STACK_REWRITTEN_IDS.has(row.id) || row.name === '@deepseek-ai/dsh-compaction-basic') {
-      assert.ok(candidate.name === row.name || candidate.name === 'dsh-live-compact',
-        `rewritten row ${row.id} keeps its module or switches to dsh-live-compact`);
-      continue;
-    }
     assert.deepEqual(candidate, row, `official row ${row.id} is inherited unchanged`);
   }
 
@@ -139,15 +141,22 @@ export function assertDerivation(upstream, preset, { environment = 'wsl', wslDis
     assert.equal(terminal.config.upstream, officialTool?.name, `terminal loads the official ${kind} tool`);
     assert.doesNotMatch(JSON.stringify(executor), /dsh-tool-/u, 'executor comes from the base declaration');
   }
+  // Every Deep PTC row must name a module that exists AND is exported: the package's exports map is a
+  // whitelist, so a row whose subpath is missing fails to load and the preset silently falls back to
+  // safe mode (the virtual DSH found exactly that with a new row).
+  const manifest = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
+  for (const row of derivedRows) {
+    if (typeof row.name !== 'string' || !row.name.startsWith('dsh-deep-ptc-stack/')) continue;
+    const module = row.name.slice('dsh-deep-ptc-stack/'.length);
+    assert.ok(existsSync(new URL(`lib/${module}.mjs`, root)), `preset row ${row.id} names lib/${module}.mjs, which must exist`);
+    assert.equal(manifest.exports?.[`./${module}`], `./lib/${module}.mjs`, `preset row ${row.id} needs ${module} in package.json exports`);
+  }
   const guard = derivedRows.filter(row => row.name === 'dsh-deep-ptc-stack/guard');
   assert.equal(guard.length, 1, 'one reachability guard');
   assert.equal(guard[0].config.foregroundSeconds, foregroundSeconds);
   const compatibility = derivedRows.filter(row => row.name === 'dsh-deep-ptc-stack/tool-compatibility');
   assert.equal(compatibility.length, 1, 'one scoped compatibility observer, no extra capability');
-  // The published description ends with a language-neutral status; the client localizes it.
-  const expectedStatus = environment === 'wsl' && wslDistribution ? `WSL (${wslDistribution})`
-    : environment === 'powershell' ? 'PowerShell' : environment === 'zsh' ? 'Zsh' : environment === 'bash' ? 'Bash' : undefined;
-  if (expectedStatus !== undefined) assert.equal(preset.description.endsWith(expectedStatus), true);
+  assert.equal(preset.description, presetDescription({ kind: 'environment', environment, distribution: wslDistribution }));
 
   // Top-level order among untouched rows is preserved.
   const upstreamOrder = upstream.plugins.filter(row => !isPersona(row) && !isShell(row)).map(row => row.id);
@@ -185,14 +194,17 @@ export function check(upstreamPath) {
     deriveDeepPtc(upstream, { environment: 'wsl', wslDistribution: '' }, 'win32').preset,
     'bundled fallback snapshot is in sync with the pinned declaration');
 
+  let environmentsChecked = 0;
   for (const platform of ['win32', 'darwin', 'linux']) {
-    for (const environment of platform === 'win32' ? ['auto', 'wsl', 'powershell'] : ['auto', 'zsh', 'bash']) {
-      const { preset, report } = deriveDeepPtc(upstream, { environment, wslDistribution: '' }, platform);
+    for (const environment of availableEnvironments(platform)) {
+      const shellExecutable = platform === 'win32' && environment === 'bash' ? 'C:/niubash/bash.exe' : '';
+      const { preset, report } = deriveDeepPtc(upstream, { environment, wslDistribution: '', shellExecutable }, platform);
       const resolved = environment === 'auto'
         ? (platform === 'win32' ? 'powershell' : platform === 'darwin' ? 'zsh' : 'bash')
         : environment;
-      assertDerivation(upstream, preset, { environment: resolved, platform });
+      assertDerivation(upstream, preset, { environment: resolved, platform, shellExecutable });
       if (report.replacedShellRows.length === 0) throw new Error('official shell rows were not found; review the declaration');
+      environmentsChecked++;
     }
   }
   return {
@@ -200,7 +212,7 @@ export function check(upstreamPath) {
     verifiedUpstream: provenance.verifiedUpstream,
     officialTopLevelRows: upstream.plugins.length,
     personaWords: (personaFrom().prefix + ' ' + personaFrom().suffix).split(/\s+/u).length,
-    environmentsChecked: 9,
+    environmentsChecked,
     peerPackages: requiredPeerPackages().length,
   };
 }

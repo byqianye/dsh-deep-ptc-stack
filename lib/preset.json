@@ -1,6 +1,6 @@
 {
   "id": "deep-ptc-stack",
-  "order": 5,
+  "order": 7,
   "plugins": [
     {
       "id": "persona",
@@ -208,5 +208,5 @@
       "disabled": true
     }
   ],
-  "name": "Deep PTC"
+  "name": "深度PTC模式 (Stack)"
 }

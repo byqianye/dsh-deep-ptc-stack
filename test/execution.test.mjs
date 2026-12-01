@@ -10,24 +10,13 @@ import { presetLifecycle } from '../lib/lifecycle.mjs';
 import { assertDerivation, check } from '../scripts/check.mjs';
 import { loadOfficialPreset, parseOfficialPreset } from '../lib/upstream.mjs';
 
-// The checked-in snapshot is a complete composition; the derivation tests below care about the
-// shell rows, so they read it as-is rather than through the bundled personas.
-const snapshotWithoutSkills = () => structuredClone(template);
-
 test('auto selects the host native shell without guessing the existing root provider', () => {
   assert.equal(resolveEnvironment('auto', 'win32'), 'powershell');
   assert.equal(resolveEnvironment('auto', 'darwin'), 'zsh');
   assert.equal(resolveEnvironment('auto', 'linux'), 'bash');
   assert.throws(() => resolveEnvironment('wsl', 'darwin'), /unavailable/);
-  assert.throws(() => resolveEnvironment('unknown', 'win32'), /unavailable/);
-  // Windows native Bash is a selectable environment, but only with an explicit bash.exe:
-  // the derivation keeps the official shell rows when that path is missing.
   assert.equal(resolveEnvironment('bash', 'win32'), 'bash');
-  const windowsBash = deriveDeepPtc(snapshotWithoutSkills(), { environment: 'bash' }, 'win32');
-  assert.equal(windowsBash.preset.plugins.find(row => row.id === 'execution'), undefined);
-  assert.match(windowsBash.report.skipped.join(' '), /bash\.exe/);
-  const withPath = deriveDeepPtc(snapshotWithoutSkills(), { environment: 'bash', shellExecutable: 'C:\\tools\\bash.exe' }, 'win32');
-  assert.equal(withPath.preset.plugins.find(row => row.id === 'execution').config[0].config.environment, 'bash');
+  assert.throws(() => resolveEnvironment('unknown', 'win32'), /unavailable/);
 });
 
 test('WSL keeps command text and host cwd as distinct argv, including spaces and quotes', () => {
@@ -47,6 +36,28 @@ test('WSL fails before execution in confined or missing policies', () => {
   assert.doesNotThrow(() => assertExecutionPolicy('zsh', { mode: 'workspace-write' }));
 });
 
+test('native Windows Bash maps an explicit executable and retains official rows without one', () => {
+  const exe = 'C:/Program Files/dsh-ops/niubash/winuxcmd/bin/bash.exe';
+  const spec = { command: 'printf "%s" "$PWD"', workdir: 'C:/workspace' };
+  const { preset, report } = deriveDeepPtc(template, {
+    environment: 'bash', shellExecutable: exe, pluginLab: true,
+    creativePlugins: template.plugins.filter(row => SHELL_ROWS.ids.includes(row.id)),
+  }, 'win32');
+  const group = preset.plugins.find(row => row.id === 'execution');
+  assert.equal(group.config[0].config.shellExecutable, exe);
+  assert.equal(group.config[1].config.upstream, '@deepseek-ai/dsh-tool-bash');
+  assert.equal(preset.plugins.some(row => row.id === 'tool-pwsh'), false);
+  assert.equal(report.environment, 'bash');
+  assert.deepEqual(shellArgv('bash', spec, '', 'win32', exe), [exe, '-c', spec.command]);
+  assert.throws(() => assertExecutionPolicy('bash', { mode: 'workspace-write' }, 'win32'), /No command was executed/);
+  assert.doesNotThrow(() => assertExecutionPolicy('bash', { mode: 'danger-full-access' }, 'win32'));
+
+  const fallback = deriveDeepPtc(template, { environment: 'bash' }, 'win32');
+  assert.equal(fallback.report.environment, 'official');
+  assert.deepEqual(fallback.report.replacedShellRows, []);
+  assert.ok(fallback.preset.plugins.some(row => row.id === 'tool-pwsh'));
+});
+
 test('macOS Zsh uses an explicit native binary and preserves source literally', () => {
   const spec = { command: 'print -r -- "$ZSH_VERSION"', workdir: '/tmp/project' };
   assert.deepEqual(shellArgv('zsh', spec, '', 'darwin'), ['/bin/zsh', '-lc', spec.command]);
@@ -57,9 +68,8 @@ test('environment selection isolates executors and leaves every other official t
   const before = structuredClone(template);
   const upstream = loadOfficialPreset({ presetPath: new URL('fixtures/ptc-0.2.2-rc.1.patch.yml', import.meta.url) }).preset;
   for (const platform of ['win32', 'darwin', 'linux']) for (const environment of availableEnvironments(platform)) {
-    // Windows native Bash needs an explicit bash.exe; without one the official shell rows stay.
-    if (platform === 'win32' && environment === 'bash') continue;
-    const preset = configuredPreset(upstream, { environment, wslDistribution: 'Ubuntu' }, platform);
+    const shellExecutable = platform === 'win32' && environment === 'bash' ? 'C:/niubash/bash.exe' : '';
+    const preset = configuredPreset(upstream, { environment, wslDistribution: 'Ubuntu', shellExecutable }, platform);
     const group = preset.plugins.find(row => row.id === 'execution');
     assert.deepEqual(group.isolate, { shell: true, deepPtcCardShell: true });
     assert.equal(group.config.filter(row => row.id.startsWith('tool-')).length, 1);
@@ -127,11 +137,28 @@ test('teardown during asynchronous registration releases the late definition exa
   assert.equal(releases, 1);
 });
 
+test('a rejected registration restores the last usable preset', async () => {
+  let revision = 1;
+  let active;
+  const lifecycle = presetLifecycle(async definition => {
+    if (definition === 2) throw new Error('registration failed');
+    active = definition;
+    return () => { active = undefined; };
+  }, () => revision, () => {});
+  await lifecycle.refresh();
+  revision = 2;
+  await assert.rejects(lifecycle.refresh(), /registration failed/u);
+  assert.equal(active, 1);
+  revision = 3;
+  await lifecycle.refresh();
+  assert.equal(active, 3);
+  await lifecycle.dispose();
+  assert.equal(active, undefined);
+});
+
 test('package and verified fixture checks pass', () => {
-  // Read the manifest instead of pinning a version here: a release bump is not a test change.
-  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  const report = check();
-  assert.equal(report.version, manifest.version);
-  assert.ok(report.officialTopLevelRows > 0);
-  assert.ok(report.peerPackages > 0);
+  const { version } = check();
+  const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
+  assert.equal(lock.version, version);
+  assert.equal(lock.packages[''].version, version);
 });

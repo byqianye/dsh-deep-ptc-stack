@@ -64,9 +64,8 @@ function resolveRows(rows, unresolved, resolved) {
   const { BASE_DECLARATION_SPECIFIER, parseOfficialExecutors } = await load(path.join(stage, 'lib', 'upstream.mjs'));
   const executors = parseOfficialExecutors(require('node:fs').readFileSync(fromRuntime.resolve(BASE_DECLARATION_SPECIFIER), 'utf8'));
   assert.ok(executors.bash && executors.pwsh, 'the base declaration names both shell executors');
-  // dsh-live-compact is a profile dependency, not part of the host runtime this check resolves
-  // against, so the row-resolution pass runs with the official compaction engine. The swap
-  // itself is asserted separately below and needs no module lookup.
+  // dsh-live-compact 是 profile 依赖，不在本检查解析的宿主运行时里，所以行解析这一遍
+  // 用官方压缩引擎；换名本身在下面单独断言，不需要模块查找。
   const derived = model.deriveDeepPtc(official.preset,
     { environment, wslDistribution: process.env.PTC_WSL_DISTRIBUTION || '', executors, liveCompact: false }, 'win32');
   const fallback = model.deriveDeepPtc(
@@ -74,7 +73,7 @@ function resolveRows(rows, unresolved, resolved) {
     { environment, wslDistribution: process.env.PTC_WSL_DISTRIBUTION || '', liveCompact: false }, 'win32');
   const compacted = model.deriveDeepPtc(official.preset,
     { environment, wslDistribution: process.env.PTC_WSL_DISTRIBUTION || '', executors }, 'win32');
-  // The compaction row sits inside the official service group, so walk the tree.
+  // 压缩行在官方服务组内部，要下钻找。
   const findRow = (rows, id) => {
     for (const row of rows) {
       if (!row || typeof row !== 'object') continue;

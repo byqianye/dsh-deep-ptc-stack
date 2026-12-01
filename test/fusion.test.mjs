@@ -77,7 +77,7 @@ test('the compaction row keeps the official engine when dsh-live-compact is not 
 })
 
 test('every preset-id comparison in the shipped code names THIS bundle, not a source preset', () => {
-  // Upstream comparisons to 'deep-ptc' survived the merge in four places (the safe-mode probe, the
+  // Upstream comparisons to 'deep-ptc-stack' survived the merge in four places (the safe-mode probe, the
   // tool-state dock, the settings card and its locale namespace), which silently disabled them:
   // the preset id this package registers is deep-ptc-stack, so those checks never matched again.
   const files = ['lib/index.mjs', 'lib/client.js', 'scripts/check-preset.cjs']

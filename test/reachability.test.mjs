@@ -5,9 +5,36 @@ import template from '../lib/preset.json' with { type: 'json' };
 import { configuredPreset, normalizeForegroundSeconds } from '../lib/model.mjs';
 import { programPauseIssue, shellPauseSeconds } from '../lib/sleep-lint.mjs';
 import { reachabilityGuard } from '../lib/rules.mjs';
+import { installProgressReminder } from '../lib/progress.mjs';
 import { finishPromoted, steerableJobs, steerableQuestions, steerableTool, steeringWatch } from '../lib/reachable.mjs';
 
 const config = { foregroundSeconds: 30, maxQuestionSeconds: 300, maxPollsPerProgram: 3 };
+
+test('progress reminders count consecutive silent tool steps within a Deep PTC turn', () => {
+  let observe, reminder, section;
+  const session = { header: { agentPreset: 'deep-ptc-stack' } };
+  const agent = { session };
+  installProgressReminder({
+    on: (_event, fn) => { observe = fn; },
+    systemPrompt: { context: entry => { reminder = () => entry.text({ agent }); }, section: entry => { section = entry; } },
+  });
+  assert.equal(section.name, 'deep-ptc:progress');
+  assert.match(section.text({ agent }), /does not need a milestone/u, 'the guidance is a protected section');
+  assert.equal(section.text({ agent: { session: { header: { agentPreset: 'standard' } } } }), '');
+  const message = content => observe(session, { type: 'assistant/message', data: { message: { content } } });
+  const silent = [{ type: 'reasoning', text: 'internal' }, { type: 'tool-call' }];
+  assert.equal(reminder(), '');
+  message(silent);
+  assert.match(reminder(), /started this turn with a tool step and no visible text/u, 'a turn that starts silently is nudged at once');
+  message([{ type: 'text', text: 'I found the missing import.' }, ...silent]);
+  assert.equal(reminder(), '');
+  message(silent);
+  assert.equal(reminder(), '', 'after speaking, one quiet step is fine');
+  message(silent);
+  assert.match(reminder(), /last two tool steps had no visible assistant text/u);
+  observe(session, { type: 'turn/end' });
+  assert.equal(reminder(), '');
+});
 
 function fakeAgent(id = 'agent-1') {
   return { id, inbox: { nextStep: [], nextTurn: [] } };
@@ -59,6 +86,20 @@ test('shell pauses are measured across bash, zsh, PowerShell and cmd forms', () 
   assert.equal(shellPauseSeconds('echo sleeping 30'), 0);
 });
 
+test('a PowerShell job body is background work, the commands around it are not', () => {
+  const pause = command => shellPauseSeconds(command, 'powershell');
+  assert.equal(pause('Start-Job { Start-Sleep 60 }'), 0);
+  assert.equal(pause('$job = Start-Job -ScriptBlock { if ($true) { Start-Sleep -Seconds 60 } }'), 0);
+  assert.equal(pause('Start-ThreadJob { Start-Sleep 60 }; Write-Output started'), 0);
+  assert.equal(pause('$job=Start-Job { Start-Sleep 60 }'), 0);
+  assert.equal(pause('Start-Job { npm test }; Start-Sleep 30'), 30);
+  assert.equal(pause("ForEach-Object -InputObject 'Start-Job' -Process { Start-Sleep 60 }"), 60);
+  assert.equal(pause('Start-Job { # { inside a comment\n  Start-Sleep 60\n}; Start-Sleep 30'), 30);
+  assert.equal(pause('Start-Job { <# { #> Start-Sleep 60 }; Start-Sleep 30'), 30);
+  assert.equal(pause('if ($ready) { Start-Sleep 60 }'), 60);
+  assert.equal(shellPauseSeconds('start-job { sleep 60; }'), 60, 'a brace group in bash is foreground');
+});
+
 test('run_code programs may pause briefly but not wait on timers or block the thread', () => {
   assert.equal(programPauseIssue('await new Promise(r => setTimeout(r, 1000)); return 1'), undefined);
   assert.equal(programPauseIssue("import { setTimeout } from 'node:timers/promises'; await setTimeout(2000)"), undefined);
@@ -87,6 +128,9 @@ test('the guard refuses waiting and leaves ordinary work alone', () => {
   assert.equal(call('run_code', { code: 'return await tools.bash({ command: "ls" })' }), undefined);
   assert.match(call('ask_user_question', { questions: [], timeout: -1 }), /timeout <= 300/);
   assert.match(call('ask_user_question', { questions: [], timeout: 900 }), /timeout <= 300/);
+  assert.match(call('ask_user_question', { questions: [], timeout: 0 }), /0 < timeout/);
+  assert.match(call('ask_user_question', { questions: [], timeout: -30 }), /0 < timeout/);
+  assert.equal(call('ask_user_question', { questions: [] }), undefined, 'the official default timeout is left alone');
   assert.equal(call('ask_user_question', { questions: [], timeout: 120 }), undefined);
   assert.equal(call('job_output', { job_id: 'job-1', wait: true }), undefined);
   agent.inbox.nextStep.push({ id: 'm1', source: { kind: 'user' } });
@@ -179,23 +223,69 @@ test('a timed question becomes pending when the user writes instead of answering
   assert.deepEqual(closed, [timeoutError]);
 });
 
+test('a reshaped question service keeps its official wait and is reported', async () => {
+  const host = fakeHost();
+  const watch = steeringWatch(host.ctx);
+  const agent = fakeAgent();
+  let reports = 0;
+  let answer;
+  const service = { askTimed: () => new Promise(resolve => { answer = resolve; }) };
+  const questions = steerableQuestions(service, watch, () => { reports++; });
+  const first = questions.askTimed({ agent }, 'call-1', 120_000);
+  host.steer(agent, 'never mind');
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.equal(reports, 1);
+  answer({ answered: true });
+  assert.deepEqual(await first, { answered: true });
+});
+
+test('an empty question wait record keeps the official result when a user message is already pending', async () => {
+  const agent = fakeAgent();
+  agent.inbox.nextStep.push({ id: 'm1', source: { kind: 'user' } });
+  let reports = 0;
+  const service = {
+    waits: new Map([[agent, new Map([['call-1', null]])]]),
+    askTimed: () => Promise.resolve({ answered: true }),
+  };
+  const questions = steerableQuestions(service, {}, () => { reports++; });
+  assert.deepEqual(await questions.askTimed({ agent }, 'call-1', 120_000), { answered: true });
+  assert.equal(reports, 0);
+});
+
+test('an incompatible question record is reported without rejecting the official wait', async () => {
+  const host = fakeHost();
+  const agent = fakeAgent();
+  let answer;
+  let report;
+  let closeCalls = 0;
+  const reported = new Promise(resolve => { report = resolve; });
+  const service = {
+    waits: new Map([[agent, new Map([['call-1', { close() { closeCalls++; } }]])]]),
+    askTimed: () => new Promise(resolve => { answer = resolve; }),
+  };
+  const questions = steerableQuestions(service, steeringWatch(host.ctx), report);
+  const pending = questions.askTimed({ agent }, 'call-1', 120_000);
+  host.steer(agent, 'continue');
+  await reported;
+  assert.equal(closeCalls, 0);
+  answer({ answered: true });
+  assert.deepEqual(await pending, { answered: true });
+});
+
 test('the preset wraps the official shell, job and question modules and caps the foreground wait', () => {
   const preset = configuredPreset(template, { environment: 'wsl', wslDistribution: 'Ubuntu', foregroundSeconds: 45 }, 'win32');
   const group = preset.plugins.find(row => row.id === 'execution');
   assert.deepEqual(group.config[0].config, { environment: 'wsl', wslDistribution: 'Ubuntu', base: '@deepseek-ai/dsh-bash-sandbox',
     options: { timeoutMs: 45000, maxTimeoutMs: 45000 } });
   assert.deepEqual(group.config[1], { id: 'tool-bash', name: 'dsh-deep-ptc-stack/terminal', config: { upstream: '@deepseek-ai/dsh-tool-bash' } });
-  // 2.0.0 起 reachability guard 同时承担提问卡开关，字段随会话卡设置一起下发。
-  assert.deepEqual(preset.plugins.find(row => row.id === 'reachability').config,
-    { foregroundSeconds: 45, questionCards: true });
+  // Question cards are on by default, so the guard's prompt names ask_user instead of the timed box.
+  assert.deepEqual(preset.plugins.find(row => row.id === 'reachability').config, { foregroundSeconds: 45, questionCards: true });
+  const noCards = configuredPreset(template, { environment: 'wsl', wslDistribution: 'Ubuntu', conversationCards: false }, 'win32');
+  assert.deepEqual(noCards.plugins.find(row => row.id === 'reachability').config, { foregroundSeconds: 30 });
   assert.deepEqual(preset.plugins.find(row => row.id === 'tool-jobs').config,
     { upstream: '@deepseek-ai/dsh-tool-jobs', overrides: { waitTimeoutMs: 45000, maxWaitTimeoutMs: 45000 } });
-  // 2.1.0 起提问卡取代官方 ask_user：官方行保留但置 disabled，配置仍是 wrap 后的 timed 模式，
-  // 关掉对话卡片时这一行会原样回来。
-  const askRow = preset.plugins.find(row => row.id === 'tool-ask-user');
-  assert.deepEqual(askRow.config,
+  assert.deepEqual(preset.plugins.find(row => row.id === 'tool-ask-user').config,
     { upstream: '@deepseek-ai/dsh-tool-ask-user', overrides: { mode: 'timed', timeout: 120 } });
-  assert.equal(askRow.disabled, true, 'question cards replace the official ask row');
   const pwsh = configuredPreset(template, { environment: 'powershell', wslDistribution: '' }, 'win32');
   assert.deepEqual(pwsh.plugins.find(row => row.id === 'execution').config[1].config, { upstream: '@deepseek-ai/dsh-tool-pwsh' });
   assert.deepEqual(pwsh.plugins.find(row => row.id === 'execution').config[0],

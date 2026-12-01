@@ -142,6 +142,18 @@ test('explicit route names remain validated without an execution alias', () => {
   assert.ok(isOfficialTool(markOfficialTool(def('new_official_tool'), 'new module')));
 });
 
+test('structured module-not-found codes quarantine an external tool immediately', () => {
+  for (const result of [
+    { isError: true, error: { info: { code: 'ERR_MODULE_NOT_FOUND' }, message: "Cannot find package 'optional-worker'" } },
+    { isError: true, error: { code: 'MODULE_NOT_FOUND', message: "Cannot find module 'optional-worker'" } },
+    { value: { failure: { code: 'ERR_MODULE_NOT_FOUND' } } },
+  ]) {
+    const f = setup();
+    f.state.observe(f.call(), result);
+    assert.equal(f.state.status(f.agent).blocked[0]?.kind, 'unavailable');
+  }
+});
+
 test('wrong input never quarantines, however often it repeats', () => {
   const f = setup();
   for (const message of ['ENOENT: no such file: /tmp/typo.txt', 'file not found', 'invalid path', '404 Not Found', 'Permission denied', '403 Forbidden'])
@@ -168,20 +180,32 @@ test('temporary and unexplained failures need consecutive strikes, and a success
   assert.equal(f.state.status(f.agent).blocked.length, 0, 'reset also clears the count');
 });
 
-test('a missing module is quarantined at once, while a code defect needs strikes', () => {
-  // A provider whose own module cannot be loaded is broken for every call; a TypeError inside
-  // the tool may depend on the arguments, so it is a strike rather than proof.
+test('a provider whose code cannot load is quarantined at once; a defect inside a tool is a strike', () => {
   const g = setup();
   g.state.observe(g.call(), { isError: true, error: { message: "Cannot find module 'left-pad'" } });
-  assert.match(g.state.guard(g.call()), /quarantined/);
   assert.equal(g.state.status(g.agent).blocked[0].kind, 'unavailable', 'a missing module is not a missing file');
+
+  // One code path may throw while the rest of the tool works, so a TypeError alone proves nothing.
   const f = setup();
-  for (let strike = 0; strike < 3; strike += 1)
-    f.state.observe(f.call(), { isError: true, error: { message: 'client.fetch is not a function' } });
+  for (const message of ['client.fetch is not a function', "Cannot read properties of undefined (reading 'invalid')",
+    'Method not implemented']) {
+    assert.equal(classifyToolOutcome({}, { isError: true, error: { message } }).kind, 'failure', message);
+  }
+  const defect = { isError: true, error: { message: 'client.fetch is not a function' } };
+  for (let i = 0; i < QUARANTINE_STRIKES - 1; i++) f.state.observe(f.call(), defect);
+  assert.equal(f.state.guard(f.call()), undefined, 'still callable below the limit');
+  f.state.observe(f.call(), defect);
   assert.match(f.state.guard(f.call()), /quarantined/);
-  const once = setup();
-  once.state.observe(once.call(), { isError: true, error: { message: 'client.fetch is not a function' } });
-  assert.equal(once.state.status(once.agent).blocked.length, 0, 'one defect is not a broken provider');
+});
+
+test('a number is an HTTP status only where the text says so', () => {
+  const kind = message => classifyToolOutcome({}, { isError: true, error: { message } }).kind;
+  assert.equal(kind('Request failed with status code 403'), 'denied');
+  assert.equal(kind('HTTP 404'), 'input');
+  assert.equal(kind('HTTP/1.1 503 Service Unavailable'), 'temporary');
+  assert.equal(kind('upstream returned status: 429'), 'temporary');
+  for (const message of ['parse error at line 404', 'processed 503 rows before the crash', 'listening on port 401 failed'])
+    assert.equal(kind(message), 'failure', message);
 });
 
 test('a normal result reporting on its own subject is not a tool failure', () => {
@@ -190,6 +214,44 @@ test('a normal result reporting on its own subject is not a tool failure', () =>
   const f = setup();
   f.state.observe(f.call(), { value: { status: 'failed', build: 42 } });
   assert.equal(f.state.status(f.agent).blocked.length, 0);
+});
+
+test('optimistic edit conflicts allow rereading without quarantining a working provider', () => {
+  const f = setup();
+  const messages = [
+    'revision conflict：你给的是 old，画布现在是 new —— 重新 diagram_read 一次',
+    '画布已被其他编辑器修改，请重试',
+    '文件已被其他编辑器修改，请重试加入结果',
+    'stale revision: reload before saving',
+    'ETag mismatch: reread the document',
+  ];
+  for (const message of messages) {
+    const result = { isError: true, error: { message } };
+    assert.equal(classifyToolOutcome({}, result).kind, 'input');
+    for (let i = 0; i <= QUARANTINE_STRIKES; i++) f.state.observe(f.call(), result);
+  }
+  for (const code of ['REVISION_CONFLICT', 'STALE_REVISION', 'ETAG_MISMATCH', 'PRECONDITION_FAILED']) {
+    const result = { isError: true, error: { info: { code }, message: 'Reread the resource' } };
+    assert.equal(classifyToolOutcome({}, result).kind, 'input');
+    f.state.observe(f.call(), result);
+  }
+  assert.equal(f.state.guard(f.call()), undefined);
+  f.state.observe(f.call(), { value: { saved: true } });
+  assert.equal(f.state.status(f.agent).blocked.length, 0);
+});
+
+test('edit conflict wording does not hide defects, unavailable providers or partial effects', () => {
+  for (const message of ['dependency version conflict', 'Cannot read properties of undefined (reading revision conflict)',
+    'line 409: editor crashed', 'failed loading revision conflict resolver']) {
+    assert.equal(classifyToolOutcome({}, { isError: true, error: { message } }).kind, 'failure');
+  }
+  assert.equal(classifyToolOutcome({}, { isError: true, error: { message: "Cannot find module 'revision conflict'" } }).kind, 'unavailable');
+  assert.equal(classifyToolOutcome({}, { isError: true, error: { info: { code: 'WORKER_UNAVAILABLE' }, message: 'revision conflict' } }).kind, 'unavailable');
+  const partial = { value: { status: 'partial', failure: { code: 'REVISION_CONFLICT', effectState: 'partial' } } };
+  assert.equal(classifyToolOutcome({}, partial).kind, 'partial');
+  const f = setup();
+  f.state.observe(f.call(), partial);
+  assert.match(f.state.guard(f.call()), /quarantined/);
 });
 
 test('a name no plugin provides is not recorded as a failed plugin', () => {
@@ -286,12 +348,18 @@ test('official rows stay exactly as declared; only the feature rows are wrapped'
   const { preset } = deriveDeepPtc(snapshot, { environment: 'wsl' }, 'win32');
   const original = new Map(snapshot.plugins.map(row => [row.id, row]));
   for (const row of preset.plugins) {
-    // Rows the fusion deliberately reconfigures: skill-filesystem gains the Stack
-    // skill root, tool-skill gains the 400-char catalog cap, and compaction-basic
-    // is renamed to dsh-live-compact. Everything else must survive byte-identical.
-    const REWRITTEN = ['persona', 'tool-bash', 'tool-pwsh', 'tool-jobs', 'tool-ask-user',
-      'skill-filesystem', 'tool-skill', 'compaction-basic', 'compaction'];
-    if (!original.has(row.id) || REWRITTEN.includes(row.id)) continue;
+    if (row.id === 'tool-skill') { assert.equal(row.disabled, true, 'the official skill row is disabled for the skill manager'); continue; }
+    // 融合扩展 ④：压缩引擎行被有意换成 dsh-live-compact，不再原样继承。
+    if (row.id === 'compaction') {
+      // 融合扩展 ④ 只改这一组里的引擎行，组内其余官方行仍原样保留。
+      const engine = row.config.find(child => child.id === 'compaction-basic');
+      assert.equal(engine.name, 'dsh-live-compact', 'compaction engine is handed to dsh-live-compact');
+      const others = row.config.filter(child => child.id !== 'compaction-basic');
+      const expected = original.get('compaction').config.filter(child => child.id !== 'compaction-basic');
+      assert.deepEqual(others, expected, 'the rest of the compaction group stays as declared');
+      continue;
+    }
+    if (!original.has(row.id) || ['persona', 'tool-bash', 'tool-pwsh', 'tool-jobs', 'tool-ask-user'].includes(row.id)) continue;
     assert.deepEqual(row, original.get(row.id));
   }
   assert.ok(!JSON.stringify(preset.plugins).includes('official-tools'));
@@ -377,4 +445,15 @@ test('a positively attributed external shadow never transfers quarantine to the 
  assert.match(state.guard(exec),/quarantined/);
  f.live.set('read',f.official);assert.equal(state.guard(exec),undefined);
  assert.ok(state.sdkDefinitions(f.agent).includes(f.official));
+});
+
+test('a tool that cannot start its own program is unavailable; a missing command is a strike, not wrong input', () => {
+  assert.equal(classifyToolOutcome({}, { isError: true, error: { message: 'spawn grok ENOENT', info: { code: 'ENOENT' } } }).kind, 'unavailable');
+  assert.equal(classifyToolOutcome({}, { isError: true, error: { message: 'spawn grok ENOENT' } }).kind, 'unavailable', 'with or without the code');
+  for (const message of ['grok: command not found', "'grok' is not recognized as an internal or external command",
+    "The term 'grok' is not recognized as the name of a cmdlet"]) {
+    assert.equal(classifyToolOutcome({}, { isError: true, error: { message } }).kind, 'failure', message);
+  }
+  assert.equal(classifyToolOutcome({}, { isError: true, error: { message: 'ENOENT: no such file or directory, open notes.md' } }).kind, 'input',
+    'a missing file the model named is still wrong input');
 });

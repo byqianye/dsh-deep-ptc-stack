@@ -78,9 +78,8 @@ test('tolerates official rows the plugin wraps disappearing', () => {
   upstream.plugins = upstream.plugins.filter(row => !['tool-jobs', 'tool-ask-user'].includes(row.id));
   const { preset, report } = derive(upstream);
   assert.deepEqual(report.wrapped, []);
-  // The two wrapped rows are skipped; unrelated skips (skill root, catalog cap,
-  // compaction) are environment-dependent and not this test's subject.
-  assert.equal(report.skipped.filter(reason => /tool-jobs|tool-ask-user/.test(reason)).length, 2);
+  // 实测 3 条：两条 wrap 缺失 + 未传 stackSkillsDir（融合包的技能根）。
+  assert.equal(report.skipped.length, 3);
   assertDerivation(upstream, preset);
 });
 
@@ -146,11 +145,9 @@ test('default derivation is unchanged, and plugin lab copies only rows the creat
   assert.equal(lab.plugins.filter(row => row.id === 'persona').length, 1);
   assert.ok(!lab.plugins.some(row => String(row.name).includes('host-runner')));
   assert.ok(lab.plugins.some(row => row.name === 'dsh-deep-ptc-stack/lab'));
-  // The creative declaration's skill directory is merged into the baseline provider,
-  // so the lab adds no second filesystem row.
-  assert.equal(lab.plugins.some(row => row.id === 'skill-filesystem-creative'), false);
-  const merged = lab.plugins.find(row => row.id === 'skill-filesystem');
-  assert.deepEqual(merged.config.customSkillDirs, [join('C:/presets', 'cordis', 'skills')]);
+  const skillProviders = lab.plugins.filter(row => row.id.startsWith('skill-filesystem'));
+  assert.equal(skillProviders.length, 1);
+  assert.deepEqual(skillProviders[0].config.customSkillDirs, [join('C:/presets', 'cordis', 'skills')]);
 });
 
 test('reads the official executors from the base deployment declaration', () => {

@@ -1,6 +1,6 @@
 {
   "name": "dsh-deep-ptc-stack",
-  "version": "1.4.0",
+  "version": "2.6.5",
   "description": "深度PTC模式：自适应深度 PTC（对话卡片、项目卡片、可排序侧栏、随时插话、运行环境选择）+ DeepSeek Stack 的 st-* 循环技能与轮次收尾守卫。一个预设、一个包。",
   "type": "module",
   "keywords": [
@@ -23,6 +23,13 @@
     "email": "lishize20040802@gmail.com",
     "url": "https://github.com/lishize20040802-rgb"
   },
+  "contributors": [
+    {
+      "name": "sunjingzhi",
+      "email": "dlyh@vip.qq.com",
+      "url": "https://github.com/58fly"
+    }
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/byqianye/dsh-deep-ptc-stack.git"
@@ -79,8 +86,10 @@
     "./environment": "./lib/environment.mjs",
     "./lab": "./lib/lab.mjs",
     "./bundled-skills": "./lib/bundled-skills.mjs",
+    "./skill-manager": "./lib/skill-manager.mjs",
     "./project-tool": "./lib/project-tool.mjs",
     "./question-tool": "./lib/question-tool.mjs",
+    "./deep-sleep-tool": "./lib/deep-sleep-tool.mjs",
     "./brief-tool": "./lib/brief-tool.mjs",
     "./virtual-dsh-tool": "./lib/virtual-dsh-tool.mjs",
     "./client": "./lib/client.js",
@@ -102,15 +111,15 @@
     "audit:conflicts": "node scripts/audit-conflicts.mjs"
   },
   "peerDependencies": {
-    "@deepseek-ai/schemastery": "^3.18.4",
+    "@deepseek-ai/dsh-base": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-locale": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-client-ui-commands": ">=0.2.2-rc.1",
     "@deepseek-ai/dsh-client-ui-renderer": ">=0.2.2-rc.1",
     "@deepseek-ai/dsh-client-ui-settings": ">=0.2.2-rc.1",
     "@deepseek-ai/dsh-client-ui-slots": ">=0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-locale": ">=0.2.2-rc.1",
+    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.1",
     "@deepseek-ai/dsh-web-app": ">=0.2.2-rc.1",
-    "@deepseek-ai/dsh-base": ">=0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-commands": ">=0.2.2-rc.1",
-    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.1"
+    "@deepseek-ai/schemastery": "^3.18.4"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/schemastery": {
@@ -134,10 +143,10 @@
     "@deepseek-ai/dsh-base": {
       "optional": true
     },
-    "@deepseek-ai/dsh-client-ui-commands": {
+    "@deepseek-ai/dsh-tools": {
       "optional": true
     },
-    "@deepseek-ai/dsh-tools": {
+    "@deepseek-ai/dsh-client-ui-commands": {
       "optional": true
     }
   },
@@ -145,14 +154,8 @@
     "js-yaml": "4.3.2"
   },
   "devDependencies": {
+    "@deepseek-ai/schemastery": "3.19.0",
     "react": "18.3.1",
     "react-test-renderer": "18.3.1"
-  },
-  "contributors": [
-    {
-      "name": "sunjingzhi",
-      "email": "dlyh@vip.qq.com",
-      "url": "https://github.com/58fly"
-    }
-  ]
+  }
 }

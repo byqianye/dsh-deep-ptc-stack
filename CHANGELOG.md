@@ -1,5 +1,62 @@
 # CHANGELOG
 
+## 2.6.5 — 2026-12-01
+
+**上游同步：`dsh-deep-ptc-mode` 2.3.0 → 2.6.5；宿主基准保持 0.2.2-rc.5**
+
+整包 rebase 到 2.6.5，再重新落地四处融合扩展。上游这一段跨 34 个提交、120 个文件
+（+13470/−1323），新增 32 个模块：深睡模式（`deep-sleep*`、`sleep-virtual-quota`）、
+skill 管理（`skill-manager` / `skill-catalog*` / `skill-store` / `skill-routes` /
+`skill-render` / `plugin-skills`）、提示音（`sound-store` / `sound-routes`）、
+移动端镜像与视图（`mobile-mirror` / `mobile-view`）、项目工作区隔离
+（`project-workspace`）、直接对子代理说话（`subagent-direct` / `subagent-interaction`）、
+提醒（`notify` / `attention`）、卡片等待与批量（`card-wait` / `card-batch`）、
+评审版本（`review-versions`）与虚拟收件箱（`virtual-inbox` / `virtual-home` / `virtual-ui`）。
+
+### 随 rebase 获得的上游能力
+
+- **深睡模式**：无人值守跑长任务时，把提问批量攒起来一次问完，避免每步都停下等人。
+- **skill 管理页**：逐项「模型可见」开关；官方 `tool-skill` 行保留但置 disabled，
+  由 `skill-manager` 接管目录与加载器，隐藏列表因此对目录和 `skill` 工具同时生效。
+- **提示音与通知**：卡片等待、任务结束各有提示音，可调音量、上传自己的音频并选段。
+- **项目卡片按工作区隔离**：不再从会话目录逐级向上找 `PROJECT-CARDS.md`，
+  嵌套工作区不会读到父工作区的卡片。
+- **设置页三段切换**：基础设置 / skill 管理 / 卡片功能管理。
+
+### 四处融合扩展在 2.6.5 上重新落地
+
+仍然**只改官方已有行，不新增复制行**：
+
+1. **技能根** — `skill-filesystem.customSkillDirs` 追加本包 `skills/`。2.6.x 起官方
+   `tool-skill` 行被 `skill-manager` 接管并 disable，但技能本身仍由 `skill-filesystem`
+   提供 `ctx.skills`，st-* 技能根挂在这一行上才对 skill-manager 生效。
+2. **目录描述上限** — `tool-skill.catalogDescriptionMaxLength = 400`（该行此时已 disabled，
+   配置仍保留以便关闭 skill-manager 时生效）。
+3. **轮次收尾守卫** — 追加 `stack-loop` 行（与 reachability guard 并存，时机不同）。
+4. **压缩换行** — `compaction-basic` → `dsh-live-compact`，受设置 `liveCompact`（默认开）控制。
+
+### 本次 rebase 修的问题
+
+- **预设身份**：`PRESET_META` 保持融合包定制（id `deep-ptc-stack`、名 `深度PTC模式 (Stack)`、
+  order 7），整包覆盖后曾被上游的 `deep-ptc` 替换。
+- **快照基准**：铺上游代码时 `lib/preset.json` 与 `compatibility.json` 一度降回 rc.1，
+  已恢复 rc.5（24 行），与宿主实际声明一致。
+- **测试基准随 `compatibility.json` 走**：`upstream.test` 的 `current()` 改为读
+  `verifiedUpstream`，不再硬编码 rc.1。
+- **parity 隔离环境**：`dsh-live-compact` 是 profile 依赖，隔离环境里换名会让整行加载失败
+  并触发 safe mode；parity 与 check-preset 因此按 `liveCompact: false` 跑行解析，
+  换名本身单独断言。`skill` 工具由 skill-manager 重写，参数差异列为设计内差异。
+- **包名统一**：`dsh-deep-ptc-mode/*` → `dsh-deep-ptc-stack/*`，含 lib / scripts / test /
+  locale / client slot 与 storage 键；`preset-compat` 的兼容列表同时保留上游 id。
+
+### 验证（全部实测，宿主 0.2.2-rc.5）
+
+- `node --test`：478 项（477 通过、1 跳过）
+- `npm run check`：24 官方行、10 组环境、人格 1924 词
+- `check-parity`：36 个共享工具同名同参数（除提问卡替换的 `ask_user_question`）
+- `check-preset.cjs`：派生行全部在安装的运行时里可解析
+- `check-preset-identity.mjs` / `audit-conflicts` / `prepublish-check`：全过
+
 ## 1.4.0 — 2026-11-21
 
 **上游同步：`dsh-deep-ptc-mode` 2.0.0 → 2.3.0；宿主基准 0.2.2-rc.3 → 0.2.2-rc.5**
