@@ -1,5 +1,13 @@
 # 插件协作与验证范围 / Plugin workflows and verification
 
+> 当前版本 **2.6.6**，宿主基准 **DSH Desktop 0.2.2-rc.5**。2.6.6 是维护性发布，
+> 没有重做下表的第三方插件协作验证；下面的版本号与核对日期是**当时的记录**，
+> 不是当前状态声明。上游参考与版本差距见 [NOTICE.md](NOTICE.md)。
+>
+> Current release **2.6.6**, host baseline **DSH Desktop 0.2.2-rc.5**. 2.6.6 is a
+> maintenance release; the third-party checks below were not re-run, so their versions and
+> dates are historical records, not current claims.
+
 Deep PTC **1.9.9** 的卡片、宿主执行和预设兼容回归见 [测试报告](TEST_REPORT.md)。下方界面插件和第三方工具协作结果保留当时的验证版本。
 
 For the **1.9.9** card, host execution and preset checks, see the [test report](TEST_REPORT.md). The UI plugin and third-party tool results below retain their original tested versions.

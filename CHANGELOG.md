@@ -1,5 +1,54 @@
 # CHANGELOG
 
+## 2.6.6 — 2026-12-02
+
+**维护性发布：无运行时行为变更。修复测试环境的宿主依赖链接，补齐元数据与文档。**
+上游同步状态不变（骨架对齐 `dsh-deep-ptc-mode` 2.6.5，技能对齐 `dsh-stack` 0.3.3），
+与上游最新版本之间的差距见 [NOTICE.md](NOTICE.md#版本差距266-发布时)。
+
+### 修复
+
+- **测试环境的宿主依赖链接会随宿主升级全部悬空。** 测试直接 import 宿主的
+  `@deepseek-ai/*` 包，这些包靠手工建的软链指进本仓库 `node_modules`；链接固定指向
+  某一个安装目录，宿主升级后 15 个链接全部断开，`node --test` 在跑任何用例之前就以
+  `ERR_MODULE_NOT_FOUND: @deepseek-ai/schemastery` 失败，表现为 21 个测试文件「失败」
+  而实际用例一条没跑。
+  新增 `scripts/link-host.mjs` 与 `npm run link:host`：自动探测已安装宿主
+  （`DSH_HOST_ROOT` → 显式参数 → `~/Applications/DSH Desktop/current` → 各 `*-official`
+  安装 → `/opt/dsh`），按 mtime 取最新安装，清理断链与非本宿主链接后重建。幂等，
+  只动 `node_modules/@deepseek-ai`，不进入版本控制，不影响运行时。
+
+### 基准
+
+- **`lib/base-snapshot.json` 的 `verifiedUpstream` 从 0.2.2-rc.1 对齐到 0.2.2-rc.5。**
+  执行器快照（`dsh-bash-sandbox` + `timeoutMs: 60000`、`dsh-pwsh-sandbox`）已用 rc.5 的
+  `@deepseek-ai/dsh-base/cordis.patch.yml` 重新解析核对，内容完全一致，因此只改基准
+  版本号，不改快照内容。
+
+### 元数据与文档
+
+- **作者归属**：`package.json` 的 `author` 改为本仓库维护者 @byqianye；三位上游作者
+  移入 `contributors` 并标注各自贡献范围。仓库地址、homepage、issues 均指向本仓库。
+- **LICENSE**：改为标准 MIT 模板（多行 `Copyright (c)` 覆盖三方上游与本仓库），
+  便于 GitHub 识别为 MIT 而非 `Other`。
+- **NOTICE.md**：全面重写。上游参考表新增「本包采用版本 / 上游当前最新」两列，
+  记录 `dsh-deep-ptc-mode` 2.6.5（最新 2.6.9）与 `dsh-stack` 0.3.3（最新 0.3.4）；
+  新增版本差距表、维护者与「问题该报给谁」。
+- **README**：中文为主 `README.md`，英文 `README.en.md`；上游参考放在首屏；
+  验证口径按实测更新为 488 项（旧文写 141 项，早已过时）。原 `README.zh.md`
+  内容并入中文 README 后删除，避免三份漂移。
+- **locale**：`locale/zh.json` 的 `detail` 指向新的中文 README。
+
+### 验证（全部实测，宿主 0.2.2-rc.5）
+
+- `npm run link:host`：340 个包链接；连跑两次第二次 0 新建 / 340 已正确 / 0 替换
+- `node --test`：488 项（487 通过、1 跳过、0 失败）
+- `node scripts/check.mjs`：通过
+- `check-parity`：36 个共享工具同名同参数（除提问卡替换的 `ask_user_question`）
+- `check-preset.cjs`：派生行全部在安装的运行时里可解析
+- `check-preset-identity.mjs`：6 项全过
+- `prepublish-check`：通过（1 条提醒：`package-lock.json` 已被 `.gitignore` 忽略）
+
 ## 2.6.5 — 2026-12-01
 
 **上游同步：`dsh-deep-ptc-mode` 2.3.0 → 2.6.5；宿主基准保持 0.2.2-rc.5**

@@ -17,7 +17,8 @@
 ### 这条约定由 hook 强制，不只是文档
 
 GitHub 的分支保护对 **private** 仓库要 Pro 订阅（REST 会返回
-`Upgrade to GitHub Pro or make this repository public`），所以拒绝点放在推送前：
+`Upgrade to GitHub Pro or make this repository public`）；本仓库已转公开，可以在仓库设置里
+开启 main 的分支保护。无论如何，拒绝点仍放在推送前：
 
 ```bash
 git config core.hooksPath hooks     # 本仓库已设；clone 后需自己执行一次
@@ -37,12 +38,23 @@ git config core.hooksPath hooks     # 本仓库已设；clone 后需自己执行
 
 ```bash
 npm version patch          # 或 minor / major
-npm publish                # prepack 会跑 check + 126 项测试 + 发布自检
+npm publish                # prepack 会跑 check + 488 项测试 + 发布自检
 git push                   # 只推 main
 ```
 
 `prepack` 里的三道闸（`scripts/check.mjs`、`node --test`、
 `scripts/prepublish-check.mjs`）任何一道不过，发布就中断。
+
+## 开发环境
+
+测试直接 import 宿主的 `@deepseek-ai/*` 包，所以先建链：
+
+```bash
+npm run link:host          # 自动探测已安装宿主并重建 node_modules/@deepseek-ai 链接
+npm test                   # NODE_ENV=development，488 项
+```
+
+宿主升级后旧链接会悬空，重新跑一次 `link:host` 即可。
 
 ## 报告问题
 

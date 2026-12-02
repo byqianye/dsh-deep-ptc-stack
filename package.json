@@ -1,6 +1,6 @@
 {
   "name": "dsh-deep-ptc-stack",
-  "version": "2.6.5",
+  "version": "2.6.6",
   "description": "深度PTC模式：自适应深度 PTC（对话卡片、项目卡片、可排序侧栏、随时插话、运行环境选择）+ DeepSeek Stack 的 st-* 循环技能与轮次收尾守卫。一个预设、一个包。",
   "type": "module",
   "keywords": [
@@ -19,15 +19,26 @@
   ],
   "license": "MIT",
   "author": {
-    "name": "lishize20040802-rgb",
-    "email": "lishize20040802@gmail.com",
-    "url": "https://github.com/lishize20040802-rgb"
+    "name": "byqianye",
+    "url": "https://github.com/byqianye"
   },
   "contributors": [
     {
+      "name": "lishize20040802-rgb",
+      "email": "lishize20040802@gmail.com",
+      "url": "https://github.com/lishize20040802-rgb",
+      "role": "upstream dsh-deep-ptc-mode: derivation engine, execution environment, guard"
+    },
+    {
       "name": "sunjingzhi",
       "email": "dlyh@vip.qq.com",
-      "url": "https://github.com/58fly"
+      "url": "https://github.com/58fly",
+      "role": "upstream dsh-stack: st-* skills, stack-loop, lifecycle guard"
+    },
+    {
+      "name": "AICodeKing",
+      "url": "https://github.com/aicodeking",
+      "role": "upstream deepseek-stack: original skill bodies"
     }
   ],
   "repository": {
@@ -44,7 +55,7 @@
     "locale",
     "compatibility.json",
     "README.md",
-    "README.zh.md",
+    "README.en.md",
     "CHANGELOG.md",
     "assets/icon.png",
     "TEST_REPORT.md",
@@ -104,6 +115,7 @@
     "check": "node scripts/check.mjs",
     "check:upstream": "node scripts/check.mjs --upstream",
     "check:parity": "node scripts/check-parity.mjs",
+    "link:host": "node scripts/link-host.mjs",
     "prepack": "npm run check && npm run test && npm run prepublish:check",
     "sync:snapshot": "node scripts/sync-snapshot.mjs",
     "prepublish:check": "node scripts/prepublish-check.mjs",

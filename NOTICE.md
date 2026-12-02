@@ -1,12 +1,33 @@
-# NOTICE — 上游来源与改动
+# NOTICE — 上游来源、版权与改动
 
-本包是**两个 MIT 项目的融合**，不是任一方的 fork 分支。
+本仓库 `dsh-deep-ptc-stack`（预设显示名「深度PTC模式 (Stack)」）是把两个 MIT 项目
+融合成的**独立包**，不是任一上游的 fork 分支。它注册自己的预设 id `deep-ptc-stack`，
+与 `deep-ptc`、`dsh-stack` 可以同时安装。
 
-| 上游 | 版本 | 版权 | 在本包里的角色 |
-|---|---|---|---|
-| [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) | 1.7.4 | Copyright (c) 2026 lishize20040802-rgb | **骨架**：`lib/` 的大部分（派生引擎、执行环境、工具协作层、可达性守卫） |
-| [58fly/dsh-stack](https://github.com/58fly/dsh-stack) | 0.3.3 | MIT | `skills/` 的 29 个技能、`lib/stack-loop.mjs`、`lib/guard-lifecycle.mjs`、`lib/uninstall-guard.mjs` |
-| [aicodeking/deepseek-stack](https://github.com/aicodeking/deepseek-stack) | — | Copyright (c) 2026 AICodeKing | 上面那 29 个技能的最初来源（经 dsh-stack 中转） |
+## 上游参考
+
+| 上游仓库 | 本包采用的版本 | 上游当前最新 | 版权 | 在本包里的角色 |
+|---|---|---|---|---|
+| [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) | **2.6.5** | 2.6.9 | Copyright (c) 2026 lishize20040802-rgb | **骨架**：`lib/` 的大部分——运行时派生引擎、执行环境、工具协作层、可达性守卫、对话卡片、项目卡片、侧边面板 |
+| [58fly/dsh-stack](https://github.com/58fly/dsh-stack) | **0.3.3** | 0.3.4 | Copyright (c) 2026 sunjingzhi | `skills/` 的 29 个 st-* 技能正文、`lib/stack-loop.mjs`、`lib/guard-lifecycle.mjs`、卸载守卫 |
+| [aicodeking/deepseek-stack](https://github.com/aicodeking/deepseek-stack) | 最初来源 | — | Copyright (c) 2026 AICodeKing | 上述 29 个技能正文的最初来源（经 dsh-stack 中转） |
+
+三个上游均为 MIT License。本包自己的修改同样以 MIT 发布，完整文本见 [LICENSE](LICENSE)。
+
+## 版本差距（2.6.6 发布时）
+
+本包骨架与 `skills/` 分别对齐 dsh-deep-ptc-mode **2.6.5** 与 dsh-stack **0.3.3**。
+上游此后已经发布的内容**尚未并入本包**：
+
+| 上游版本 | 内容 | 本包状态 |
+|---|---|---|
+| deep-ptc-mode 2.6.6 | 项目卡片按会话设置访问权限、等待回答提示点、卡片弹出防御 | 未同步 |
+| deep-ptc-mode 2.6.7 | 项目卡作用域改为折线树、侧边说明保持稳定 | 未同步 |
+| deep-ptc-mode 2.6.8 | 先建卡再动手、稀有任务卡失效加固、上限核实 | 未同步 |
+| deep-ptc-mode 2.6.9 | 按会话的创造模式、项目卡按工作区可见、运行时状态审计 | 未同步 |
+| dsh-stack 0.3.4 | 技能与守卫的上游修订 | 未同步 |
+
+同步方式见文末「上游跟进」。差距同时记录在 [CHANGELOG.md](CHANGELOG.md) 的 2.6.6 条目。
 
 ## 逐字未改的部分
 
@@ -30,9 +51,10 @@
 | `cordis.patch.yml` | deep-ptc 只有 settings 行 | 加卸载守卫行 | deep-ptc 原本没有这个守卫，停用插件会让整个应用新建不了会话 |
 | `lib/uninstall-guard.mjs` | `presetId: 'dsh-stack'` | `'deep-ptc-stack'` | 同上，常量不换会去收别人的指针 |
 | `scripts/audit-conflicts.mjs` | — | **新文件** | 把「不与已装插件冲突」变成可复核清单 |
+| `scripts/link-host.mjs` | — | **新文件**（2.6.6） | 测试需要把宿主 `@deepseek-ai/*` 链进本仓库；手工链接在宿主升级后会全部悬空 |
 | `test/fusion.test.mjs` `test/stack-loop.test.mjs` `test/uninstall-guard.test.mjs` | — | **新文件** | 锁住上面每一条改动 |
 
-## 为什么不做成 GitHub fork
+## 为什么不做 GitHub fork
 
 与 dsh-stack 的 `docs/decisions/01-独立仓库非 GitHub-fork.md` 同一理由：本包
 注册的是**自己的预设 id**，与两边都不是「同一项目的后续版本」。做成 fork 会让
@@ -49,3 +71,11 @@
   唯一必须重做的是 `stack-loop.mjs` 的 `analyzeTurn` 改动（同样带注释块标记）。
 - 上游若改了 `skills/` 的技能名，本包需要同步——否则与 dsh-stack 并装时
   nearest-layer-wins 会让其中一边的版本被盖掉。
+- 每轮同步后跑 `npm run check && npm test`，并更新本表与 `compatibility.json`。
+
+## 维护者与贡献
+
+- 维护者：[@byqianye](https://github.com/byqianye)（本仓库的融合、扩展与发布）
+- 上游作者保留各自部分的版权：@lishize20040802-rgb、@58fly、@AICodeKing
+- 问题该报给谁：派生引擎 / 执行环境 / 可达性守卫 → 上游 dsh-deep-ptc-mode；
+  `st-*` 技能正文 → 上游 deepseek-stack（经 dsh-stack）；本包的融合层与四处扩展 → 本仓库

@@ -1,11 +1,9 @@
 MIT License
 
-Copyright (c) 2026 lishize20040802-rgb  (dsh-deep-ptc-mode: lib/ derivation engine)
-Copyright (c) 2026 sunjingzhi             (dsh-stack: skills/, stack-loop, lifecycle guard)
-Copyright (c) 2026 AICodeKing             (deepseek-stack: the 29 st-* skill bodies)
-
-This package is a fusion of the three MIT projects named in NOTICE.md. Each
-copyright holder's notice is reproduced above as the MIT license requires.
+Copyright (c) 2026 byqianye
+Copyright (c) 2026 lishize20040802-rgb
+Copyright (c) 2026 sunjingzhi
+Copyright (c) 2026 AICodeKing
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
