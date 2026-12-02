@@ -109,6 +109,12 @@ test('the stack loop guard rides beside the reachability guard, not over it', ()
   assert.notEqual('dsh-deep-ptc-stack/guard', 'dsh-deep-ptc-stack/stack-loop')
 })
 
+test('the stack loop check list includes Zsh alongside the other supported shells', () => {
+  const { preset } = deriveDeepPtc(structuredClone(snapshot), { stackSkillsDir: skillsDir })
+  const loop = preset.plugins.find(row => row.name === 'dsh-deep-ptc-stack/stack-loop')
+  assert.deepEqual(loop.config.checkTools, ['bash', 'pwsh', 'zsh'])
+})
+
 test('both guards can be turned off independently for diagnosis', () => {
   const { preset } = deriveDeepPtc(structuredClone(snapshot), { stackSkillsDir: skillsDir, stackLoop: false })
   assert.equal(preset.plugins.some(row => row.name === 'dsh-deep-ptc-stack/stack-loop'), false)
