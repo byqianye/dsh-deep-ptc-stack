@@ -1,15 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { analyzeTurn, targetsOf } from '../lib/stack-loop.mjs'
+import { analyzeTurn, apply, targetsOf } from '../lib/stack-loop.mjs'
 
 const MUTATIONS = ['write', 'edit']
-const CHECKS = ['bash', 'pwsh']
+const CHECKS = ['bash', 'pwsh', 'zsh']
 
 /** One `run_code` dispatch at depth 1. */
-const dispatch = (seq, name, { isError = false, args = {}, root = 'call-1', parent = 'call-1', sub } = {}) => ({
+const dispatch = (seq, name, { isError = false, args = {}, content, root = 'call-1', parent = 'call-1', sub } = {}) => ({
   type: 'tool/ptc-dispatch',
   seq,
-  data: { turn: 1, rootCallId: root, parentCallId: parent, subCallId: sub ?? `${parent}:ptc:${seq}`, name, arguments: args, isError },
+  data: { turn: 1, rootCallId: root, parentCallId: parent, subCallId: sub ?? `${parent}:ptc:${seq}`, name, arguments: args, isError, ...(content === undefined ? {} : { content }) },
 })
 
 /** One `run_code` dispatch issued by a program that was itself dispatched (depth 2). */
@@ -113,4 +113,64 @@ test('targetsOf accepts both the raw string and the normalized object', () => {
   assert.deepEqual(targetsOf({ path: 'b.mjs', file: 'c.mjs' }), ['b.mjs', 'c.mjs'])
   assert.deepEqual(targetsOf('not json'), [])
   assert.deepEqual(targetsOf(null), [])
+})
+
+test('the stop hook sees PTC dispatches in the current turn without a turn field', () => {
+  const events = [
+    { type: 'turn/start', seq: 1, data: { turn: 1 } },
+    { type: 'step/start', seq: 2, data: { turn: 1, step: 1 } },
+    { type: 'tool/ptc-dispatch-start', seq: 3, data: {
+      rootCallId: 'call-1', parentCallId: 'call-1', subCallId: 'call-1:ptc:1',
+      name: 'edit', arguments: { file_path: 'lib/a.mjs' },
+    } },
+    { type: 'tool/ptc-dispatch', seq: 4, data: {
+      rootCallId: 'call-1', parentCallId: 'call-1', subCallId: 'call-1:ptc:1',
+      name: 'edit', arguments: { file_path: 'lib/a.mjs' }, isError: false,
+    } },
+  ]
+  let stop
+  const steers = []
+  apply({ on: (name, handler) => { if (name === 'agent/turn-stopping') stop = handler }, logger: { warn() {} } }, {})
+  stop({ agent: {
+    session: { id: 'session-1', header: {}, snapshotEvents: () => events },
+    steer: message => steers.push(message),
+  }, turn: 1 })
+  assert.equal(steers.length, 1, 'an unverified PTC edit must prevent the turn from closing')
+  assert.match(steers[0].content[0].text, /no successful check afterwards/)
+})
+
+test('untagged dispatches from an earlier turn stay outside the current turn', () => {
+  const events = [
+    { type: 'turn/start', seq: 1, data: { turn: 1 } },
+    { type: 'turn/end', seq: 3, data: { turn: 1 } },
+    { type: 'turn/start', seq: 4, data: { turn: 2 } },
+    { type: 'tool/ptc-dispatch', seq: 2, data: {
+      rootCallId: 'old', parentCallId: 'old', subCallId: 'old:ptc:1',
+      name: 'edit', arguments: { file_path: 'old.mjs' }, isError: false,
+    } },
+  ]
+  const result = analyzeTurn(events, 2, MUTATIONS, CHECKS)
+  assert.equal(result.evidenceMissing, false)
+  assert.deepEqual(result.mutatedFiles, [])
+})
+
+test('a non-zero shell result does not count as a successful check', () => {
+  const events = [
+    dispatch(1, 'edit', { args: { file_path: 'lib/a.mjs' } }),
+    dispatch(2, 'bash', { args: { command: 'node --test' }, content: [{ type: 'text', text: 'tests failed\n[exit code: 1]' }] }),
+  ]
+  assert.equal(analyzeTurn(events, 1, MUTATIONS, CHECKS).evidenceMissing, true)
+})
+
+test('background and promoted shell jobs do not count as successful checks', () => {
+  const background = [
+    dispatch(1, 'edit', { args: { file_path: 'lib/a.mjs' } }),
+    dispatch(2, 'bash', { args: { command: 'npm test', run_in_background: true }, content: [{ type: 'text', text: 'started job-1' }] }),
+  ]
+  const promoted = [
+    dispatch(1, 'edit', { args: { file_path: 'lib/a.mjs' } }),
+    dispatch(2, 'bash', { args: { command: 'npm test' }, content: [{ type: 'text', text: '[still running after 30000ms; moved to background job job-1]' }] }),
+  ]
+  assert.equal(analyzeTurn(background, 1, MUTATIONS, CHECKS).evidenceMissing, true)
+  assert.equal(analyzeTurn(promoted, 1, MUTATIONS, CHECKS).evidenceMissing, true)
 })
