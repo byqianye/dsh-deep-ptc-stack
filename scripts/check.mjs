@@ -96,12 +96,12 @@ export function assertDerivation(upstream, preset, { environment = 'wsl', wslDis
         `official shell row ${row.id} must be replaced`);
       continue;
     }
-    if (row.id === 'compaction-basic') {
-      // 融合扩展 ④：压缩行被有意换成 dsh-live-compact（gate.js 白名单不含第三方预设 id），
-      // 配置也随之改写。这是本包唯一一处「官方行被替换而非继承」的非 shell 例外。
-      const compact = derivedById.get(row.id);
-      assert.ok(compact, 'compaction row survives under the same id');
-      assert.equal(compact.name, 'dsh-live-compact', 'compaction row loads dsh-live-compact');
+    if (row.id === 'compaction') {
+      // 融合扩展 ④：官方压缩引擎被换成 dsh-live-compact（gate.js 的 PRESET_IDS 白名单里没有
+      // 第三方预设 id，不换会静默退回原版压缩）。整组不再逐字节等于官方声明，组内引擎单独断言。
+      const engine = derivedById.get('compaction-basic');
+      assert.ok(engine, 'the official compaction row survives inside its group');
+      assert.equal(engine.name, 'dsh-live-compact', 'compaction row loads dsh-live-compact');
       continue;
     }
     if (row.id === 'tool-skill' && row.name === '@deepseek-ai/dsh-tool-skill') {
@@ -109,6 +109,13 @@ export function assertDerivation(upstream, preset, { environment = 'wsl', wslDis
       // disabled, and the skill manager registers the same tool at the same scope.
       assert.equal(derivedById.get(row.id)?.disabled, true, 'official skill row is disabled in favour of the skill manager');
       assert.ok(derivedRows.some(item => item.name === 'dsh-deep-ptc-stack/skill-manager'), 'the skill manager row is present');
+      continue;
+    }
+    if (row.id === 'compaction-basic') {
+      // 融合扩展 ④ 的内层行：官方引擎行保留同一 id，但换成 dsh-live-compact 并改写 config。
+      const engine = derivedById.get('compaction-basic');
+      assert.ok(engine, 'the official compaction engine survives inside its group');
+      assert.equal(engine.name, 'dsh-live-compact', 'compaction row loads dsh-live-compact');
       continue;
     }
     const candidate = derivedById.get(row.id) ?? derivedRows.find(item => item.name === row.name || item.config?.upstream === row.name);

@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { decidePresetId, packageProbe, installPresetCompat, inspectCaller } from '../lib/preset-compat.mjs';
 import { loadCreativePreset } from '../lib/upstream.mjs';
 
-const opts = { nativeIds: ['deep-ptc'], fallback: 'ptc' };
+const opts = { nativeIds: ['deep-ptc-stack'], fallback: 'ptc' };
 
 function fakePackage(root, name, code) {
   const dir = join(root, name);
@@ -21,16 +21,16 @@ function fakePackage(root, name, code) {
 }
 
 test('layer 1 keeps the native id for host, declaring and unrestricted callers', () => {
-  assert.equal(decidePresetId('deep-ptc', opts, { host: true }), 'deep-ptc');
-  assert.equal(decidePresetId('deep-ptc', opts, { host: false, declares: true, restricted: true }), 'deep-ptc');
-  assert.equal(decidePresetId('deep-ptc', opts, { host: false, restricted: false, accepts: [] }), 'deep-ptc');
+  assert.equal(decidePresetId('deep-ptc-stack', opts, { host: true }), 'deep-ptc-stack');
+  assert.equal(decidePresetId('deep-ptc-stack', opts, { host: false, declares: true, restricted: true }), 'deep-ptc-stack');
+  assert.equal(decidePresetId('deep-ptc-stack', opts, { host: false, restricted: false, accepts: [] }), 'deep-ptc-stack');
 });
 
 test('layer 2 uses the base id the restricted caller accepts', () => {
-  assert.equal(decidePresetId('deep-ptc', opts, { host: false, restricted: true, accepts: ['ptc'] }), 'ptc');
-  assert.equal(decidePresetId('deep-ptc', opts, { host: false, restricted: true, accepts: ['cordis'] }), 'cordis');
-  assert.equal(decidePresetId('deep-ptc', opts, { host: false, restricted: true, accepts: ['cordis', 'ptc'] }), 'ptc');
-  assert.equal(decidePresetId('deep-ptc', opts, { host: false, restricted: true, accepts: [] }), 'ptc');
+  assert.equal(decidePresetId('deep-ptc-stack', opts, { host: false, restricted: true, accepts: ['ptc'] }), 'ptc');
+  assert.equal(decidePresetId('deep-ptc-stack', opts, { host: false, restricted: true, accepts: ['cordis'] }), 'cordis');
+  assert.equal(decidePresetId('deep-ptc-stack', opts, { host: false, restricted: true, accepts: ['cordis', 'ptc'] }), 'ptc');
+  assert.equal(decidePresetId('deep-ptc-stack', opts, { host: false, restricted: true, accepts: [] }), 'ptc');
 });
 
 test('normal ptc, creative and other presets are returned unchanged', () => {
@@ -44,10 +44,10 @@ test('probe collects the preset ids a restricted plugin accepts', () => {
   try {
     const opsLike = fakePackage(root, 'ops-like', "export const MODE_PRESET = { ptc: 'ptc', standard: 'standard' };\n");
     const creative = fakePackage(root, 'creative-row', "export const gate = preset => preset === 'cordis';\n");
-    const declares = fakePackage(root, 'declares-native', "export const PRESETS = ['deep-ptc', 'ptc'];\n");
-    assert.deepEqual(packageProbe(opsLike, 'deep-ptc'), { declares: false, restricted: true, accepts: ['ptc', 'standard'] });
-    assert.deepEqual(packageProbe(creative, 'deep-ptc'), { declares: false, restricted: true, accepts: ['cordis'] });
-    assert.equal(packageProbe(declares, 'deep-ptc').declares, true);
+    const declares = fakePackage(root, 'declares-native', "export const PRESETS = ['deep-ptc-stack', 'ptc'];\n");
+    assert.deepEqual(packageProbe(opsLike, 'deep-ptc-stack'), { declares: false, restricted: true, accepts: ['ptc', 'standard'] });
+    assert.deepEqual(packageProbe(creative, 'deep-ptc-stack'), { declares: false, restricted: true, accepts: ['cordis'] });
+    assert.equal(packageProbe(declares, 'deep-ptc-stack').declares, true);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -60,7 +60,7 @@ test('a plugin published as build output only is still probed', () => {
     mkdirSync(join(dir, 'dist'), { recursive: true });
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'compiled', main: 'dist/index.js' }));
     writeFileSync(join(dir, 'dist', 'index.js'), "if (ctx.agentPresets.composedPreset(agent) !== 'ptc') return;\n");
-    assert.deepEqual(packageProbe(dir, 'deep-ptc'), { declares: false, restricted: true, accepts: ['ptc'] });
+    assert.deepEqual(packageProbe(dir, 'deep-ptc-stack'), { declares: false, restricted: true, accepts: ['ptc'] });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -70,22 +70,22 @@ test('only code that tests a preset id is restricted, and only a literal declare
   const root = mkdtempSync(join(tmpdir(), 'deep-ptc-markers-'));
   try {
     const unrelated = fakePackage(root, 'unrelated', 'const activePreset = ctx.agentPresets.composedPreset(agent);\nconst dark = theme==="standard";\n');
-    const prose = fakePackage(root, 'prose', "// TODO: support 'deep-ptc' later.\n/* A note about \"deep-ptc\". */\nexport const gate = preset => ['ptc', 'standard'].includes(preset);\n");
+    const prose = fakePackage(root, 'prose', "// TODO: support 'deep-ptc-stack' later.\n/* A note about \"deep-ptc\". */\nexport const gate = preset => ['ptc', 'standard'].includes(preset);\n");
     const reversed = fakePackage(root, 'reversed', "export const gate = preset => 'ptc' == preset;\n");
     const alias = fakePackage(root, 'alias', "const p=ctx.agentPresets.composedPreset(agent); if(p==='ptc') start();\n");
     const membership = fakePackage(root, 'membership', "const gate = presetId => new Set(['ptc', 'cordis']).has(presetId);\n");
     const switchGate = fakePackage(root, 'switch-gate', "switch (session.agentPreset) { case 'ptc': start(); }\n");
     const commentedGate = fakePackage(root, 'commented-gate', "// if (preset === 'ptc') return;\nconst preset = ctx.agentPresets.composedPreset(agent);\n");
-    const unrelatedInfo = packageProbe(unrelated, 'deep-ptc');
+    const unrelatedInfo = packageProbe(unrelated, 'deep-ptc-stack');
     assert.equal(unrelatedInfo.restricted, false, 'a comparison that is not about presets');
-    assert.equal(decidePresetId('deep-ptc', opts, unrelatedInfo), 'deep-ptc');
-    assert.deepEqual(packageProbe(prose, 'deep-ptc'), { declares: false, restricted: true, accepts: ['ptc', 'standard'] });
-    assert.equal(decidePresetId('deep-ptc', opts, packageProbe(prose, 'deep-ptc')), 'ptc');
-    assert.equal(packageProbe(reversed, 'deep-ptc').restricted, true);
-    assert.equal(packageProbe(alias, 'deep-ptc').restricted, true);
-    assert.equal(packageProbe(membership, 'deep-ptc').restricted, true);
-    assert.equal(packageProbe(switchGate, 'deep-ptc').restricted, true);
-    assert.equal(packageProbe(commentedGate, 'deep-ptc').restricted, false);
+    assert.equal(decidePresetId('deep-ptc-stack', opts, unrelatedInfo), 'deep-ptc-stack');
+    assert.deepEqual(packageProbe(prose, 'deep-ptc-stack'), { declares: false, restricted: true, accepts: ['ptc', 'standard'] });
+    assert.equal(decidePresetId('deep-ptc-stack', opts, packageProbe(prose, 'deep-ptc-stack')), 'ptc');
+    assert.equal(packageProbe(reversed, 'deep-ptc-stack').restricted, true);
+    assert.equal(packageProbe(alias, 'deep-ptc-stack').restricted, true);
+    assert.equal(packageProbe(membership, 'deep-ptc-stack').restricted, true);
+    assert.equal(packageProbe(switchGate, 'deep-ptc-stack').restricted, true);
+    assert.equal(packageProbe(commentedGate, 'deep-ptc-stack').restricted, false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -95,11 +95,11 @@ test('a plugin updated in place is probed again', () => {
   const root = mkdtempSync(join(tmpdir(), 'deep-ptc-update-'));
   try {
     const dir = fakePackage(root, 'updated', "export const gate = preset => preset === 'ptc';\n");
-    assert.equal(packageProbe(dir, 'deep-ptc').declares, false);
-    assert.equal(packageProbe(dir, 'deep-ptc'), packageProbe(dir, 'deep-ptc'), 'cached while the manifest is unchanged');
-    writeFileSync(join(dir, 'lib.js'), "export const PRESETS = ['deep-ptc', 'ptc'];\n");
+    assert.equal(packageProbe(dir, 'deep-ptc-stack').declares, false);
+    assert.equal(packageProbe(dir, 'deep-ptc-stack'), packageProbe(dir, 'deep-ptc-stack'), 'cached while the manifest is unchanged');
+    writeFileSync(join(dir, 'lib.js'), "export const PRESETS = ['deep-ptc-stack', 'ptc'];\n");
     utimesSync(join(dir, 'package.json'), new Date(), new Date(Date.now() + 60_000));
-    assert.equal(packageProbe(dir, 'deep-ptc').declares, true);
+    assert.equal(packageProbe(dir, 'deep-ptc-stack').declares, true);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -110,8 +110,8 @@ test('host frames are recognised by official package path, not by a similar name
   try {
     const dir = fakePackage(root, 'my-dsh-subagent-helper', "export const gate = preset => preset === 'ptc';\n");
     const frames = file => ['Error', '    at composedPreset (file:///x/preset-compat.mjs:1:1)', `    at gate (${file}:1:1)`].join('\n');
-    assert.equal(inspectCaller(frames('file://' + join(dir, 'lib.js')), 'deep-ptc').host, false);
-    assert.equal(inspectCaller(frames('file:///opt/app/node_modules/@deepseek-ai/dsh-subagent/lib/index.js'), 'deep-ptc').host, true);
+    assert.equal(inspectCaller(frames('file://' + join(dir, 'lib.js')), 'deep-ptc-stack').host, false);
+    assert.equal(inspectCaller(frames('file:///opt/app/node_modules/@deepseek-ai/dsh-subagent/lib/index.js'), 'deep-ptc-stack').host, true);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -140,17 +140,17 @@ test('official plugins see the base id by role, while host internals and the app
     const app = write(join(root, 'app.asar'), '@deepseek-ai/dsh-desktop', 'composedPreset(ctx);\n');
     const frames = file => ['Error', '    at composedPreset (file:///x/preset-compat.mjs:1:1)', `    at sync (${file}:1:1)`].join('\n');
     for (const file of [cua, reader]) {
-      const info = inspectCaller(frames(pathToFileURL(file).href), 'deep-ptc');
+      const info = inspectCaller(frames(pathToFileURL(file).href), 'deep-ptc-stack');
       assert.equal(info.host, false);
       assert.equal(info.official, true);
       assert.equal(info.restricted, undefined, 'official plugins are not probed');
-      assert.equal(decidePresetId('deep-ptc', opts, info), 'ptc');
+      assert.equal(decidePresetId('deep-ptc-stack', opts, info), 'ptc');
       assert.equal(decidePresetId('standard', opts, info), 'standard', 'only Deep PTC sessions are masked');
-      assert.equal(decidePresetId('deep-ptc', { ...opts, support: { [info.packageName]: 'native' } }, info), 'deep-ptc',
+      assert.equal(decidePresetId('deep-ptc-stack', { ...opts, support: { [info.packageName]: 'native' } }, info), 'deep-ptc-stack',
         'an explicit support override still wins');
     }
     for (const file of [subagent, app]) {
-      assert.equal(inspectCaller(frames(pathToFileURL(file).href), 'deep-ptc').host, true, file);
+      assert.equal(inspectCaller(frames(pathToFileURL(file).href), 'deep-ptc-stack').host, true, file);
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -167,7 +167,7 @@ test('the Cordis service proxy frame is skipped, so the real caller is classifie
       '    at presetOf (file://' + join(dir, 'lib.js') + ':1:1)',
       '    at new apply (file:///C:/app/probe/index.mjs:1:1)',
     ].join('\n');
-    const info = inspectCaller(stack, 'deep-ptc');
+    const info = inspectCaller(stack, 'deep-ptc-stack');
     assert.equal(info.host, false);
     assert.equal(info.packageName, 'ops-like');
     assert.equal(info.restricted, true);
@@ -195,7 +195,7 @@ test('third-party callers share the native and alias layers only in Deep PTC ses
     writeFileSync(join(native, 'entry.mjs'), `
       export function identify(registry, agent) {
         const preset = registry.composedPreset(agent.ctx);
-        return { preset, enabled: ['deep-ptc', 'ptc'].includes(preset) };
+        return { preset, enabled: ['deep-ptc-stack', 'ptc'].includes(preset) };
       }
     `);
     writeFileSync(join(host, 'entry.mjs'), `
@@ -206,16 +206,16 @@ test('third-party callers share the native and alias layers only in Deep PTC ses
     const nativePlugin = await import(pathToFileURL(join(native, 'entry.mjs')));
     const official = await import(pathToFileURL(join(host, 'entry.mjs')));
 
-    for (const preset of ['deep-ptc', 'ptc', 'standard', 'minimal', 'cordis', 'custom', undefined]) {
+    for (const preset of ['deep-ptc-stack', 'ptc', 'standard', 'minimal', 'cordis', 'custom', undefined]) {
       const session = { header: Object.freeze({ agentPreset: preset }) };
       const agent = { ctx: { preset }, session };
-      const visible = preset === 'deep-ptc' ? 'ptc' : preset;
+      const visible = preset === 'deep-ptc-stack' ? 'ptc' : preset;
       const expected = { preset: visible, enabled: visible === 'ptc' };
       const before = lookups;
       assert.deepEqual(legacyPlugin.identify(registry, agent), expected);
       assert.deepEqual(official.invoke(legacyPlugin.identify, registry, agent), expected);
       assert.deepEqual(nativePlugin.identify(registry, agent), {
-        preset, enabled: preset === 'deep-ptc' || preset === 'ptc',
+        preset, enabled: preset === 'deep-ptc-stack' || preset === 'ptc',
       });
       assert.equal(official.identify(registry, agent), preset);
       assert.equal(lookups - before, 4);
@@ -228,12 +228,12 @@ test('third-party callers share the native and alias layers only in Deep PTC ses
 });
 
 test('a failed caller inspection keeps the native preset ID', () => {
-  const registry = { composedPreset: () => 'deep-ptc' };
+  const registry = { composedPreset: () => 'deep-ptc-stack' };
   const compat = installPresetCompat({ agentPresets: registry }, opts);
   const prepare = Error.prepareStackTrace;
   try {
     Error.prepareStackTrace = () => { throw new Error('stack unavailable'); };
-    assert.equal(registry.composedPreset(), 'deep-ptc');
+    assert.equal(registry.composedPreset(), 'deep-ptc-stack');
   } finally {
     Error.prepareStackTrace = prepare;
     compat.dispose();
@@ -241,7 +241,7 @@ test('a failed caller inspection keeps the native preset ID', () => {
 });
 
 test('install is idempotent and dispose restores the original method', () => {
-  const registry = { composedPreset() { return 'deep-ptc'; } };
+  const registry = { composedPreset() { return 'deep-ptc-stack'; } };
   const ctx = { agentPresets: registry };
   const first = installPresetCompat(ctx, opts);
   const second = installPresetCompat(ctx, opts);
@@ -249,7 +249,7 @@ test('install is idempotent and dispose restores the original method', () => {
   assert.equal(second.owner, false);
   assert.equal(Object.hasOwn(registry, 'composedPreset'), true);
   first.dispose();
-  assert.equal(registry.composedPreset(), 'deep-ptc');
+  assert.equal(registry.composedPreset(), 'deep-ptc-stack');
 });
 
 test('creative preset loading never consults composedPreset', async () => {

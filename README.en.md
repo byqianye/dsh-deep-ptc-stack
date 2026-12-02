@@ -7,13 +7,14 @@ Fuses the **runtime derivation engine** of
 
 - Preset id: `deep-ptc-stack`
 - Display name: `深度PTC模式 (Stack)` — the `(Stack)` suffix is a co-existence marker, see below
-- Skeleton: deep-ptc's **derived-at-runtime** engine, currently aligned with upstream **2.6.5**;
+- Skeleton: deep-ptc's **derived-at-runtime** engine, currently aligned with upstream **2.6.9**;
   the host upgrades, the preset follows
 - Skills: 29 st-* shipped verbatim, **loaded on demand through a router**, never preloaded
 - Side panel: subagents, background jobs, output files and SSH connections, opened from the
   capsule under the composer
 
-> Current version **2.6.6**, verified against **DSH Desktop 0.2.2-rc.5**.
+> Current version **2.6.9**, verified against **DSH Desktop 0.2.2-rc.5**.
+> This round merged deep-ptc-mode **2.6.6 → 2.6.9** and dsh-stack **0.3.4**; see "What this round merged".
 > This is a maintenance release with no runtime behavior change; the gap to the newest
 > upstream releases is listed in the next section.
 
@@ -24,29 +25,29 @@ preset id and can be installed alongside `deep-ptc` and `dsh-stack`.
 
 | Upstream | Version adopted here | Newest upstream | Copyright | Role in this package |
 |---|---|---|---|---|
-| [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) | **2.6.5** | 2.6.9 | Copyright (c) 2026 lishize20040802-rgb | **Skeleton**: most of `lib/` — derivation engine, execution environment, tool collaboration layer, reachability guard, conversation cards, project cards, side panel |
-| [58fly/dsh-stack](https://github.com/58fly/dsh-stack) | **0.3.3** | 0.3.4 | Copyright (c) 2026 sunjingzhi | The 29 st-* skill bodies under `skills/`, `lib/stack-loop.mjs`, `lib/guard-lifecycle.mjs`, the uninstall guard |
+| [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) | **2.6.9** | 2.6.9 | Copyright (c) 2026 lishize20040802-rgb | **Skeleton**: most of `lib/` — derivation engine, execution environment, tool collaboration layer, reachability guard, conversation cards, project cards, side panel |
+| [58fly/dsh-stack](https://github.com/58fly/dsh-stack) | **0.3.4** | 0.3.4 | Copyright (c) 2026 sunjingzhi | The 29 st-* skill bodies under `skills/`, `lib/stack-loop.mjs`, `lib/guard-lifecycle.mjs`, the uninstall guard |
 | [aicodeking/deepseek-stack](https://github.com/aicodeking/deepseek-stack) | original source | — | Copyright (c) 2026 AICodeKing | Where those 29 skill bodies first came from (relayed through dsh-stack) |
 
 All three are MIT. This package's own changes ship under the same license. The per-file change
 list, the verbatim parts, why this is not a GitHub fork, and how to sync a new upstream version
 live in **[NOTICE.md](NOTICE.md)**.
 
-### Upstream gap (at 2.6.6)
+### Version status (at 2.6.9)
 
-The skeleton matches 2.6.5 and the skills match 0.3.3. Upstream has shipped this since, and
-**none of it is merged here yet**:
+The skeleton and `skills/` match dsh-deep-ptc-mode **2.6.9** and dsh-stack **0.3.4**;
+**nothing is behind**. Everything upstream shipped after 2.6.5 is merged:
 
-| Upstream release | Content | State |
+| Upstream | What it adds | Status |
 |---|---|---|
-| deep-ptc-mode 2.6.6 | Per-conversation project-card access, waiting-answer dot, card popup defences | not merged |
-| deep-ptc-mode 2.6.7 | Project-card scope as a line tree | not merged |
-| deep-ptc-mode 2.6.8 | File the brief before acting, rare missing-card hardening | not merged |
-| deep-ptc-mode 2.6.9 | Per-conversation creative mode, project cards scoped per workspace, runtime-state audit | not merged |
-| dsh-stack 0.3.4 | Upstream skill and guard revisions | not merged |
+| deep-ptc-mode 2.6.6 | Per-conversation project-card access, waiting-answer dot, card popup defences | merged |
+| deep-ptc-mode 2.6.7 | Project-card scope as a line tree; deep sleep and the virtual DSH stop narrating progress | merged |
+| deep-ptc-mode 2.6.8 | File the card before acting; hardened rare missing cards; caps checked | merged |
+| deep-ptc-mode 2.6.9 | Per-conversation creative mode, project cards per workspace, runtime-state audit | merged |
+| dsh-stack 0.3.4 | Specifier snapshot rebuilt for host rc.5; `st-help` description restored to source | merged |
 
-Sync plan and steps: [the upstream follow-up section of NOTICE.md](NOTICE.md#上游跟进).
-Every sync must re-run the verification in this file and update the table above.
+How to run the next sync: [NOTICE.md](NOTICE.md#上游跟进). Per-item changes and measured results:
+[CHANGELOG.md](CHANGELOG.md), entry 2.6.9.
 
 ## Why the skeleton is deep-ptc
 
@@ -194,7 +195,7 @@ On a normal exit all three are present and it does not change a single byte.
 npm install                # runtime: js-yaml; dev: react / react-test-renderer / schemastery
 
 npm run link:host          # link the installed host's @deepseek-ai/* into this repo
-npm test                   # 488 cases (487 pass, 1 skipped)
+npm test                   # 509 cases (508 pass, 1 skipped)
 npm run check              # derivation self-check + source shape
 npm run audit:conflicts    # conflict list against installed plugins
 npm run prepublish:check   # files / exports / private-path checks before packing
@@ -253,7 +254,10 @@ in the same script.
 | `lib/ssh.mjs` | Reads host names, addresses, users and ports from `~/.ssh/config`; never keys |
 | `lib/uninstall-guard/index.mjs` + `lib/guard-lifecycle.mjs` | Collects dangling preset pointers (the guard sits in its own subdirectory so the client package has one source) |
 | `locale/{zh,en}.json` | Bilingual plugin-page title and summary |
-| `scripts/link-host.mjs` | Discovers the installed host and rebuilds the test links (new in 2.6.6) |
+| `scripts/link-host.mjs` | Discovers the installed host and rebuilds the test links |
+| `lib/creative-state.mjs` / `lib/creative-tool.mjs` | Per-conversation deep creative mode (upstream 2.6.9) |
+| `lib/project-access.mjs` | Which related workspaces' project cards this conversation reads (upstream 2.6.6-2.6.9) |
+| `lib/brief-work.mjs` | Work-request detection for the task-brief reminder (upstream 2.6.8) |
 | `skills/` | 29 st-*, byte-for-byte |
 
 ## Known limits
@@ -271,7 +275,7 @@ in the same script.
   and the service-group row belong to two realms by construction.
 - **The catalog description cap is hard-coded.** It is set by the derivation extension in
   `model.mjs`; there is no configuration entry.
-- **Upstream is four releases ahead.** The 2.6.6–2.6.9 features and dsh-stack 0.3.4 are not
+- **Creative mode is not process-level isolation.** The tools stay registered in the host; a conversation with the mode off merely cannot see them and is refused on direct calls.
   merged; see "Upstream gap".
 
 ## Maintainer and license

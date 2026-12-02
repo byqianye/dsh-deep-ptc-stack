@@ -8,26 +8,26 @@
 
 | 上游仓库 | 本包采用的版本 | 上游当前最新 | 版权 | 在本包里的角色 |
 |---|---|---|---|---|
-| [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) | **2.6.5** | 2.6.9 | Copyright (c) 2026 lishize20040802-rgb | **骨架**：`lib/` 的大部分——运行时派生引擎、执行环境、工具协作层、可达性守卫、对话卡片、项目卡片、侧边面板 |
-| [58fly/dsh-stack](https://github.com/58fly/dsh-stack) | **0.3.3** | 0.3.4 | Copyright (c) 2026 sunjingzhi | `skills/` 的 29 个 st-* 技能正文、`lib/stack-loop.mjs`、`lib/guard-lifecycle.mjs`、卸载守卫 |
+| [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) | **2.6.9** | 2.6.9 | Copyright (c) 2026 lishize20040802-rgb | **骨架**：`lib/` 的大部分——运行时派生引擎、执行环境、工具协作层、可达性守卫、对话卡片、项目卡片、侧边面板 |
+| [58fly/dsh-stack](https://github.com/58fly/dsh-stack) | **0.3.4** | 0.3.4 | Copyright (c) 2026 sunjingzhi | `skills/` 的 29 个 st-* 技能正文、`lib/stack-loop.mjs`、`lib/guard-lifecycle.mjs`、卸载守卫 |
 | [aicodeking/deepseek-stack](https://github.com/aicodeking/deepseek-stack) | 最初来源 | — | Copyright (c) 2026 AICodeKing | 上述 29 个技能正文的最初来源（经 dsh-stack 中转） |
 
 三个上游均为 MIT License。本包自己的修改同样以 MIT 发布，完整文本见 [LICENSE](LICENSE)。
 
-## 版本差距（2.6.6 发布时）
+## 版本状态（2.6.9 发布时）
 
-本包骨架与 `skills/` 分别对齐 dsh-deep-ptc-mode **2.6.5** 与 dsh-stack **0.3.3**。
-上游此后已经发布的内容**尚未并入本包**：
+本包骨架与 `skills/` 分别对齐 dsh-deep-ptc-mode **2.6.9** 与 dsh-stack **0.3.4**，
+**两侧均无落后**。下列上游内容已在 2.6.9 一轮全部并入：
 
 | 上游版本 | 内容 | 本包状态 |
 |---|---|---|
-| deep-ptc-mode 2.6.6 | 项目卡片按会话设置访问权限、等待回答提示点、卡片弹出防御 | 未同步 |
-| deep-ptc-mode 2.6.7 | 项目卡作用域改为折线树、侧边说明保持稳定 | 未同步 |
-| deep-ptc-mode 2.6.8 | 先建卡再动手、稀有任务卡失效加固、上限核实 | 未同步 |
-| deep-ptc-mode 2.6.9 | 按会话的创造模式、项目卡按工作区可见、运行时状态审计 | 未同步 |
-| dsh-stack 0.3.4 | 技能与守卫的上游修订 | 未同步 |
+| deep-ptc-mode 2.6.6 | 项目卡片按会话设置访问权限、等待回答提示点、卡片弹出防御 | 已并入 |
+| deep-ptc-mode 2.6.7 | 项目卡作用域改为折线树、深度睡眠与虚拟 DSH 不再播报进度 | 已并入 |
+| deep-ptc-mode 2.6.8 | 先建卡再动手、稀有任务卡失效加固、上限核实 | 已并入 |
+| deep-ptc-mode 2.6.9 | 按会话的创造模式、项目卡按工作区可见、运行时状态审计 | 已并入 |
+| dsh-stack 0.3.4 | 说明符快照更新到宿主 rc.5、`st-help` 描述恢复为来源原文 | 已并入 |
 
-同步方式见文末「上游跟进」。差距同时记录在 [CHANGELOG.md](CHANGELOG.md) 的 2.6.6 条目。
+同步方式见文末「上游跟进」。逐项改动与实测结果见 [CHANGELOG.md](CHANGELOG.md) 的 2.6.9 条目。
 
 ## 逐字未改的部分
 
@@ -52,6 +52,9 @@
 | `lib/uninstall-guard.mjs` | `presetId: 'dsh-stack'` | `'deep-ptc-stack'` | 同上，常量不换会去收别人的指针 |
 | `scripts/audit-conflicts.mjs` | — | **新文件** | 把「不与已装插件冲突」变成可复核清单 |
 | `scripts/link-host.mjs` | — | **新文件**（2.6.6） | 测试需要把宿主 `@deepseek-ai/*` 链进本仓库；手工链接在宿主升级后会全部悬空 |
+| `lib/approval-jobs.mjs` `watch()` | `let watching = false` | **`WeakSet` 按 ctx 绑定** | 宿主重挂上下文后旧的 `on` 已失效，单靠布尔会让新上下文永远不再订阅 |
+| `lib/model.mjs` 四处扩展 | 只做环境/守卫/包装 | **技能根、目录上限、收尾守卫、压缩换行** | 见 README「四处融合扩展」 |
+| `lib/creative-state.mjs` `lib/project-access.mjs` | — | 上游 2.6.9 新增，本包原样保留 | 会话级创造模式与项目卡作用范围 |
 | `test/fusion.test.mjs` `test/stack-loop.test.mjs` `test/uninstall-guard.test.mjs` | — | **新文件** | 锁住上面每一条改动 |
 
 ## 为什么不做 GitHub fork

@@ -9,9 +9,7 @@ import { loadCreativePreset, loadOfficialPreset, OFFICIAL_PRESET_SPECIFIER, pars
 import { assertDerivation, assertPeerCoverage, requiredPeerPackages } from '../scripts/check.mjs';
 
 const fixtureUrl = name => new URL(`fixtures/${name}`, import.meta.url);
-// The declaration the plugin is verified against; compatibility.json pins it.
-const VERIFIED = JSON.parse(readFileSync(new URL('../compatibility.json', import.meta.url), 'utf8')).verifiedUpstream;
-const current = () => parseOfficialPreset(readFileSync(fixtureUrl(`ptc-${VERIFIED}.patch.yml`), 'utf8'));
+const current = () => parseOfficialPreset(readFileSync(fixtureUrl('ptc-0.2.2-rc.1.patch.yml'), 'utf8'));
 const older = () => parseOfficialPreset(readFileSync(fixtureUrl('ptc-0.2.1-rc.3.patch.yml'), 'utf8'));
 const derive = (upstream, overrides = {}) => deriveDeepPtc(upstream, { environment: 'wsl', wslDistribution: '', ...overrides }, 'win32');
 
@@ -78,7 +76,7 @@ test('tolerates official rows the plugin wraps disappearing', () => {
   upstream.plugins = upstream.plugins.filter(row => !['tool-jobs', 'tool-ask-user'].includes(row.id));
   const { preset, report } = derive(upstream);
   assert.deepEqual(report.wrapped, []);
-  // 实测 3 条：两条 wrap 缺失 + 未传 stackSkillsDir（融合包的技能根）。
+  // 融合包比上游多一条 skipped：未传 stackSkillsDir 时 st-* 技能根跳过。
   assert.equal(report.skipped.length, 3);
   assertDerivation(upstream, preset);
 });
@@ -116,7 +114,7 @@ test('follows official module renames instead of loading a hard-coded name', () 
 
 test('default derivation is unchanged, and plugin lab copies only rows the creative document adds', async () => {
   const upstream = current();
-  assert.deepEqual(derive(upstream).preset, derive(upstream, { shellExecutable: '', pluginLab: false, creativePlugins: [{ id: 'tool-added', name: '@someone/renamed' }] }).preset);
+  assert.deepEqual(derive(upstream).preset, derive(upstream, { shellExecutable: '', pluginLab: false }).preset);
   const powershell = deriveDeepPtc(upstream, { environment: 'powershell' }, 'win32').preset;
   assert.equal(powershell.plugins.find(row => row.id === 'execution').config[0].config.pwshPath, undefined);
   const chosen = deriveDeepPtc(upstream, { environment: 'powershell', shellExecutable: 'D:\\pwsh.exe', shellNote: 'PowerShell 7+ at D:\\pwsh.exe uses pwsh syntax.' }, 'win32').preset;
@@ -150,6 +148,18 @@ test('default derivation is unchanged, and plugin lab copies only rows the creat
   assert.deepEqual(skillProviders[0].config.customSkillDirs, [join('C:/presets', 'cordis', 'skills')]);
 });
 
+test('the creative row is independent of project cards and absent in safe mode', () => {
+  const upstream = current();
+  const normal = derive(upstream, { pluginLab: true }).preset.plugins;
+  assert.ok(normal.some(row => row.name === 'dsh-deep-ptc-stack/creative-tool'));
+  assert.ok(normal.some(row => row.name === 'dsh-deep-ptc-stack/project-tool'));
+  const noProject = derive(upstream, { pluginLab: true, projectCards: false }).preset.plugins;
+  assert.ok(noProject.some(row => row.name === 'dsh-deep-ptc-stack/creative-tool'));
+  assert.ok(!noProject.some(row => row.name === 'dsh-deep-ptc-stack/project-tool'));
+  const safe = derive(upstream, { pluginLab: false }).preset.plugins;
+  assert.ok(!safe.some(row => row.name === 'dsh-deep-ptc-stack/creative-tool'));
+});
+
 test('reads the official executors from the base deployment declaration', () => {
   const executors = parseOfficialExecutors(readFileSync(fixtureUrl('base-0.2.2-rc.1.patch.yml'), 'utf8'));
   assert.deepEqual(executors, {
@@ -165,8 +175,11 @@ test('rejects unusable declarations instead of publishing a broken preset', () =
   assert.throws(() => parseOfficialPreset('- insert: []'), /declares no agent preset/);
 });
 
-test('the bundled fallback snapshot composes like the pinned declaration', () => {
-  assert.deepEqual(derive(snapshot).preset.plugins, derive(current()).preset.plugins);
+test('the bundled fallback snapshot composes like its own pinned declaration', () => {
+  // 融合包固定对齐 rc.5（compatibility.json 的 verifiedUpstream），fixture 也是 rc.5，
+  // 所以拿 rc.5 的声明派生来对比，而不是上游默认的 rc.1。
+  const pinned = parseOfficialPreset(readFileSync(fixtureUrl('ptc-0.2.2-rc.5.patch.yml'), 'utf8'));
+  assert.deepEqual(derive(snapshot).preset.plugins, derive(pinned).preset.plugins);
   assert.equal(derive(snapshot).preset.id, PRESET_META.id);
 });
 

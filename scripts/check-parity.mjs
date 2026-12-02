@@ -281,15 +281,12 @@ assert.ok(deep.tools.has('project_cards'), 'the Deep PTC scope registers its pro
 // 本包自有工具：融合包注册的提问卡/项目卡/任务卡/深睡工具，不算「多余的官方工具」。
 const features = new Set(['deep_ptc_tools', 'project_cards', 'ask_user', 'task_brief', 'deep_sleep']);
 const featureTools = new Set(['ask_user_question']);
+// 2.6.x 起 skill-manager 接管官方 skill 工具（隐藏技能列表 + 按需加载），参数与官方不同属于设计内差异。
+const rewrittenTools = new Set(['skill']);
 const externals = names(official.tools).filter(name => name.startsWith('misbehaving_'));
-// 提问卡（question-tool）取代官方 ask_user_question：官方行保留但置 disabled，
-// 因此这一项按「本包自有特性」排除，其余官方工具一个都不能少。
 assert.deepEqual(names(official.tools).filter(name => !deep.tools.has(name) && !featureTools.has(name)), [],
   'no official tool is missing');
 assert.deepEqual(names(deep.tools).filter(name => !official.tools.has(name) && !features.has(name)), [], 'no unexpected tool is added');
-// 2.6.x 起 skill-manager 接管官方 skill 工具（隐藏技能列表 + 手势加载），
-// 参数与官方不同属于设计内差异，单独列出而不当作漂移。
-const rewrittenTools = new Set(['skill']);
 for (const name of names(official.tools)) {
   if (featureTools.has(name) || rewrittenTools.has(name)) continue;
   const left = official.tools.get(name);

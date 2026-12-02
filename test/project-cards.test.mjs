@@ -192,6 +192,65 @@ test('a nested workspace reads and writes its own cards, never its parent’s', 
   assert.equal(readFileSync(join(project, PROJECT_FILE), 'utf8'), parentBytes, 'the parent file is untouched');
 });
 
+test('each conversation chooses which related workspaces’ cards it reads', async () => {
+  const { root, project, store } = workspace();
+  const child = join(project, 'child');
+  const grand = join(child, 'grand');
+  const sibling = join(root, 'sibling');
+  for (const folder of [grand, sibling]) mkdirSync(folder, { recursive: true });
+  const only = text => serializeDoc(writeCard(blankDoc(), { title: 'Rules', items: [text] }, at).doc);
+  writeFileSync(join(root, PROJECT_FILE), only('TOP-ONLY'));
+  writeFileSync(join(project, PROJECT_FILE), only('SELF-ONLY'));
+  writeFileSync(join(child, PROJECT_FILE), only('CHILD-ONLY'));
+  writeFileSync(join(grand, PROJECT_FILE), only('GRAND-ONLY'));
+  writeFileSync(join(sibling, PROJECT_FILE), only('SIBLING-ONLY'));
+  const host = fakeHost(true, [root, project, child, grand, sibling].map((path, index) => ({ id: 'w' + index, path, title: 'w' + index, sessionIds: [] })));
+  await install(host.ctx, host.records, { store });
+  const one = { id: 'one', header: { cwd: project } };
+  const two = { id: 'two', header: { cwd: project } };
+  const prompt = session => cardsContextText(host.ctx, store, { agent: { session } });
+  const run = (session, payload) => host.handlers.get(PROJECT_COMMAND)({ agent: { session }, rawInput: JSON.stringify(payload) });
+
+  // By default: the own cards and the nested workspaces', never the parent's or a sibling's.
+  let text = prompt(one);
+  for (const word of ['SELF-ONLY', 'CHILD-ONLY', 'GRAND-ONLY']) assert.ok(text.includes(word), word);
+  for (const word of ['TOP-ONLY', 'SIBLING-ONLY']) assert.equal(text.includes(word), false, word);
+  assert.match(text, /# Linked project cards/u);
+
+  // The view lists the family with card counts.
+  await run(one, { op: 'refresh' });
+  const family = host.state.get(one).family;
+  assert.equal(family.self, project);
+  assert.deepEqual(family.nodes.map(node => node.path).sort(), [root, project, child, grand, sibling].sort());
+  assert.equal(family.nodes.find(node => node.path === child).parent, project);
+  assert.equal(family.nodes.find(node => node.path === sibling).cards, 1);
+
+  // Conversation one adds the parent and drops the grandchild; conversation two is unaffected.
+  assert.equal((await run(one, { op: 'access', include: [root], exclude: [grand], noChildren: false })).kind, 'success');
+  text = prompt(one);
+  for (const word of ['SELF-ONLY', 'CHILD-ONLY', 'TOP-ONLY']) assert.ok(text.includes(word), word);
+  assert.equal(text.includes('GRAND-ONLY'), false);
+  assert.ok(prompt(two).includes('GRAND-ONLY') && !prompt(two).includes('TOP-ONLY'), 'the choice belongs to one conversation');
+  assert.deepEqual(host.state.get(one).access, { include: [root], exclude: [grand], noChildren: false });
+
+  // Each level covers only itself: nested workspaces need a tick too.
+  await run(two, { op: 'access', include: [grand], noChildren: true });
+  text = prompt(two);
+  assert.ok(text.includes('SELF-ONLY') && text.includes('GRAND-ONLY'));
+  assert.equal(text.includes('CHILD-ONLY'), false);
+
+  // The model reads linked cards read-only and still writes only its own file.
+  const read = await projectToolDefinition().execute({ action: 'read' }, { agent: { session: two } });
+  assert.equal(read.path, join(project, PROJECT_FILE));
+  assert.deepEqual(read.linked.map(row => row.path), [join(grand, PROJECT_FILE)]);
+  assert.equal(read.linked[0].readOnly, true);
+
+  // A later workspace snapshot keeps the choice; a malformed request changes nothing.
+  await run(one, { op: 'refresh' });
+  assert.deepEqual(host.state.get(one).access.include, [root]);
+  assert.equal((await run(one, { op: 'access', include: 'nope' })).kind, 'error');
+});
+
 test('a conversation in a workspace subfolder still sees that workspace’s cards', async () => {
   const { project, store } = workspace();
   writeFileSync(join(project, PROJECT_FILE), serializeDoc(sampleDoc()));
@@ -276,12 +335,14 @@ test('the user edits setting cards; the model proposes and the user approves', a
   assert.equal((await run({ op: 'delete', card: 'features' })).kind, 'error');
 });
 
-test('every conversation in the workspace reads the cards; only Deep PTC edits them', async () => {
+test('only Deep PTC conversations in the workspace read or edit the cards', async () => {
   const { project, store } = workspace();
   writeFileSync(join(project, PROJECT_FILE), serializeDoc(sampleDoc()));
   const plain = fakeHost(false);
   const context = { agent: { session: { id: 'x', header: { cwd: join(project, 'src') } } } };
-  assert.match(sectionText(plain.ctx, store, context), /read-only/u);
+  // A standard/ptc conversation in the same workspace must not receive the rules or the cards.
+  assert.equal(sectionText(plain.ctx, store, context), '');
+  assert.equal(cardsContextText(plain.ctx, store, context), '');
   assert.match(sectionText(fakeHost(true).ctx, store, context), /project_cards propose/u);
   assert.equal(sectionText(plain.ctx, store, { agent: { session: { header: { cwd: tmpdir() } } } }), '');
   const refused = await command({ ctx: plain.ctx, store, publish: async () => {}, enabled: () => true }, context.agent.session, '{"op":"refresh"}');
@@ -534,6 +595,24 @@ test('completed tasks are a model record with done or dropped states, and only t
   assert.match(prompt, /10 older tasks not shown/u);
   assert.doesNotMatch(prompt, /Task 10 /u);
   assert.match(prompt, /Task 110/u);
+});
+
+test('the tasks card keeps the newest thousand entries and still accepts the next one', async () => {
+  const { project, store } = workspace();
+  const host = fakeHost();
+  await install(host.ctx, host.records, { store });
+  const session = { id: 'tasks-cap', header: { cwd: project } };
+  const tool = projectToolDefinition();
+  const first = Array.from({ length: 1000 }, (_, index) => ({ text: 'Task ' + (index + 1) + ' (11/21)' }));
+  await tool.execute({ action: 'write', card: 'tasks', items: first }, { agent: { session } });
+  const before = store.read(store.target(project)).doc.cards.find(card => card.kind === 'tasks').items;
+  assert.equal(before.length, 1000);
+  const appended = await tool.execute({ action: 'write', card: 'tasks', mode: 'append', items: [{ text: 'Newest (11/22)' }] }, { agent: { session } });
+  assert.match(appended.changes, /\+T/u);
+  const after = store.read(store.target(project)).doc.cards.find(card => card.kind === 'tasks').items;
+  assert.equal(after.length, 1000, 'the card stays at its cap');
+  assert.equal(after.at(-1).text, 'Newest (11/22)', 'the newest completion is kept');
+  assert.doesNotMatch(JSON.stringify(after), /Task 1 \(/u, 'the oldest entry makes room');
 });
 
 test('a record card keeps hundreds of items instead of the old sixty', () => {

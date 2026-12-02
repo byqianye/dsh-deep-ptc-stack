@@ -1,10 +1,10 @@
 # 插件协作与验证范围 / Plugin workflows and verification
 
-> 当前版本 **2.6.6**，宿主基准 **DSH Desktop 0.2.2-rc.5**。2.6.6 是维护性发布，
+> 当前版本 **2.6.9**，宿主基准 **DSH Desktop 0.2.2-rc.5**。2.6.9 同步了上游 deep-ptc-mode 2.6.6–2.6.9 与 dsh-stack 0.3.4，
 > 没有重做下表的第三方插件协作验证；下面的版本号与核对日期是**当时的记录**，
 > 不是当前状态声明。上游参考与版本差距见 [NOTICE.md](NOTICE.md)。
 >
-> Current release **2.6.6**, host baseline **DSH Desktop 0.2.2-rc.5**. 2.6.6 is a
+> Current release **2.6.9**, host baseline **DSH Desktop 0.2.2-rc.5**. 2.6.9 merges upstream deep-ptc-mode 2.6.6-2.6.9 and dsh-stack 0.3.4;
 > maintenance release; the third-party checks below were not re-run, so their versions and
 > dates are historical records, not current claims.
 

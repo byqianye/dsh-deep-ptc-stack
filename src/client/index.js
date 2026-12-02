@@ -1,4 +1,4 @@
-window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
+window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
   const React = require('react');
   const h = React.createElement;
   let ReactDOM;
@@ -154,7 +154,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
       preset = useProjection('agentPreset');
       state = useProjection('deepPtcTools');
     } catch { return null; }
-    if (preset !== 'deep-ptc') return null;
+    if (preset !== 'deep-ptc-stack') return null;
     // The failure list needs the tool-state projection; the reset command does not.
     const failed = state && typeof state === 'object' ? state.report?.tools ?? [] : [];
     async function reload() {
@@ -195,9 +195,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
   Object.assign(dictionaries.zh, {
     visualEffects: '界面特效', visualEffectsHint: '使用外部主题或 UI 插件时，建议关闭此开关。',
     sleepSection: '深度睡眠模式',
-    sleepPhase_off: '已关闭', sleepPhase_asking: '一次性提问中', sleepPhase_ready: '等待确认卡', sleepPhase_confirming: '等待确认', sleepPhase_running: '无人值守运行中', sleepPhase_done: '已结束',
     sleepHintOff: '适合长程任务，或不想中途逐项把关时使用：模型把还缺的问题一次问完，你确认设定后它自行运行到目标完成。',
-    sleepHintOn: '无人值守运行中：一轮结束会自动开下一轮；你发消息会暂停，模型就新信息重新提问并确认。',
     sleepFailed: '切换失败', questionBatch: '第 {index}/{total} 张',
     sleepSwitch: '深度睡眠模式', sleepSwitchHint: '侧边栏开关与 deep_sleep 工具；关闭后开关不出现，模型也没有这个工具。',
     jobsTitle: '后台任务', jobsEmpty: '本会话暂无后台任务。', jobsMore: '另有 {count} 个在运行', jobsRunningCount: '{count} 运行中', jobsDoneCount: '{count} 已结束', jobsFailedCount: '{count} 失败', jobsShowRecent: '查看最近结束的任务', jobsHideRecent: '收起最近结束的任务',
@@ -241,11 +239,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
     cardLabel: '对话卡片', cardStopDefault: '停止', cardDismiss: '关闭',
     virtualTitle: '虚拟 DSH 环境', virtualStart: '启动虚拟 DSH', virtualOpen: '在侧栏打开', virtualStop: '停止',
     virtualHint: '一个全新的 DSH：宿主版本、插件、Skill 和设置与当前一致，不含会话、工作区和记忆。在右侧栏里操作，停止后自动清理。',
-    virtualState_stopped: '未运行', virtualState_preparing: '正在复制环境…', virtualState_installing: '正在安装插件…', 'virtualState_adding package': '正在安装测试包…',
-    virtualState_starting: '正在启动…', virtualState_running: '运行中', virtualState_stopping: '正在停止…', virtualState_failed: '启动失败', virtualState_unknown: '读取状态…',
-    virtualTesting: '含测试包：{name}', virtualAdded: '额外插件：{names}', virtualState_restarting: '正在重启…',
-    virtualStep_preparing: '复制环境', virtualStep_installing: '安装插件', 'virtualStep_adding package': '安装测试包', virtualStep_starting: '启动', virtualStep_running: '运行中',
-    creativeSwitch: '深度创造模式', creativeHint: '新建深度 PTC 会话时生效，可在独立 DSH 中测试插件。',
+    creativeSwitch: '深度创造模式', creativeHint: '只对当前会话生效，开关即时生效；开启后可在独立 DSH 中测试插件。',
     cardLiveLabel: '等待你操作的卡片', cardLiveNote: '模型在等你回答，同时继续做不依赖答案的部分；回答会立刻送到它手上。',
     cardStopping: '正在处理…', cardStopped: '已执行', cardFailed: '执行失败', cardDismissed: '已关闭',
     delegatedAssignment: '主代理下发的任务', delegatedDirect: '你在和子代理直接对话。你的话立即生效，并会整理后同步给主代理。',
@@ -268,7 +262,6 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
     briefTitle: '本次任务', briefGoal: '目标', briefConstraint: '约束', briefAcceptance: '验收', briefContext: '背景', briefQuestion: '待确认',
     briefBasisUser: '原话', briefBasisInferred: '推断', briefBasisConfirmed: '已确认', briefDone: '已完成',
     briefConfirmOne: '确认', briefEdit: '改', briefRemove: '删', briefMarkDone: '完成', briefReopen: '重开', briefSave: '保存',
-   
     briefAdd: '+ 添加一条', briefAddPlaceholder: '一条目标、约束或验收标准', briefSection: '分区', briefFrom: '出自消息 {ref}',
     briefMessage: '第 {turn} 轮的消息', briefCovered: '已整理 {covered}/{total} 段', briefUnfiled: '未归档原文',
     briefCondensed: '已移出上下文', briefCondensedHint: '模型上下文里这条消息已换成任务卡替身；原话仍在聊天和会话记录中，模型需要时可以读回。',
@@ -315,9 +308,9 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
     cardsSwitch: "对话卡片",
     cardsSwitchHint: "模型可以在对话末尾放置指标、图表、选项和按钮卡片。关闭后模型不再看到卡片工具，已有卡片隐藏。",
     projectSwitch: "特点卡片",
-    projectSwitchHint: "工作区里的 PROJECT-CARDS.md 会进入该工作区所有对话的上下文，并在深度 PTC 会话中出现「特点卡片」页。关闭后不再注入，也不显示该页。",
+    projectSwitchHint: "工作区里的 PROJECT-CARDS.md 只进入该工作区 Deep PTC 会话的上下文，并在其中出现「特点卡片」页；其他模式的会话看不到。关闭后不再注入，也不显示该页。",
     projectTab: "特点卡片",
-    projectIntro: "项目的长期设定与记录，保存在工作区的 PROJECT-CARDS.md。每次请求只带最新版本，旧版本自动失效；该工作区的其他对话也会读到。",
+    projectIntro: "项目的长期设定与记录，保存在工作区的 PROJECT-CARDS.md。每次请求只带最新版本，旧版本自动失效；该工作区的其他 Deep PTC 会话也会读到。",
     projectNoFile: "尚未创建 PROJECT-CARDS.md",
     projectRefresh: "刷新",
     projectNewCard: "新建设定卡片",
@@ -425,6 +418,21 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
     projectPanelGuideHint: "在主对话里由模型提问，引导你建立或完善特点卡片；模型正在工作时也会立刻收到",
     projectPanelGuideSent: "已发到主对话，模型会在那里引导你。",
     projectPanelNoTab: "找不到特点卡片页，请先打开这个对话。",
+    accessTitle: "编辑特点卡片作用范围",
+    accessHint: "选择当前对话还读取哪些相关文件夹（工作区）的特点卡片，以只读方式进入上下文；只对当前对话生效",
+    accessOnlySelf: "仅本工作区",
+    accessLinked: "本工作区 + {count} 个",
+    accessNoChildren: "父文件夹默认不读取子文件夹的特点卡片",
+    accessNoChildrenHint: "打开后每一层只负责自己这一层：子文件夹的卡片也要勾选才会读取",
+    accessRaise: "更上层文件夹",
+    accessSelf: "本工作区",
+    accessAlways: "始终可读",
+    accessSiblings: "{count} 个同级文件夹",
+    accessOthers: "其他 {count} 个文件夹",
+    accessTicked: "已勾选 {count}",
+    accessCards: "{count} 张卡片",
+    accessExpand: "展开",
+    accessCollapse: "收起",
     projectMsgGuideFirst: "请在这个对话里引导我为项目建立特点卡片：先用 project_cards read 和工作区里的 AGENTS.md / README 了解现状，再按当前提问设置一次问我几个关键问题（技术栈、代码规范、约束、协作方式）。根据回答用 project_cards propose 提交卡片，我在特点卡片页批准。",
     projectMsgGuideMore: "请在这个对话里引导我完善现有的特点卡片：先用 project_cards read 看看哪些地方缺失、含糊或过时，再按当前提问设置问我需要补充的内容。根据回答用 project_cards propose 提交修改，我在特点卡片页批准。",
     panelLocation: "面板位置",
@@ -484,20 +492,14 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
     cardLabel: 'Conversation cards', cardStopDefault: 'Stop', cardDismiss: 'Dismiss',
     virtualTitle: 'Virtual DSH', virtualStart: 'Start virtual DSH', virtualOpen: 'Open in sidebar', virtualStop: 'Stop',
     virtualHint: 'A fresh DSH with the same host version, plugins, skills and settings as this one, without sessions, workspaces or memory. Use it in the right sidebar; it is cleaned up when stopped.',
-    virtualState_stopped: 'Not running', virtualState_preparing: 'Copying the environment…', virtualState_installing: 'Installing plugins…', 'virtualState_adding package': 'Installing the test package…',
-    virtualState_starting: 'Starting…', virtualState_running: 'Running', virtualState_stopping: 'Stopping…', virtualState_failed: 'Failed to start', virtualState_unknown: 'Reading status…',
-    virtualTesting: 'With test package: {name}', virtualAdded: 'Extra plugins: {names}', virtualState_restarting: 'Restarting…',
-    virtualStep_preparing: 'Copy environment', virtualStep_installing: 'Install plugins', 'virtualStep_adding package': 'Install test package', virtualStep_starting: 'Start', virtualStep_running: 'Running',
-    creativeSwitch: 'Deep creative mode', creativeHint: 'Applies to new Deep PTC chats. Test plugins in a separate DSH instance.',
+    creativeSwitch: 'Deep creative mode', creativeHint: 'Applies to this conversation only; the switch takes effect at once. Test plugins in a separate DSH instance.',
     cardLiveLabel: 'Cards waiting for you', cardLiveNote: 'The model is waiting for your answer and keeps working on what does not depend on it; your answer reaches it at once.',
     cardStopping: 'Working…', cardStopped: 'Done', cardFailed: 'Failed', cardDismissed: 'Dismissed',
     delegatedAssignment: 'Assignment from the parent agent', delegatedDirect: 'You are talking to the subagent directly. Your words take effect at once and are passed on to the parent agent.',
     noticeSound: 'Card sound', noticeSoundHint: 'Rings once when a card waits for your answer, choice or confirmation.',
     noticeDone: 'Task end sound', noticeDoneHint: 'Rings once when a Deep PTC turn ends, not when you stop it yourself.',
     sleepSection: 'Deep sleep mode',
-    sleepPhase_off: 'Off', sleepPhase_asking: 'Gathering questions', sleepPhase_ready: 'Ready to confirm', sleepPhase_confirming: 'Waiting for confirmation', sleepPhase_running: 'Running unattended', sleepPhase_done: 'Finished',
     sleepHintOff: 'For long-running work, or when you would rather not gate every detail: the model asks every open question once, and after you confirm the settings it runs on its own until the objective is complete.',
-    sleepHintOn: 'Running unattended: each finished turn starts the next round; a message from you pauses it so the model can ask about the new information and confirm again.',
     sleepFailed: 'Could not switch', questionBatch: 'Card {index}/{total}',
     sleepSwitch: 'Deep sleep mode', sleepSwitchHint: 'The side-panel switch and the deep_sleep tool; when off, neither exists.',
     soundSection: 'Sounds',
@@ -563,9 +565,9 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
     cardsSwitch: "Conversation cards",
     cardsSwitchHint: "The model can leave cards with figures, charts, options and buttons at the end of the conversation. When off, the model no longer sees the card tool and existing cards are hidden.",
     projectSwitch: "Project cards",
-    projectSwitchHint: "PROJECT-CARDS.md in the workspace joins the context of every conversation there, and Deep PTC sessions get a Project cards view. When off, nothing is added and the view is hidden.",
+    projectSwitchHint: "PROJECT-CARDS.md in the workspace reaches only Deep PTC conversations there, which get a Project cards view; other modes in the same workspace do not see it. When off, nothing is added and the view is hidden.",
     projectTab: "Project cards",
-    projectIntro: "The project's standing rules and records, kept in PROJECT-CARDS.md in the workspace. Each request carries only the latest version; older versions are withdrawn. Other conversations in this workspace read them too.",
+    projectIntro: "The project's standing rules and records, kept in PROJECT-CARDS.md in the workspace. Each request carries only the latest version; older versions are withdrawn. Other Deep PTC conversations in this workspace read them too.",
     projectNoFile: "No PROJECT-CARDS.md yet",
     projectRefresh: "Refresh",
     projectNewCard: "New setting card",
@@ -673,6 +675,21 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
     projectPanelGuideHint: "The model asks you questions in the main conversation to set up or refine the cards; it receives this at once, even mid-task",
     projectPanelGuideSent: "Sent to the main conversation; the model guides you there.",
     projectPanelNoTab: "The Project cards view is not available; open this conversation first.",
+    accessTitle: "Edit project card scope",
+    accessHint: "Choose which related folders' (workspaces') project cards this conversation also reads, read-only; applies to this conversation only",
+    accessOnlySelf: "This workspace only",
+    accessLinked: "This workspace + {count}",
+    accessNoChildren: "Parent folders don't read child folders' cards by default",
+    accessNoChildrenHint: "When on, each level covers only itself: a child folder's cards are read only when ticked",
+    accessRaise: "Higher folders",
+    accessSelf: "This workspace",
+    accessAlways: "Always read",
+    accessSiblings: "{count} sibling folders",
+    accessOthers: "{count} other folders",
+    accessTicked: "{count} ticked",
+    accessCards: "{count} cards",
+    accessExpand: "Expand",
+    accessCollapse: "Collapse",
     projectMsgGuideFirst: "Please guide me through setting up project cards here: read the current state with project_cards read and the workspace AGENTS.md / README, then follow the current asking settings to ask me a few key questions together (stack, conventions, constraints, how I work). Propose the cards with project_cards propose; I approve them in the Project cards view.",
     projectMsgGuideMore: "Please guide me through refining the existing project cards here: check with project_cards read what is missing, vague or outdated, then follow the current asking settings to ask me what to add. Propose the changes with project_cards propose; I approve them in the Project cards view.",
     panelLocation: "Panel location",
@@ -737,7 +754,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
   // attributes (data-composer-card, data-message-bubble); the send button is the one element tagged.
   // Looping animations change opacity or transform only, so the compositor runs them without repaints.
   // ---------------------------------------------------------------------------------------------
-  const PLUGIN = 'dsh-deep-ptc-mode';
+  const PLUGIN = 'dsh-deep-ptc-stack';
   const ON = 'body[data-dpt-ui]';
   const DARK = 'body[data-ds-dark-theme]:not([data-ds-dark-theme="false"])';
   const ON_DARK = 'body[data-dpt-ui][data-ds-dark-theme]:not([data-ds-dark-theme="false"])';
@@ -860,7 +877,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
     }
     const wanted = () => {
       const current = SESSIONS.current();
-      return { current, on: getEffects() && current?.preset === 'deep-ptc' && !refinedPresent() };
+      return { current, on: getEffects() && current?.preset === 'deep-ptc-stack' && !refinedPresent() };
     };
     let painted;
     const render = ({ current, on }) => {
@@ -1195,7 +1212,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
   }
 
   function ProjectSync({ sessionId, useProjection, form, refresh }) {
-    const deep = projectionValue(useProjection, 'agentPreset') === 'deep-ptc';
+    const deep = projectionValue(useProjection, 'agentPreset') === 'deep-ptc-stack';
     const enabled = useFormValue(form, 'projectCards') !== false;
     React.useEffect(() => { if (deep && enabled) void refresh().catch(() => {}); }, [sessionId, deep, enabled]);
     return null;
@@ -1244,7 +1261,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
     let preset;
     try { preset = props.useProjection('agentPreset'); } catch { return null; }
     const delegated = projectionValue(props.useProjection, 'deepPtcCards')?.delegated;
-    if (preset !== 'deep-ptc' || delegated) return null;
+    if (preset !== 'deep-ptc-stack' || delegated) return null;
     return h(SkillCard, props);
   }
 
@@ -1461,7 +1478,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
   }
 
   function translatedPreset(row, t) {
-    if (row?.id !== 'deep-ptc') return row;
+    if (row?.id !== 'deep-ptc-stack') return row;
     const status = presetStatus(row.description);
     let line;
     if (status?.kind === 'safe') line = status.reason ? tf(t, 'presetSafeReason', { reason: status.reason }) : t('presetSafeMode');
@@ -1477,8 +1494,8 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
       if (cache.has(snapshot)) return cache.get(snapshot);
       const rows = snapshot[rowsKey];
       const error = snapshot.error;
-      const hasPreset = Array.isArray(rows) && rows.some(row => row.id === 'deep-ptc');
-      const hasPresetError = error?.preset?.id === 'deep-ptc';
+      const hasPreset = Array.isArray(rows) && rows.some(row => row.id === 'deep-ptc-stack');
+      const hasPresetError = error?.preset?.id === 'deep-ptc-stack';
       const localized = hasPreset || hasPresetError ? {
         ...snapshot,
         ...(hasPreset ? { [rowsKey]: rows.map(row => translatedPreset(row, t)) } : {}),
@@ -1852,26 +1869,34 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
 
   // Deep creative mode in one place: the switch, and the virtual DSH with a status card the panel
   // keeps current by itself (lib/virtual-dsh.mjs). Nothing here reaches the chat or the model.
-  function CreativeSection({ form, runVirtual, useProjection, t }) {
-    const state = useSettingsForm(form);
+  function CreativeSection({ runCreative, runVirtual, useProjection, t }) {
+    const state = projectionValue(useProjection, 'deepPtcCreative');
+    const [busy, setBusy] = React.useState(false);
     const [message, setMessage] = React.useState(null);
-    if (!form || state.status === 'unavailable') return null;
-    const on = state.value?.pluginLab === true;
-    const disabled = !state.writable || state.status !== 'ready';
+    // A subagent conversation gets no switch; the layer also refuses the command there.
+    if (state?.subagent === true || typeof runCreative !== 'function') return null;
+    const on = state?.on === true;
     async function toggle(next) {
+      if (busy) return;
+      setBusy(true);
       setMessage(null);
-      try { if (!await form.mutate([{ op: 'set', path: ['pluginLab'], value: next }], form.getSnapshot().revision)) throw new Error('rejected'); }
-      catch { setMessage(t('envFailed')); }
+      try {
+        const outcome = await runCreative({ action: next ? 'on' : 'off' });
+        if (outcome?.ok === false) throw new Error(outcome.error?.message);
+        const reply = outcome?.ok === true ? outcome.value : outcome;
+        const result = reply?.result ?? reply;
+        if (result?.kind === 'error') throw new Error(result.text);
+      } catch (error) { setMessage(String(error?.message ?? error).slice(0, 180)); }
+      finally { setBusy(false); }
     }
-    return h('section', { className: 'dpt-side-section dpt-side-creative', 'aria-label': t('creativeSwitch') },
+    return h('section', { className: 'dpt-side-section dpt-side-creative', 'aria-label': t('creativeSwitch'), 'data-on': on ? '' : undefined },
       h('div', { className: 'dpt-side-label' }, h('span', { title: t('creativeHint') }, t('creativeSwitch')),
-        h(SkillSwitch, { on, label: t('creativeSwitch'), disabled, onChange: next => { void toggle(next); } })),
-      message ? h('p', { className: 'dpt-side-note', role: 'alert' }, message) : null,
+        h(SkillSwitch, { on, label: t('creativeSwitch'), disabled: busy, onChange: next => { void toggle(next); } })),
+      message ? h('p', { className: 'dpt-side-note', role: 'alert', 'data-tone': 'error' }, message) : null,
       on && typeof runVirtual === 'function' ? h(VirtualDshCard, { runVirtual, useProjection, t }) : null);
   }
 
   const VIRTUAL_BUSY = ['preparing', 'installing', 'adding package', 'starting', 'restarting', 'stopping'];
-  const VIRTUAL_STEPS = ['preparing', 'installing', 'adding package', 'starting', 'running'];
   function VirtualDshCard({ runVirtual, useProjection, t }) {
     // The server pushes every change through this projection, whoever started the virtual DSH; the
     // command answer only fills in until the first push arrives.
@@ -1900,25 +1925,142 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
     const state = status.state ?? 'unknown';
     const running = state === 'running';
     const busy = pending || VIRTUAL_BUSY.includes(state);
-    const steps = VIRTUAL_STEPS.filter(step => step !== 'adding package' || status.package);
-    const at = steps.indexOf(state === 'restarting' ? 'starting' : state);
-    const added = Array.isArray(status.added) ? status.added : [];
-    const name = typeof status.package === 'string' ? status.package.split(/[\\/]/u).pop() : '';
     return h('div', { className: 'dpt-virtual', 'data-state': state, 'aria-label': t('virtualTitle') },
       h('div', { className: 'dpt-virtual-head' },
         h('span', { className: 'dpt-virtual-dot', 'data-state': state, 'aria-hidden': 'true' }),
-        h('span', { className: 'dpt-virtual-title', title: t('virtualHint') }, t('virtualTitle')),
-        h('span', { className: 'dpt-virtual-badge', 'data-state': state, role: 'status' }, t('virtualState_' + state))),
-      !running && (at >= 0 || state === 'restarting') ? h('ol', { className: 'dpt-virtual-steps' }, ...steps.map((step, index) =>
-        h('li', { key: step, 'data-step': index < at ? 'done' : index === at ? 'active' : 'todo' }, t('virtualStep_' + step)))) : null,
-      name || added.length ? h('p', { className: 'dpt-side-note' }, [name ? tf(t, 'virtualTesting', { name }) : '',
-        added.length ? tf(t, 'virtualAdded', { names: added.map(row => row.name).join('、') }) : ''].filter(Boolean).join(' · ')) : null,
+        h('span', { className: 'dpt-virtual-title', title: t('virtualHint') }, t('virtualTitle'))),
       state === 'failed' && status.error ? h('p', { className: 'dpt-virtual-error', role: 'alert' }, String(status.error).slice(0, 300)) : null,
       h('div', { className: 'dpt-side-buttons' },
         running ? h('button', { type: 'button', className: 'dpt-btn', 'data-primary': '', onClick: open }, t('virtualOpen'))
           : h('button', { type: 'button', className: 'dpt-btn', disabled: busy, title: t('virtualHint'), onClick: () => { wantOpen.current = true; void act({ op: 'start' }); } }, t('virtualStart')),
         running || (busy && state !== 'stopping') ? h('button', { type: 'button', className: 'dpt-btn', disabled: pending || state === 'stopping',
           onClick: () => { wantOpen.current = false; void act({ op: 'stop' }); } }, t('virtualStop')) : null));
+  }
+
+  // Which related workspaces' project cards this conversation reads (lib/project-access.mjs mirrors
+  // the same rule on the server). The own workspace is always read; nested workspaces are read unless
+  // excluded, or only when ticked once "parent does not read children" is on; any other workspace is
+  // read only when ticked.
+  const pathKey = path => {
+    const text = String(path ?? '').replace(/[\\/]+$/u, '');
+    return /^[A-Za-z]:|\\/u.test(text) ? text.replace(/\//gu, '\\').toLowerCase() : text;
+  };
+
+  /** The family from the project view as a tree, plus the reading rule. Undefined when unusable. */
+  function accessTree(family, access) {
+    if (!family || !Array.isArray(family.nodes)) return undefined;
+    const byKey = new Map(family.nodes.map(node => [pathKey(node.path), node]));
+    const self = byKey.get(pathKey(family.self));
+    if (!self) return undefined;
+    const parentOf = node => node?.parent == null ? undefined : byKey.get(pathKey(node.parent));
+    const children = new Map();
+    for (const node of family.nodes) {
+      const parent = node.parent == null ? '' : pathKey(node.parent);
+      children.set(parent, [...children.get(parent) ?? [], node]);
+    }
+    for (const list of children.values()) list.sort((a, b) => String(a.title).localeCompare(String(b.title)));
+    const ancestors = [];
+    for (let node = parentOf(self); node && ancestors.length < 64; node = parentOf(node)) ancestors.push(node);
+    const nested = node => {
+      for (let cursor = parentOf(node), depth = 0; cursor && depth < 64; cursor = parentOf(cursor), depth++) if (cursor === self) return true;
+      return false;
+    };
+    const listed = (list, node) => list.some(path => pathKey(path) === pathKey(node.path));
+    const without = (list, node) => list.filter(path => pathKey(path) !== pathKey(node.path));
+    const byDefault = node => nested(node) && !access.noChildren;
+    const reads = node => node === self || (byDefault(node) ? !listed(access.exclude, node) : listed(access.include, node));
+    return {
+      self, ancestors, reads,
+      top: children.get('') ?? [],
+      kidsOf: node => children.get(pathKey(node.path)) ?? [],
+      onPath: node => node === self || ancestors.includes(node),
+      linked: family.nodes.filter(node => node !== self && reads(node)).length,
+      /** The access choice after flipping one workspace. */
+      toggled(node) {
+        const on = !reads(node);
+        if (byDefault(node)) return { ...access, exclude: on ? without(access.exclude, node) : [...without(access.exclude, node), node.path] };
+        return { ...access, include: on ? [...without(access.include, node), node.path] : without(access.include, node) };
+      },
+    };
+  }
+
+  // A small folder tree drawn with connector lines. By default it shows only the parent, this
+  // workspace and its children: the other folders beside the path fold into one row, and higher
+  // folders and deeper children open on request. Few people change this, so it stays compact.
+  function ProjectAccess({ project, runProject, t }) {
+    const [open, setOpen] = React.useState(false);
+    const [up, setUp] = React.useState(1);
+    const [expanded, setExpanded] = React.useState(() => new Set());
+    const [busy, setBusy] = React.useState(false);
+    const [error, setError] = React.useState();
+    const access = { include: [], exclude: [], noChildren: false, ...(project?.access ?? {}) };
+    const tree = accessTree(project?.family, access);
+    if (tree === undefined || typeof runProject !== 'function') return null;
+    const atTop = up > tree.ancestors.length;
+    const roots = atTop ? tree.top : [tree.ancestors[up - 1]];
+    const canRaise = !atTop && (up < tree.ancestors.length || tree.top.length > 1);
+
+    async function save(next) {
+      setBusy(true);
+      setError(undefined);
+      try {
+        const failed = commandError(await runProject({ op: 'access', include: next.include, exclude: next.exclude, noChildren: next.noChildren }), t);
+        if (failed) setError(String(failed).slice(0, 180));
+      } catch (failure) {
+        setError(String(failure?.message ?? failure).slice(0, 180));
+      } finally { setBusy(false); }
+    }
+    const flip = key => setExpanded(previous => {
+      const next = new Set(previous);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+    // One level of folders. Where the path to this workspace passes through, the folders beside it
+    // fold into one row; elsewhere every folder shows.
+    function branch(nodes, key, beside) {
+      const path = nodes.find(node => tree.onPath(node));
+      if (path === undefined) return nodes.map(item);
+      const others = nodes.filter(node => node !== path);
+      if (others.length === 0) return [item(path)];
+      const shown = expanded.has(key);
+      const ticked = others.filter(tree.reads).length;
+      const words = [tf(t, beside ? 'accessSiblings' : 'accessOthers', { count: others.length }), ticked ? tf(t, 'accessTicked', { count: ticked }) : ''].filter(Boolean).join(' · ');
+      return [item(path),
+        h('li', { key: 'more:' + key, className: 'dpt-access-item' },
+          h('button', { type: 'button', className: 'dpt-access-more', 'aria-expanded': shown, onClick: () => flip(key) }, (shown ? '▾ ' : '▸ ') + words),
+          shown ? h('ul', { className: 'dpt-access-list' }, others.map(item)) : null)];
+    }
+    function item(node) {
+      const kids = tree.kidsOf(node);
+      const key = pathKey(node.path);
+      const fixed = tree.onPath(node);
+      const shown = kids.length > 0 && (fixed || expanded.has(key));
+      const count = Number(node.cards) || 0;
+      const self = node === tree.self;
+      return h('li', { key, className: 'dpt-access-item' },
+        h('div', { className: 'dpt-access-row', 'data-self': self ? '' : undefined },
+          h('label', { className: 'dpt-access-label', title: self ? node.path + '\n' + t('accessAlways') : node.path },
+            h('input', { type: 'checkbox', checked: tree.reads(node), disabled: self || busy, onChange: () => { void save(tree.toggled(node)); } }),
+            h('span', { className: 'dpt-access-name' }, node.title),
+            self ? h('span', { className: 'dpt-access-tag' }, t('accessSelf')) : null),
+          kids.length > 0 && !fixed
+            ? h('button', { type: 'button', className: 'dpt-access-twist', 'aria-expanded': shown, 'aria-label': t(shown ? 'accessCollapse' : 'accessExpand'), onClick: () => flip(key) }, shown ? '▾' : '▸')
+            : null,
+          count > 0 ? h('span', { className: 'dpt-access-count', title: tf(t, 'accessCards', { count }) }, count) : null),
+        shown ? h('ul', { className: 'dpt-access-list' },
+          fixed && !self ? branch(kids, 'kids:' + key, node === tree.ancestors[0]) : kids.map(item)) : null);
+    }
+    return h('div', { className: 'dpt-access' },
+      h('button', { type: 'button', className: 'dpt-access-head', 'aria-expanded': open, title: t('accessHint'), onClick: () => setOpen(!open) },
+        h('span', null, (open ? '▾ ' : '▸ ') + t('accessTitle')),
+        h('span', { className: 'dpt-side-hint' }, tree.linked === 0 ? t('accessOnlySelf') : tf(t, 'accessLinked', { count: tree.linked }))),
+      open ? h('div', { className: 'dpt-access-body' },
+        canRaise ? h('button', { type: 'button', className: 'dpt-access-raise', onClick: () => setUp(up + 1) }, '↑ ' + t('accessRaise')) : null,
+        h('ul', { className: 'dpt-access-tree', role: 'list' }, branch(roots, 'roots', tree.self.parent == null)),
+        h('label', { className: 'dpt-access-option', title: t('accessNoChildrenHint') },
+          h('input', { type: 'checkbox', checked: access.noChildren, disabled: busy, onChange: () => { void save({ ...access, noChildren: !access.noChildren }); } }),
+          h('span', null, t('accessNoChildren'))),
+        error ? h('p', { className: 'dpt-side-note', role: 'alert', 'data-tone': 'error' }, error) : null) : null);
   }
 
   // Project cards from the panel: open the editor (the model is not involved), or ask the model to
@@ -1956,19 +2098,18 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
         h('button', { type: 'button', className: 'dpt-btn', title: t('projectPanelEditHint'), onClick: openEditor }, t('projectPanelEdit')),
         h('button', { type: 'button', className: 'dpt-btn', title: t('projectPanelGuideHint'), onClick: () => { void guide(); } },
           t(cards.length === 0 ? 'projectPanelGuideFirst' : 'projectPanelGuideMore'))),
-      note ? h('p', { className: 'dpt-side-note', role: 'status' }, note) : null);
+      note ? h('p', { className: 'dpt-side-note', role: 'status' }, note) : null,
+      h(ProjectAccess, { key: sessionId, project, runProject, t }));
   }
 
   // One conversation's environment, subagents, jobs, outputs, SSH and tool state.
-  // Deep sleep mode: the same switch and label row as Deep creative mode, plus the state the host
-  // folds from the session log. Turning it on only arms the mode; the model asks the batch and the
-  // user's confirmation starts the run.
+  // Deep sleep mode: the same switch and label row as Deep creative mode. Turning it on only arms the
+  // mode; the model asks the batch and the user's confirmation starts the run.
   function DeepSleepSection({ sessionId, useProjection, runSleep, t }) {
     const state = projectionValue(useProjection, 'deepPtcSleep');
     const [busy, setBusy] = React.useState(false);
     const [message, setMessage] = React.useState();
     const on = state?.on === true;
-    const phase = on ? state.phase : 'off';
     const ready = typeof runSleep === 'function';
     async function toggle(next) {
       if (!ready) return;
@@ -1986,22 +2127,21 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
         setBusy(false);
       }
     }
-    // One short phrase: the objective, the counters and the round belong to the conversation's own
-    // cards, not repeated in the sidebar.
-    const note = on ? t(`sleepPhase_${phase}`) : t('sleepHintOff');
+    // The description stays the same whatever the phase: progress belongs to the conversation's own
+    // cards, not to the sidebar.
     return h('section', { className: 'dpt-side-section dpt-side-sleep', 'aria-label': t('sleepSection'), 'data-on': on ? '' : undefined },
-      h('div', { className: 'dpt-side-label' }, h('span', { title: on ? t('sleepHintOn') : t('sleepHintOff') }, t('sleepSection')),
+      h('div', { className: 'dpt-side-label' }, h('span', null, t('sleepSection')),
         h(SkillSwitch, { on, label: t('sleepSection'), disabled: busy || !ready, onChange: next => { void toggle(next); } })),
-      h('p', { className: 'dpt-side-note' }, note),
+      h('p', { className: 'dpt-side-note' }, t('sleepHintOff')),
       message ? h('p', { className: 'dpt-side-note', role: 'alert', 'data-tone': 'error' }, message) : null);
   }
 
-  function DeepPtcPanel({ sessionId, useSessions, useProjection, useJobs, watchJobs, reset, reply, runProject, runVirtual, runSleep, form, inline, t }) {
+  function DeepPtcPanel({ sessionId, useSessions, useProjection, useJobs, watchJobs, reset, reply, runProject, runVirtual, runCreative, runSleep, form, inline, t }) {
     const sessions = typeof useSessions === 'function' ? useSessions(state => state) : undefined;
     const preset = projectionValue(useProjection, 'agentPreset');
     const activity = projectionValue(useProjection, 'deepPtcActivity');
     const [now, setNow] = React.useState(() => Date.now());
-    const deep = preset === 'deep-ptc';
+    const deep = preset === 'deep-ptc-stack';
     const rowsRef = React.useRef({ at: 0, rows: [] });
     if (deep && now - rowsRef.current.at >= 400) rowsRef.current = { at: now, rows: subagentRows(sessions, sessionId, now) };
     const rows = deep ? rowsRef.current.rows : [];
@@ -2019,7 +2159,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
         { key: 'environment', label: t('environment'), node: form ? h(EnvironmentSection, { form, t }) : null },
         { key: 'sleep', label: t('sleepSection'), node: deep && formValue(form, 'deepSleep') !== false && typeof runSleep === 'function'
           ? h(DeepSleepSection, { sessionId, useProjection, runSleep, t }) : null },
-        { key: 'creative', label: t('creativeSwitch'), node: deep && form ? h(CreativeSection, { form, runVirtual, useProjection, t }) : null },
+        { key: 'creative', label: t('creativeSwitch'), node: deep ? h(CreativeSection, { runCreative, runVirtual, useProjection, t }) : null },
         { key: 'project', label: t('projectTab'), node: deep && formValue(form, 'projectCards') !== false ? h(ProjectSection, { sessionId, useProjection, reply, runProject, form, t }) : null },
         // Always present in Deep PTC, one line while empty: a first subagent fills the section instead
         // of inserting it and pushing the sections below down.
@@ -2526,7 +2666,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
 
   function DockHost(props) {
     // Registered for every session; only Deep PTC sessions draw the capsule.
-    if (projectionValue(props.useProjection, 'agentPreset') !== 'deep-ptc') return null;
+    if (projectionValue(props.useProjection, 'agentPreset') !== 'deep-ptc-stack') return null;
     return h(Boundary, null, h(PanelHost, props));
   }
 
@@ -2534,7 +2674,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
   function ToolbarHost(props) {
     usePanel();
     const placement = resolvePlacement(useCompactComposer());
-    if (projectionValue(props.useProjection, 'agentPreset') !== 'deep-ptc' || placement !== 'toolbar') return null;
+    if (projectionValue(props.useProjection, 'agentPreset') !== 'deep-ptc-stack' || placement !== 'toolbar') return null;
     return h(Boundary, null, h(CapsuleButton, { ...props, compact: true }));
   }
 
@@ -2743,7 +2883,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
     // The remote command API takes the full line plus attachments. The JSON payload is command input.
     return execute(sessionId, `/${SKILL_COMMAND_NAME} ` + JSON.stringify(payload), []);
   }
-  const TAB_KIND = 'deep-ptc';
+  const TAB_KIND = 'deep-ptc-stack';
 
   // Per-conversation props for the panel and its composer capsule.
   function sessionTools(child) {
@@ -2763,6 +2903,11 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
           if (typeof execute !== 'function') return Promise.resolve({ ok: false, error: { message: 'unavailable' } });
           return execute(sessionId, '/deep-ptc-sleep ' + JSON.stringify(payload), []);
         },
+        runCreative: payload => {
+          const execute = child.remote?.commands?.execute;
+          if (typeof execute !== 'function') return Promise.resolve({ ok: false, error: { message: 'unavailable' } });
+          return execute(sessionId, '/deep-ptc-creative ' + JSON.stringify(payload), []);
+        },
       };
       if (jobs?.state && typeof jobs.watchRows === 'function') {
         props.hooks = { jobs: jobs.state };
@@ -2774,7 +2919,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
 
   function apply(ctx) {
     hostCtx = ctx;
-    const t = ctx.locale.bind('deep-ptc');
+    const t = ctx.locale.bind('deep-ptc-stack');
     const subscribeLocale = listener => ctx.locale.subscribe?.(listener) ?? noSubscribe();
     const readLocale = () => ctx.locale.getSnapshot?.()?.revision ?? 0;
     const useLocaleRevision = () => React.useSyncExternalStore(subscribeLocale, readLocale, readLocale);
@@ -2782,7 +2927,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
       useLocaleRevision();
       return h(component, { ...props, t: props.t ?? t });
     }
-    ctx.effect(() => ctx.locale.register('deep-ptc', dictionaries));
+    ctx.effect(() => ctx.locale.register('deep-ptc-stack', dictionaries));
     installPresetLabels(ctx.slots, t, useLocaleRevision);
     try {
       ctx.inject?.(['remote', 'remote.session'], child => {
@@ -2792,8 +2937,11 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
     } catch { /* reply buttons report that the message could not be sent */ }
     try {
       ctx.inject?.(['remote'], child => installNotices(child, {
-        setting: key => formValue(ctx.configForms.get(NS), key), deep: id => SESSIONS.map.get(id)?.preset === 'deep-ptc' }));
+        setting: key => formValue(ctx.configForms.get(NS), key), deep: id => SESSIONS.map.get(id)?.preset === 'deep-ptc-stack' }));
     } catch { /* cards keep working without sounds */ }
+    try {
+      ctx.inject?.(['sessions', 'uiSession'], child => installWaiting(child));
+    } catch { /* the session list keeps its running spinner */ }
     ctx.effect(() => injectCss(), `${PLUGIN}: style`);
     ctx.effect(() => watchActiveSession(), `${PLUGIN}: active session`);
     ctx.effect(() => {
@@ -2807,35 +2955,35 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
       const disposers = [
         // The plugin manager row keeps its settings card.
         ctx.slots.inject('plugins.item', () => ctx.slots.register({
-          name: 'plugins.item', id: 'deep-ptc', order: 41,
-          label: () => t('title'), locale: 'deep-ptc',
+          name: 'plugins.item', id: 'deep-ptc-stack', order: 41,
+          label: () => t('title'), locale: 'deep-ptc-stack',
         }, props => h(LocalizedSlot, { ...props, form, component: Card }))),
         // Deep PTC's own settings page, under its own id: no other entry is shadowed.
         ctx.slots.inject('settings.section', () => ctx.slots.register({
-          name: 'settings.section', id: 'deep-ptc', order: 24,
-          label: () => t('title'), locale: 'deep-ptc',
+          name: 'settings.section', id: 'deep-ptc-stack', order: 24,
+          label: () => t('title'), locale: 'deep-ptc-stack',
         }, props => h(LocalizedSlot, { ...props, form, component: SettingsPage }))),
       ];
       try {
         disposers.push(ctx.slots.inject('settings.section.icon', () => ctx.slots.register({
-          name: 'settings.section.icon', id: 'deep-ptc',
+          name: 'settings.section.icon', id: 'deep-ptc-stack',
         }, SettingsIcon)));
       } catch { /* the nav keeps its default icon */ }
       return () => disposers.reverse().forEach(dispose => dispose?.());
     }));
     try {
       ctx.slots.inject('conversation.chat.commandview', () => ctx.slots.register({
-        name: 'conversation.chat.commandview', key: SKILL_COMMAND_NAME, locale: 'deep-ptc',
+        name: 'conversation.chat.commandview', key: SKILL_COMMAND_NAME, locale: 'deep-ptc-stack',
       }, props => h(LocalizedSlot, { ...props, component: SkillCommandRow })));
     } catch { /* without the renderer the host shows its generic command row */ }
     try {
       ctx.slots.inject('conversation.chat.commandview', () => ctx.slots.register({
-        name: 'conversation.chat.commandview', key: CARD_COMMAND_NAME, locale: 'deep-ptc',
+        name: 'conversation.chat.commandview', key: CARD_COMMAND_NAME, locale: 'deep-ptc-stack',
       }, props => h(LocalizedSlot, { ...props, component: CardCommandRow })));
     } catch { /* the host shows its generic command row */ }
     try {
       ctx.inject?.(['uiConversation', 'remote', 'remote.commands'], child => {
-        const prefix = 'plugin:dsh-deep-ptc-mode/';
+        const prefix = 'plugin:dsh-deep-ptc-stack/';
         function inline(kind, match, component, inject, dataOf = () => ({})) {
           child.uiConversation.events.register({
             kind, target: 'chat', match,
@@ -2848,7 +2996,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
             },
           });
           child.slots.inject('conversation.chat.node', () => child.slots.register({
-            name: 'conversation.chat.node', key: kind, locale: 'deep-ptc', inject,
+            name: 'conversation.chat.node', key: kind, locale: 'deep-ptc-stack', inject,
           }, props => h(LocalizedSlot, { ...props, anchor: props.node.data.anchor, component, form })));
         }
         const start = id => ({ id: String(id), role: 'start' });
@@ -2886,12 +3034,12 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
             setAll: enabled => runSkillCommand(child, sessionId, { action: 'all', enabled }) }));
         // The confirmed task sits in the composer dock beside the host's plan (todo order 0, goal 10).
         child.slots.inject('conversation.input.dock', () => child.slots.register({
-          name: 'conversation.input.dock', id: 'deep-ptc-task', order: 5, locale: 'deep-ptc',
+          name: 'conversation.input.dock', id: 'deep-ptc-task', order: 5, locale: 'deep-ptc-stack',
           inject: sessionId => ({ sessionId, run: payload => runBriefCommand(child, sessionId, payload) }),
         }, props => h(LocalizedSlot, { ...props, form, component: TaskDock })));
         // In a subagent's conversation: what the user writes here also reaches the parent.
         child.slots.inject('conversation.input.dock', () => child.slots.register({
-          name: 'conversation.input.dock', id: 'deep-ptc-direct', order: 6, locale: 'deep-ptc',
+          name: 'conversation.input.dock', id: 'deep-ptc-direct', order: 6, locale: 'deep-ptc-stack',
         }, props => h(LocalizedSlot, { ...props, component: DirectNote })));
         child.slots.inject('conversation.session.header.actions', () => child.slots.register({
           name: 'conversation.session.header.actions', id: 'deep-ptc-project-sync',
@@ -2902,19 +3050,19 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
     try {
       // The Virtual DSH card asks for its status through a command: keep those rows out of the chat.
       ctx.slots.inject('conversation.chat.commandview', () => ctx.slots.register({
-        name: 'conversation.chat.commandview', key: 'deep-ptc-virtual-dsh', locale: 'deep-ptc',
+        name: 'conversation.chat.commandview', key: 'deep-ptc-virtual-dsh', locale: 'deep-ptc-stack',
       }, () => h('span', { hidden: true, 'data-dpt-hidden-command': 'deep-ptc-virtual-dsh' })));
     } catch { /* the host shows its generic command row */ }
     try {
       ctx.slots.inject('conversation.chat.commandview', () => ctx.slots.register({
-        name: 'conversation.chat.commandview', key: BRIEF_COMMAND_NAME, locale: 'deep-ptc',
+        name: 'conversation.chat.commandview', key: BRIEF_COMMAND_NAME, locale: 'deep-ptc-stack',
       }, props => h(LocalizedSlot, { ...props, component: ({ node, t: tt }) => node?.outcome?.kind === 'error'
         ? h('div', { className: 'dpt-command-error', role: 'status' }, commandText(node.outcome.text, tt))
         : h('span', { hidden: true, 'data-dpt-hidden-command': BRIEF_COMMAND_NAME }) })));
     } catch { /* the host shows its generic command row */ }
     try {
       ctx.slots.inject('conversation.chat.commandview', () => ctx.slots.register({
-        name: 'conversation.chat.commandview', key: PROJECT_COMMAND_NAME, locale: 'deep-ptc',
+        name: 'conversation.chat.commandview', key: PROJECT_COMMAND_NAME, locale: 'deep-ptc-stack',
       }, props => h(LocalizedSlot, { ...props, component: ({ node, t: tt }) => node?.outcome?.kind === 'error'
         ? h('div', { className: 'dpt-command-error', role: 'status' }, commandText(node.outcome.text, tt))
         : h('span', { hidden: true, 'data-dpt-hidden-command': PROJECT_COMMAND_NAME }) })));
@@ -2926,10 +3074,10 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
         child.effect(() => {
           let dispose;
           const sync = () => {
-            const wanted = SESSIONS.current()?.preset === 'deep-ptc' && formValue(form, 'projectCards') !== false;
+            const wanted = SESSIONS.current()?.preset === 'deep-ptc-stack' && formValue(form, 'projectCards') !== false;
             if (wanted && dispose === undefined) {
               dispose = child.slots.inject('conversation.view', () => child.slots.register({
-                name: 'conversation.view', id: 'deep-ptc-project', order: 50, locale: 'deep-ptc', label: () => t('projectTab'),
+                name: 'conversation.view', id: 'deep-ptc-project', order: 50, locale: 'deep-ptc-stack', label: () => t('projectTab'),
                 inject: sessionId => ({ sessionId, run: payload => runProjectCommand(child, sessionId, payload), reply: text => sendReply(child, sessionId, text),
                   runBrief: formValue(form, 'taskBrief') !== false ? payload => runBriefCommand(child, sessionId, payload) : undefined }),
               }, props => h(LocalizedSlot, { ...props, component: ProjectView })));
@@ -2953,14 +3101,14 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
         try {
           // The capsule renders in the composer's own dock, in the page flow.
           child.slots.inject('conversation.composer.dock', () => child.slots.register({
-            name: 'conversation.composer.dock', id: 'deep-ptc-side', order: 89, locale: 'deep-ptc',
+            name: 'conversation.composer.dock', id: 'deep-ptc-side', order: 89, locale: 'deep-ptc-stack',
             inject: sessionTools(child),
           }, props => h(LocalizedSlot, { ...props, form, component: DockHost })));
         } catch { /* the composer stays usable when this slot cannot register */ }
         try {
           // The compact capsule joins the host's tool row, so a one-row composer keeps one row.
           child.slots.inject('conversation.input.right', () => child.slots.register({
-            name: 'conversation.input.right', id: 'deep-ptc-capsule', order: 80, locale: 'deep-ptc',
+            name: 'conversation.input.right', id: 'deep-ptc-capsule', order: 80, locale: 'deep-ptc-stack',
           }, props => h(LocalizedSlot, { ...props, form, component: ToolbarHost })));
         } catch { /* the capsule stays below the composer */ }
       });
@@ -2987,7 +3135,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-mode', factory: require => {
           return () => { unsubscribe(); dispose?.(); };
         }, `${PLUGIN}: sidebar tab type`);
         child.slots.inject('sidebar.right.pane.tab', () => child.slots.register({
-          name: 'sidebar.right.pane.tab', key: PLUGIN, locale: 'deep-ptc', inject: sessionTools(child),
+          name: 'sidebar.right.pane.tab', key: PLUGIN, locale: 'deep-ptc-stack', inject: sessionTools(child),
         }, props => h(LocalizedSlot, { ...props, form, component: TabHost })));
         child.slots.inject('sidebar.right.pane.tab.title', () => child.slots.register({
           name: 'sidebar.right.pane.tab.title', key: PLUGIN,

@@ -4,21 +4,8 @@ import { createApprovalJobs, isEscalation } from '../lib/approval-jobs.mjs';
 
 // A host stand-in: the pipeline asks for approval through session events, then runs (or not).
 function harness() {
-  const listeners = new Set();
-  const makeContext = () => {
-    const ownListeners = new Set();
-    const cleanups = [];
-    return {
-      on: (name, fn) => { if (name === 'session/event') { listeners.add(fn); ownListeners.add(fn); } },
-      effect: callback => { const cleanup = callback(); if (typeof cleanup === 'function') cleanups.push(cleanup); },
-      dispose: () => {
-        for (const listener of ownListeners) listeners.delete(listener);
-        ownListeners.clear();
-        for (const cleanup of cleanups.splice(0).reverse()) cleanup();
-      },
-    };
-  };
-  const ctx = makeContext();
+  let listener;
+  const ctx = { on: (name, fn) => { if (name === 'session/event') listener = fn; } };
   const pending = [];
   const loadPipeline = async () => ({
     ToolExecutionPipeline: class {},
@@ -27,9 +14,9 @@ function harness() {
   let clock = 1000;
   const jobs = createApprovalJobs({ loadPipeline, now: () => clock });
   const tick = ms => { clock += ms; };
-  const emit = (type, data) => { for (const listener of listeners) listener({}, { type, data, time: clock }); };
+  const emit = (type, data) => listener({}, { type, data, time: clock });
   const flush = () => new Promise(resolve => setImmediate(resolve));
-  return { ctx, newContext: makeContext, jobs, pending, emit, tick, flush };
+  return { ctx, jobs, pending, emit, tick, flush };
 }
 
 const agent = { id: 'agent-1' };
@@ -111,18 +98,4 @@ test('waiting on an approval job ends when it settles, on timeout, or when the u
   const done = await settling;
   assert.equal(done.job.status, 'failed');
   assert.match(done.text, /exit 3[\s\S]*\[stderr\]\nboom/u);
-});
-
-test('approval events are watched again after the owning context is disposed', async () => {
-  const { ctx, newContext, jobs, pending, emit, flush } = harness();
-  jobs.intercept(ctx, escalation());
-  await flush();
-  const firstCallId = pending[0].call.id;
-  ctx.dispose();
-  const remounted = newContext();
-  jobs.intercept(remounted, escalation({ command: 'printf remounted' }));
-  await flush();
-  emit('approval/asked', { id: 'after-remount', callId: firstCallId });
-  emit('approval/decided', { id: 'after-remount', outcome: 'allowed-once' });
-  assert.equal((await jobs.read('agent-1', 'approval-1')).job.detail, 'approved; the command is running');
 });

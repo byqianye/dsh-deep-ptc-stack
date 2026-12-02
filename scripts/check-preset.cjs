@@ -73,7 +73,6 @@ function resolveRows(rows, unresolved, resolved) {
     { environment, wslDistribution: process.env.PTC_WSL_DISTRIBUTION || '', liveCompact: false }, 'win32');
   const compacted = model.deriveDeepPtc(official.preset,
     { environment, wslDistribution: process.env.PTC_WSL_DISTRIBUTION || '', executors }, 'win32');
-  // 压缩行在官方服务组内部，要下钻找。
   const findRow = (rows, id) => {
     for (const row of rows) {
       if (!row || typeof row !== 'object') continue;

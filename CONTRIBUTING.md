@@ -38,7 +38,7 @@ git config core.hooksPath hooks     # 本仓库已设；clone 后需自己执行
 
 ```bash
 npm version patch          # 或 minor / major
-npm publish                # prepack 会跑 check + 488 项测试 + 发布自检
+npm publish                # prepack 会跑 check + 509 项测试 + 发布自检
 git push                   # 只推 main
 ```
 
@@ -51,7 +51,7 @@ git push                   # 只推 main
 
 ```bash
 npm run link:host          # 自动探测已安装宿主并重建 node_modules/@deepseek-ai 链接
-npm test                   # NODE_ENV=development，488 项
+npm test                   # NODE_ENV=development，509 项
 ```
 
 宿主升级后旧链接会悬空，重新跑一次 `link:host` 即可。

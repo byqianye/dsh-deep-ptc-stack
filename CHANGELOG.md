@@ -1,5 +1,59 @@
 # CHANGELOG
 
+## 2.6.9 — 2026-12-02
+
+**同步上游：骨架 deep-ptc-mode 2.6.5 → 2.6.9，技能 dsh-stack 0.3.3 → 0.3.4。**
+四处融合扩展全部重新落地，本地定制与两处真实修复逐项保留。
+
+### 新增（并入上游）
+
+- **深度创造模式改为按会话独立**：开关从 profile 配置搬到会话投影，只改当前会话、
+  立即生效、不重建预设树；两个会话可一开一关，子代理会话不显示开关。工具仍随预设常驻，
+  未开启的会话在模型可见目录里看不到 `cordis_*`，直接调用由工具守卫拒绝
+  （`lib/creative-state.mjs`、`lib/creative-tool.mjs`）。
+- **项目卡作用范围跨工作区**：侧栏可勾选父/同级/子/更上层文件夹的卡片以只读进入上下文，
+  作用域按折线树显示（`lib/project-access.mjs`）。
+- **先建卡再动手**：任务卡提示要求在第一次调用其他工具之前先 `task_brief`，
+  一句话的小任务也算任务（`lib/brief-work.mjs`）。
+- **等待回答提示点**：镜像提问让会话列表显示「等待回答」而非运行中转圈。
+- **运行时状态审计**：任务卡、深睡、会话卡、技能卡、工具状态、创造模式均有会话投影。
+
+### 修复（并入上游）
+
+- 任务卡投影注册改为最多 4 次递增重试，一次瞬时失败不再让整个进程永久失去任务卡。
+- 完成归档遇到同工作区并发写冲突时重读再追加一次，任务仍能关闭。
+- 卡片弹出进程连续失败 3 次后进入冷却再重试。
+- `st-help` 的技能描述恢复为来源原文（上游 dsh-stack 0.3.4 修正）。
+
+### 变更
+
+- `lib/` 整体换成上游 2.6.9 并重新改名 `dsh-deep-ptc-mode` → `dsh-deep-ptc-stack`；
+  内部命名空间前缀 `deep-ptc:` 保持不变，与本地既有约定一致。
+- `skills/` 整体换成 dsh-stack 0.3.4；其余 28 个技能正文逐字不变。
+- `scripts/` 换成上游 2.6.9，并保留本包自建的 `link-host` / `audit-conflicts` /
+  `prepublish-check` / `check-preset-identity`。
+- `test/` 换成上游 2.6.9 的用例，并保留本包的 `fusion.test.mjs`；
+  因融合而必须改的断言（预设显示名、compaction 行、skipped 计数、rc.5 快照对齐）逐条注明理由。
+- `lib/preset.json` 与 `lib/base-snapshot.json` 用 pinned fixture（rc.5）重新生成。
+
+### 保留（覆盖上游时逐项确认仍在）
+
+- `PRESET_META`：id `deep-ptc-stack`、显示名「深度PTC模式 (Stack)」、`order: 7`。
+- `lib/persona.mjs` 融合人格；四处融合扩展（技能根、目录描述上限、轮次收尾守卫、压缩换行）。
+- `lib/stack-loop.mjs` 的 PTC 适配：内层派发事件、已解析对象参数、check 列表含 `zsh`。
+- `lib/approval-jobs.mjs` 的 watcher 按 `ctx` 绑定修复（`WeakSet`）。
+- 卸载守卫常量改为 `deep-ptc-stack`。
+
+### 验证（本机实测）
+
+- `npm run check` 通过：2.6.9 / rc.5 / 24 顶层行 / 10 种环境 / 2 个 peer 包。
+- `npm test`：509 项，508 通过、1 跳过、0 失败。
+- `node scripts/check-preset.cjs`（带 `PTC_RUNTIME_MODULES`）通过，含 compaction 换行断言。
+- `node scripts/check-degrade.cjs`、`audit-conflicts.mjs`、`prepublish-check.mjs` 通过。
+- `check-parity.mjs` / `check-preset-identity.mjs` 报 `tool-cordis: waiting for cordisInspect`，
+  **上游 2.6.9 在 rc.5 上有同样表现**（已实测对照），不是本包漂移。
+- `check-host.cjs` 是 Windows 专用冒烟脚本，Linux 上按设计拒绝运行。
+
 ## 2.6.6 — 2026-12-02
 
 **维护性发布：无运行时行为变更。修复测试环境的宿主依赖链接，补齐元数据与文档。**
