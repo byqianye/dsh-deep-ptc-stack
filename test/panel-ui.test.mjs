@@ -877,6 +877,16 @@ test('the effects never rewrite host design tokens, fonts or every control on th
   assert.match(theme, /^:root\{--dpt-dur-fast/mu, 'private variables are defined once, not toggled');
 });
 
+test('opening an older layout drops retired sections and preserves the remaining order', async () => {
+  const key = 'dsh-deep-ptc-stack:panel-order';
+  const storage = new Map([[key, JSON.stringify(['ssh', 'retired', 'environment'])]]);
+  const f = fixture({ snapshot: windows(), storage });
+  await withPanel(f, {}, async view => {
+    assert.deepEqual(sections(view).slice(0, 2), ['sshTitle', 'environment']);
+    assert.deepEqual(JSON.parse(storage.get(key)), ['ssh', 'environment', 'sleep', 'creative', 'project', 'agents', 'jobs', 'outputs', 'tools']);
+  });
+});
+
 test('panel sections reorder by drag or keyboard, and the order is remembered', async () => {
   const storage = new Map();
   // The section under the pointer: the upper half of "environment" or the lower half of "outputs".

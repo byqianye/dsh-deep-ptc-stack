@@ -1,13 +1,5 @@
 # 插件协作与验证范围 / Plugin workflows and verification
 
-> 当前版本 **2.6.9**，宿主基准 **DSH Desktop 0.2.2-rc.5**。2.6.9 同步了上游 deep-ptc-mode 2.6.6–2.6.9 与 dsh-stack 0.3.4，
-> 没有重做下表的第三方插件协作验证；下面的版本号与核对日期是**当时的记录**，
-> 不是当前状态声明。上游参考与版本差距见 [NOTICE.md](NOTICE.md)。
->
-> Current release **2.6.9**, host baseline **DSH Desktop 0.2.2-rc.5**. 2.6.9 merges upstream deep-ptc-mode 2.6.6-2.6.9 and dsh-stack 0.3.4;
-> maintenance release; the third-party checks below were not re-run, so their versions and
-> dates are historical records, not current claims.
-
 Deep PTC **1.9.9** 的卡片、宿主执行和预设兼容回归见 [测试报告](TEST_REPORT.md)。下方界面插件和第三方工具协作结果保留当时的验证版本。
 
 For the **1.9.9** card, host execution and preset checks, see the [test report](TEST_REPORT.md). The UI plugin and third-party tool results below retain their original tested versions.
@@ -57,7 +49,7 @@ DSH Go 的连接资料是额外便利：按远端系统选择托管启动或连�
 
 | 插件 | 核对版本 | 关闭特效后的情况 |
 | --- | --- | --- |
-| DeepSeek-Balance-Whale-Widget | 0.4.2 | 鲸鱼固定在窗口右下角，层级高，会盖住侧边面板底部的按钮。**已处理**：面板正文按重叠高度留出底部空间 |
+| 第三方 DeepSeek 鲸鱼挂件 | 0.4.2 | 鲸鱼固定在窗口右下角。侧边面板按重叠高度留出底部空间，避免挂件遮住按钮。 |
 | dsh-wallpaper-engine | 1.4.2 | 只改背景与玻璃效果，不改 Deep PTC 控件；面板沿用宿主背景变量 |
 | dsh-pet | 0.4.8 | 独立 Electron 窗口，不进入网页 DOM |
 | DSH-better-sidebar | 0.32.1 | 底部工作台压缩对话列高度；面板按对话区实际尺寸测量，会跟随 |

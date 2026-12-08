@@ -1,43 +1,400 @@
 # Deep PTC 测试报告 / Test report
 
+## 2.8.1 · 2026-12-07
+
+- 主包新增 8 项回归：哪些消息算用户操作；后台任务唤醒在卡片未答时被挂起且消息保留，由用户消息、卡片回答、中止或关闭放行；用户消息、后续步骤、子代理、其他预设、已答卡片不挂起；展示卡或关闭卡片功能时不挂起；不带来源的卡片命令被拒并记录。
+- Windows（Node 24）主包 577 项测试全部通过（0 跳过）；TUI 包 8 项测试（以本地主包链接运行）与 manifest 检查通过；win32 npm run check 通过（重录 contract 与提示词快照，唯一提示词差异是提问卡规则末尾追加的一句）。
+- 隔离的 DSH 0.2.2-rc.5 实例（独立 DSH_HOME 与 HOME，不碰本机 DSH）冒烟：Deep PTC 会话正常创建，普通回合约 0.1 秒结束未被挂起；不带来源的 /deep-ptc-card-act 返回「只有用户本人能处理这张卡」，带来源的返回正常的未知卡片错误；启动日志无警告。
+- 未做：真实模型下的长时挂起实测与 TUI 实机复测（TUI 代码本版未改）；rc.5 的 pre-step 拒绝会丢失已领取的消息，所以挂起采用在 pre-step 中等待而不是拒绝。
+
+- 8 new main regressions: which messages count as user operations; a job wakeup is held while a card waits, its messages kept, and released by a user message, a card answer, abort or dispose; no hold for a user message, a later step, a subagent, another preset or an answered card; no hold for a display card or with cards off; a card command without a surface is refused and logged.
+- Windows (Node 24): all 577 main tests passed (0 skipped); the TUI package's 8 tests (run against the local main package) and its manifest check passed; npm run check passed on win32 (contract and prompt snapshots re-recorded; the only prompt difference is the line appended to the question-card guidance).
+- Isolated DSH 0.2.2-rc.5 (own DSH_HOME and HOME, the local DSH untouched): the Deep PTC session starts, an ordinary turn ends in about 0.1 s without being held, /deep-ptc-card-act without a surface returns "Only the user can settle this card" while one with a surface returns the normal unknown-card error, and the boot log has no warnings.
+- Not done: no long hold under a real model and no real-TTY rerun (the TUI code is unchanged). On rc.5 a pre-step rejection loses the claimed messages, so the hold waits inside pre-step instead of rejecting.
+
+## 2.8.0 · 2026-12-07
+
+- 主包新增 4 项回归：已注册的深睡投影版本等于 PROJECTION_VERSION（deep-sleep.mjs 改回字面量以通过热更新检查）；开启后的首条任务消息与批量提问期间的补充不触发重开与通知、批次保留；确认卡等待时发消息与运行结束后发新任务重新开始一批且不带作废原因、不通知；开关不撤销用户自己用 /goal 设的目标。更新断言：开启后提示词保留完整规则与阶段行，门禁行区分「尚未确认」/「确认已作废」；门禁覆盖 pwsh、apply_patch、workflow，拒绝原因区分两种情况。
+- Windows（Node 24）主包 569 项测试全部通过（0 跳过）；TUI 包 8 项测试（以本地主包链接运行）与 manifest 检查通过；win32 npm run check 通过（重录 2.8.0 contract 与 live-update 导出；2.7.9 的代码在 check-live-update 与 contract 两步都不通过，已修正）。
+- 未做：虚拟 DSH 与真实 TTY 的实机复测（改动集中在深睡状态机、提示词与门禁名单，均由单测覆盖）；2.7.9 记录的深睡确认卡自动通过来源仍未定位，2.7.9 起卡片回答记录来源（via），TUI 回答自 2.8.0 也带 via=tui，便于下次出现时追查。
+
+- 4 new main regressions: the registered deep-sleep projection version equals PROJECTION_VERSION (deep-sleep.mjs uses a literal again to pass the live-update check); the first task message after turning the mode on, and a note during the question batch, neither reopen nor notify, and the batch is kept; a message on the confirmation card and a new task after a finished run start a new batch with no void reason and no notice; the switch leaves a goal the user set with /goal alone. Updated assertions: the prompt keeps the full rules and phase line while gated, with a gate line for "not confirmed yet" or "confirmation void"; the gate covers pwsh, apply_patch and workflow and its denial names which case applies.
+- Windows (Node 24): all 569 main tests passed (0 skipped); the TUI package's 8 tests (run against the local main package) and its manifest check passed; npm run check passed on win32 after re-recording the 2.8.0 contract and live-update exports (2.7.9's code failed both the live-update and the contract step; fixed).
+- Not done: no virtual DSH or real-TTY rerun (the changes sit in the deep-sleep state machine, prompt and gate list, all covered by unit tests). The deep-sleep confirmation auto-start source noted in 2.7.9 is still not located; card answers record their surface (via) since 2.7.9, and TUI answers carry via=tui from 2.8.0, for tracing a recurrence.
+
+## 2.7.9 · 2026-12-07
+
+- 主包新增/更新回归：分句与覆盖（文件后缀、小数点、版本号、盘符、URL、时间）、card-wait 对 PENDING_CARD 的等待、needsConfirm 硬门禁、插话撤销旧 goal + 新确认 create 新 goal、开关不立即 notify、卡片答案的 via/session 记录。
+- WSL 565 项测试 564 通过、1 跳过、0 失败；npm run check 通过；TUI 8 项测试与 manifest 检查通过。
+- 虚拟 DSH（2.7.8 候选，DeepSeek-V4.1-Flash，session-08f49874-78c5-456e-a1bb-ffe235e561e9）：深睡开启后未确认就调用 bash 写 /tmp/dpt-gate-test-20261207.txt，被 ToolCallError 拒绝且文件不存在；带提交按钮的 ui_card 返回 input-required，卡片保持等待；开关只产生命令输出，不触发模型回合；goal 撤销/新建由单测覆盖。
+- 未覆盖/仍未解决：深睡确认卡 3.8/4.8 秒自动通过的真实来源（goal 轮次已排除、无手机端、无 4~5 秒插件定时器、虚拟 DSH Web 未复现）；活动 profile 未安装。
+
+## 2.7.8 · 2026-12-06
+
+- 主包新增 7 项回归：监听模块只对真实用户消息（source.kind=user，且不是重写）结算，卡片回答与非 Deep PTC 会话不触发；卡片新增 `unanswered` 终止阶段，`archivedReason` 与客户端都判为不可再操作；任务卡审阅结算 `reviewSettled`，下一轮审阅记录按 rev 清除；更换卡 `unanswered` 撤回提案、不可再 apply；深度创造仅桌面/网页（creativeLabEnabled 按 surface 关闭，TUI 组合不装配预设行与工具）。TUI 新增 1 项视图测试（`reviewSettled` 透传，待确认项保留给重问）。
+- WSL 560 项测试 559 通过、1 跳过；Windows 本地副本 560 项全部通过（0 跳过）；TUI 包 8 项纯逻辑测试通过；win32 npm run check 通过（重录 2.7.8 contract）。
+- 虚拟 DSH 真实模型验证（DeepSeek-V4.1-Flash，2.7.8 包）：ask_user 发出「导出用 PDF 还是 Word？」并等待；不点卡片直接发「我改主意了，用 Markdown」后，旧卡显示「未回答」、三个选项全部 disabled，消息标记「已注入上下文」；模型据此重新整理并重问。
+- 真实 TTY（dsh-TUI 0.20.2 + 2.7.8/2.7.8-tui 内核）：模型用 ask_user 发卡后，原生对话框出现「PDF / Word」选项；Esc 关掉旧卡并输入「我改主意了，用 Markdown」，模型收到补充后重问（第二轮对话框出现新的导出选项），旧卡不再弹出；侧栏状态行显示 PTC 0/0。TUI 精简后不再装配深度创造行/工具，状态面板与 tui/README 无虚拟 DSH 段。
+
+## 2.7.7 · 2026-12-05
+
+- WSL（Linux、Node 24）下主包 553 项测试 552 通过、1 跳过。新增 #73 回归：项目卡镜像目标已断开或不可写时，当前会话的项目卡命令仍然成功并完成镜像，只有该目标被跳过；原实现两类都会抛错。
+- TUI 包新增 7 项纯逻辑测试：任务卡/项目卡/对话卡视图（待确认条目、验收进度、最新版本、提案过滤）、组合等待数、运行时快照引用稳定性（useSyncExternalStore 要求同一对象）与无宿主服务时的回执/toast/scene 返回值；TUI manifest 预检（v0.15 形状、版本与 package.json 对齐、包内携带 manifest）通过。
+- 两个平行版本：普通版 2.7.7 与 TUI 专供版 2.7.7-tui；TUI 包依赖同版本主包，patch 只插入内核行与 TUI 行，surface=tui 跳过桌面/网页层。正式安装路径（dsh plugin --profile dsh-tui add，pnpm hoisted）已验证能把主包与 TUI 包提升到 profile 顶层。
+- Windows 本地副本 553 项测试全部通过（0 跳过；startup-hang 的 1 秒计时断言在 D: 本地副本通过，在 \wsl.localhost 共享路径上会因 9p I/O 延迟失败）；win32 npm run check 通过。真实 TTY 见下。
+
+On WSL (Linux, Node 24) the main package's 553 tests ran, 552 passed and 1 skipped. A new #73 regression proves a detached or unwritable mirror target no longer fails the current project-card command; the old code threw for both. The TUI package adds 7 pure tests (brief/project/card views, the composed waiting count, runtime snapshot reference stability for useSyncExternalStore, and receipt/toast/scene fallbacks without host services) and its manifest precheck passes. The two parallel versions (normal 2.7.7 and TUI-only 2.7.7-tui) were installed through the real path (dsh plugin --profile dsh-tui add with pnpm hoisted), which lifts the main and TUI packages to the profile top level. All 553 main tests passed on a Windows-local copy (0 skipped; under WSL 552 of 553 passed with 1 skipped), and npm run check passed on win32 after re-recording the 2.7.7 contract. Real-TTY verification is reported below; the \wsl.localhost share adds 9p I/O latency that breaks the timing assertions, so the Windows run uses a D: local copy.
+
+- 真实 TTY（WSL + dsh-TUI 0.20.2 + 两个包，/preset deep-ptc）：四个侧栏面板注册并渲染（Deep PTC 任务卡、项目卡、技能、PTC 状态；余额显示「2.7.4 起已下线」，技能为只读说明，状态显示深睡与虚拟 DSH 的 TUI 说明）；提示框上方状态行显示「PTC 0/1 · 待处理 1」；模型通过 run_code 调用 task_brief 建卡（G1/A1），原生审阅对话框显示「将「…」列入本次任务吗？/按此设置/不设置/其他」，回车确认后任务卡 rev 2、状态行更新；同一会话第二轮让模型调用 task_brief change 撤销 G1，全屏更换卡显示「Deep PTC · 撤销任务 · …」「[x] − A1 …」「空格勾选/取消 · ↑↓ 移动 · 回车确认 · Esc 关闭」，回车提交后任务卡 rev 5、G1 与 A1 撤销，模型收到「撤销已确认生效…你确认了这张变更卡里的依赖行」。侧栏面板在会话与全屏场景之间保持打开。
+- 未覆盖：项目提案对话框、ask_user 与通用卡的 TTY 实际作答（一次 run_code 同时调用 task_brief 与 project_cards 时，脚本只答了任务卡审阅，项目提案对话框 15 秒内无人作答，导致该次 run_code 失败；这是脚本未答卡，不是对话框逻辑；项目提案与通用卡的入口有待逐项 TTY 验证）；任务卡完成归档后的最终卡；深睡开关（面板只读）；虚拟 DSH（TUI 版按设计不加载）；TUI 文本条目渲染（TUI renderer 只接受 plugin/event 形状，Deep PTC 记录类型不匹配；卡片以面板/对话框呈现）。
+- Windows 本地副本 553 项测试全部通过（0 跳过；WSL 下 553 项 552 通过、1 跳过），win32 npm run check（contract 已按 2.7.7 重新 record）通过。
+- 9p 共享路径说明：在 \wsl.localhost 上直接跑 Windows 测试时，apply 的首次文件访问会被 9p 延迟放大，startup-hang 的 1 秒断言与 resolve 保持断言会误报；同一代码在 D: 本地副本全部通过。发布验证使用本地副本。
+
+## 2.7.6 · 2026-12-05
+
+- Windows、Node 24 上 552 项测试全部通过；WSL（Linux）下 552 项中 551 通过、1 跳过。npm run check 在 win32 下通过。新增 6 项回归：确认卡只应用勾选项（撤销、改写、新增）、取消勾选保留一项、取消变更不改动、更改卡未决时根调用等待且任务卡其他编辑被挡住、完成或放弃任务时结算挂起的更改、撤销无原话出处的推断条目时记录不含 undefined。
+- 虚拟 DSH 2.7.6 真实模型实测（deepseek-flash，High）：模型建卡 → 用户确认 → 用户中途要求「Word 取消、改 Markdown」→ 模型发「更换任务」确认卡（目标 G2；连带 C2/C4/A2 撤销并附原因；A4/K1/K3 同步改写）。界面取消勾选 A5 后点「确认更换」，卡片原地结算为「已更新」，每行显示 更换/撤销/保留；特点卡片里 G2 已是 Markdown、C2/C4/A2 消失、A5 保留，验收 0/4。模型收到「Revoked / Reworded / Kept」通知后停止 Word 相关工作。过程中发现并修复一处真实缺陷：结算记录带 undefined 时宿主拒绝写入（撤销无原话出处的推断条目），改为省略该字段并加回归。
+- 未覆盖：桌面通知窗与 DSH Go 上这张卡只有决策契约的单元测试，未在真机点击；原卡重拟也只有单元测试。
+
+552 tests passed on Windows with Node 24 (551 passed and 1 skipped on WSL/Linux), and npm run check passed on win32. Six new regressions cover applying only the ticked rows, keeping one by clearing its tick, cancelling without change, the root call waiting while the card is open (and other brief edits refused), settling a waiting card when the task finishes, and records carrying no undefined. A real-model virtual DSH run filed the brief, switched Word to Markdown mid-way, cleared one tick, confirmed, and the brief updated while the model stopped the old task. The desktop notice and DSH Go confirmation were covered by unit tests only.
+
+## 2.7.5 · 2026-12-04
+
+- Windows、Node 24 上 546 项测试通过，`npm run check` 通过。回归覆盖实际事件构建、过期投影、迟到的刷新响应、项目提案和批次回执、会话重连、点击超时、根调用失败与后续调用。两条核心回归在 2.7.4 上先确认失败。
+- 只追加变化与压缩重排的新测试覆盖：逐行差异与变化说明、状态记录和变化说明只追加、首轮宿主快照作为基准、系统提示词冻结与压缩后换新、重启后恢复基准、压缩重排（占位、快照剥离、Skill 目录合并）、总结请求附加说明、压缩时的 Skill 决定（无人可问全部保留、移出留标记、被摘要吸收的补回最新版、旧副本让位、卡片未送达或用户插话时全部保留）、Skill 目录只追加增删改，以及任务卡原话精简只在压缩后进行。
+- `scripts/check-context-host.cjs` 在 DSH Desktop 0.2.2-rc.5 的真实 AgentLoop 和官方压缩引擎下运行，离线适配器记录每次请求。任务改动、功能开启、项目卡改一条规则这三次变化中，每次请求都以上一次请求为不变前缀，会话里没有任何改写。项目卡改一条规则只增加 812 个 UTF-16 代码单元，第四次请求共 24,588 个。一次真实压缩后，系统提示词换成含新功能的版本，项目卡正文、最新任务和改动后的规则各只剩一份，旧任务不再出现；之后的请求重新以前一次为前缀。会话经 JSON 序列化重放后消息一致。
+- 无界面 Edge 加载插件客户端，用本地替身提供会话事件和网络响应。验证自动刷新、实时状态接管、隐藏容器不确认送达、重新显示后确认和切换会话。
+- DSH Desktop 0.2.2-rc.5 的真实工具执行流程配合本地测试工具，验证有无回执均保留原错误。另按默认期限验证未送达可在 15 秒后退出，已送达的卡片继续等待。
+- 虚拟 DSH 真实模型实测：三份隔离的虚拟 DSH 运行同一个开发任务（给侧边面板加子代理模型与思考强度选择，补回归并说明验证），初始仓库文件树均为 e832f6d1，项目卡里是相同的六条开发约定，主模型均为官方 API 的 deepseek-flash、思考强度 max，未启动付费子代理。任务卡核对按默认全部通过。计量插件从每条回复的用量记录命中与未命中 token，并统计请求里的卡片正文。
+
+  | | 2.7.2 | 2.7.5 首版（未发布） | 2.7.5 |
+  | --- | ---: | ---: | ---: |
+  | 请求次数 | 123 | 128 | 87 |
+  | 耗时（分钟） | 15.1 | 22.3 | 10.9 |
+  | 总 token | 26,089,802 | 40,522,532 | 18,477,885 |
+  | 缓存未命中 token | 240,248 | 1,190,339 | 182,891 |
+  | 平均每次请求未命中 | 1,953 | 9,300 | 2,102 |
+  | 缓存命中率 | 99.07% | 97.05% | 99.00% |
+  | 缓存序列（含开头一次） | 2 | 6 | 1 |
+  | 单次未命中超过 5 万 | 0 | 2 次（452,382、455,260） | 0 |
+  | 输入峰值 | 365,408 | 485,212 | 313,680 |
+  | 末次请求卡片正文（UTF-16 代码单元） | 72,594 | 1,233 | 10,562 |
+  | 压缩次数 | 0 | 0 | 0 |
+
+  未发布的首版在原位改写早期卡片，两次各丢掉约 45 万 token 的缓存。2.7.5 全程只在开头建立一次缓存，系统提示词只发送一次，会话里没有消息被改写；平均每次请求的未命中回到 2.7.2 的水平。2.7.2 末次请求带着 43 份项目卡和 40 份任务卡；2.7.5 带 1 份项目卡和 27 条变化说明，其中 24 条是旧版进度提醒（连续 2 步无文字）的出现与消失，提醒放宽到 5 步后会更少。三次都完成了任务，2.7.5 这次交出的代码通过 `npm run check`，543 项测试全过。总 token 和耗时主要取决于模型走了多少步，每版只跑一次，不代表平均值。本次没有触发压缩，压缩时的重排与 Skill 卡片只由上面的真实运行时检查和单元测试覆盖。另有一次放在 D 盘的尝试因 Windows 沙箱授权失败而中止，用掉 85,154 token，不计入表中。
+- 未在桌面版界面里手动走一遍压缩时的 Skill 卡片，也未测真实计费。最初造成用户会话状态延迟的原因仍未知。未在真实用户会话或手机上复测。浏览器没有报告该会话在线时，插件保留无界面等待方式。网页在线标记最多保留两分钟。
+
+All 546 tests and `npm run check` passed on Windows with Node 24. In DSH 0.2.2-rc.5's own agent loop and compaction engine, every request between compactions extended the previous one unchanged; a one-rule card edit added 812 UTF-16 code units to a 24,588-unit request; a real compaction left one current copy of each module and a rebased system prompt, and replay matched. In isolated virtual DSH runs of the same development task with deepseek-flash at max effort (one run per version), 2.7.5 started its cache series once and never again, with 182,891 missed tokens against 240,248 for 2.7.2 and 1,190,339 for the unreleased first 2.7.5 draft, and 10,562 characters of card text in the last request against 72,594 for 2.7.2. All runs completed the task; the 2.7.5 run's code passed 543 of 543 tests. Totals follow the model's step count and are not averages. Headless Edge exercised the client with controlled events and responses. Billing and the desktop skill card during a compaction were not tested. The original cause of the delayed state remains unknown. No live account or phone was used.
+
+## 2.7.4 · 2026-12-04
+
+Windows、Node 24 上 520 项测试全部通过。构建、热更新兼容性和契约检查通过。旧版侧边面板布局中已移除的区块会被清理，其余区块的顺序保持不变。
+
+用 `scripts/check-context-host.cjs` 在 DSH Desktop 0.2.2-rc.5 的实际 AgentLoop 下加载两个版本的提示层。测试用项目卡含 40 条各 400 字符的规则。离线适配器记录初始请求、提醒出现、提醒消失、任务更改、任务清空这五次请求的消息正文。
+
+| 版本 | 各次请求中项目卡正文的份数 | 第五次请求的正文长度（UTF-16 代码单元） |
+| --- | --- | ---: |
+| 2.7.3 | 1、2、3、4、5 | 91,106 |
+| 2.7.4 | 1、1、1、1、1 | 24,406 |
+
+模拟压缩移除唯一项目卡后，第六次请求恢复了一份正文。会话经 JSON 序列化和重放后，两个卡片工具都能读回原文。未测真实模型的理解效果、token 计费、缓存或第三方压缩插件。
+
+All 520 tests passed on Windows with Node 24. The table compares copies of the project record and the length of the fifth request's text in UTF-16 code units. Both runs used the actual DSH 0.2.2-rc.5 loop with a recording adapter and identical inputs. The sixth request restored a record removed by simulated compaction. Both history tools retrieved their originals after replay. Model quality, billing, cache performance and third-party compactors were outside this test.
+
+## 2.7.3 · 2026-12-03
+
+[2.7.3 发布记录 / Release archive](https://github.com/lishize20040802-rgb/dsh-deep-ptc-stack/blob/v2.7.3/TEST_REPORT.md)
+
+## 2.7.2 · 2026-12-03
+
+- **一次弹卡失败不再让整个对话永久失败（issue #69）**：等待拆成「送达（有界 15 秒）+ 决定（无界）」；客户端渲染出卡片后回执 POST /deep-ptc/cards/received，收不到回执就以错误结束本步；投影缺失时卡片按节点自带记录渲染只读兜底卡并可刷新（GET /deep-ptc/brief/view）；任务卡保存后回读校验；每类卡片单独注册；卡片送达计数泄漏时 60 秒后忽略。没有 Web 视图连接时保持原有无界等待。
+- **测试**：513 项（512 通过、1 跳过），新增 13 项回归，覆盖未送达限时结束、送达后无界、别的卡回执不放行、无 Web 视图保持原语义、泄漏计数不再阻塞、同会话一次失败后下一张恢复、两条新路由、投影缺失时的兜底渲染。
+- **检查**：构建检查（scripts/build-client.mjs --check）、live-update 检查（scripts/check-live-update.mjs）与 scripts/check.mjs 通过；scripts/contract.mjs 在本机仅剩平台差异（快照按 win32 记录，本机是 linux；干净 HEAD 同样报这三项），词典快照已补齐本次三条新文案。
+- **虚拟 DSH**：候选包 2.7.2 在虚拟 DSH 中加载成功；Deep PTC 会话里任务卡与 ui_card 均能弹出、作答、模型继续，没有出现 15 秒「未送达」误判。
+- **未做到**：虚拟 DSH 里没能人为造出「卡片不挂载」的端到端场景（客户端总会挂载并回执），所以「未送达」路径是模块级回归，不是端到端注入。活动 profile 未安装。
+
+- **One missed card no longer kills the conversation (issue #69)**: a wait is split into delivery (bounded, 15 seconds) and decision (unbounded); the conversation view reports a drawn card with POST /deep-ptc/cards/received, and a turn without that receipt ends instead of hanging; a missing projection renders a read-only card from the record on the node, with GET /deep-ptc/brief/view to refresh; a saved task brief is read back; each card kind registers on its own; a leaked delivery count is ignored after 60 seconds. With no web view connected the old unbounded wait stays.
+- **Tests**: 513 (512 passed, 1 skipped) with 13 new regressions covering the bounded wait without a receipt, unbounded after one, another card's receipt not releasing it, no web view keeping the old semantics, a leaked delivery no longer blocking, one failure then recovery in the same session, the two new routes, and the fallback render.
+- **Checks**: the build check, the live-update check and scripts/check.mjs passed; scripts/contract.mjs reports only the platform difference on this machine (the snapshot was recorded on win32, this host is linux; a clean HEAD reports the same three lines), and the dictionary snapshot now carries the three new strings.
+- **Virtual DSH**: the 2.7.2 candidate loaded; a Deep PTC conversation posted a task card and a ui_card, answered both, and continued, with no premature 15-second "not delivered" error.
+- **Not covered**: the virtual DSH could not be made to drop a card (the client always mounts and reports it), so the "not delivered" path is a module-level regression rather than an end-to-end injection. Not installed into the active profile.
+
+## 2.7.1 · 2026-12-02
+
+- **点「去 DSH 处理」会进入对应会话**：以前弹窗只启动第二个 DSH 实例，靠单实例机制把窗口带到前台，没有携带会话 id。现在弹窗点击后先用 Win32 把 DSH 窗口恢复到前台，再把 sessionId 交给宿主；宿主通过插件自己的 SSE 路由（/deep-ptc/notices/open）送到网页端，网页端调用 uiWorkspace.openSession 切到该会话。点击后弹窗立即收起自己，卡片仍在 DSH 里。
+- **多会话提醒自下而上堆叠**：每个会话一个窗口；最多同时显示前 3 个会话，第 4 个会话起不再展开详情，而是显示一张汇总卡「当前超过3个会话需要回答，请前往dsh处理」，点击置顶 DSH 并打开最近一个等待会话。关闭前 3 个中的一个后，第 4 个会话的卡片会自动补位；再出现新会话时汇总卡重新出现。
+- **一轮任务完成也会弹出提醒卡**：显示「任务完成」或「任务失败」与会话名，点击进入对应会话；完成卡单独一组、最多 1 张，不占等待回答卡的最多 3 个名额，并在用户关闭或该会话出现新活动时收起。
+- **测试**：新增通知打开通道、路由、客户端桥接、完成卡展示与收起、完成/汇总点击事件等回归；499 项测试（498 通过、1 跳过）与 npm run check 通过。离线 WPF 弹窗测试验证 4 个会话 + 完成卡时只出现前 3 个会话窗 + 汇总窗 + 完成窗，位置自下而上不重叠，汇总文案逐字正确；真实 DSH 窗口置顶测试通过。活动 profile 未安装。
+- **虚拟 DSH**：候选包 2.7.1 在虚拟 DSH 中加载成功，Deep PTC 会话回复 ok；启动日志没有本插件报错（宿主原有的 0.2.0 工具插件版本不兼容与 webhook 缺失停用与本次改动无关）。虚拟 DSH 是 Web 版，桌面原生通知与窗口置顶无法在那里验证。
+
+- **"Continue in DSH" now opens the right conversation**: the notice used to start a second DSH instance and rely on single-instance focusing; it carried no session id. The click now restores the DSH window with Win32 and hands the session id to the host, which publishes it on the plugin's own SSE route (/deep-ptc/notices/open); the web client calls uiWorkspace.openSession and switches to that conversation. The notice hides itself at once; the card stays in DSH.
+- **Several waiting conversations stack upward**: one window per conversation, up to three conversation windows; from the fourth conversation on, details are replaced by one summary card ("More than 3 conversations need an answer. Continue in DSH.") that brings DSH to the front and opens the latest waiting conversation. When one of the first three closes, the fourth conversation's card takes its place; a new conversation brings the summary back.
+- **A finished turn also shows a notice**: "Task finished" or "Task failed" with the conversation name; clicking opens that conversation. Done notices are a separate group of at most one, do not use the three waiting slots, and close when the user hides them or the conversation sees new activity.
+- **Tests**: new regressions cover the notice opener, its SSE route, the client bridge, done-notice display and closing, and the concrete click events for done and summary cards; 499 tests (498 passed, 1 skipped) and npm run check passed. The offline WPF notice test showed three conversation windows plus the summary and done windows for four conversations, stacked bottom-up without overlap and with the exact summary text; bringing the real DSH window to the front passed. Not installed into the active profile.
+- **Virtual DSH**: the 2.7.1 candidate loaded and a Deep PTC conversation answered ok; the startup log had no error from this plugin (the host's existing disabled 0.2.0 tool plugins and the missing webhook are unrelated). The virtual DSH is the web app, so desktop native notices and window activation cannot be tested there.
+
+## 2.7.0 · 2026-12-02
+
+- Windows、Node 24：490 项测试与 npm run check 通过；完整测试连续 8 轮全部通过。新增回归：契约快照比对与提示词快照、运行时共享对象固定在原文件、子目录的热更新检查、中英词典键一致、客户端与服务端名称一致、插件路由在 Web 服务晚挂载时仍注册、原子写在 Windows 瞬时锁下重试、定时器与记录写入的同步拒绝（其中 #49 定时器、深度睡眠写入与钩子归属三项在旧代码上失败）、项目卡片存储测试不再依赖临时目录之外有没有 PROJECT-CARDS.md。
+- 与 2.6.9 对照：同一份契约脚本分别在 2.6.9 与本版上运行，注册项、导出常量、派生预设、客户端插槽与词典一致；英文化之前提示词逐字相同，英文化只改动九个内置 Skill 正文。拆分出的每个文件都核对过：原文件导入过的名字在新文件中均已导入。
+- 测试隔离：完整测试前后对比 ~/.dsh/storages 与 ~/.dsh-virtual 的文件清单与修改时间，无任何变化。
+- 虚拟 DSH（2.7.0 候选，--no-credentials）：插件加载无 Deep PTC 相关警告或错误；模式选择器显示「深度 PTC 模式」；设置 → 深度 PTC 的三个分区渲染；新建 Deep PTC 会话后出现胶囊与「特点卡片」页，侧边面板显示执行环境、深度睡眠、深度创造、特点卡片与作用范围、子代理、后台任务、输出文件、SSH 与工具状态；打开深度创造模式返回「Deep creative mode is on in this conversation.」，虚拟 DSH 状态命令成功；客户端控制台从加载起无报错。提示音路由修复前在该环境返回 404，修复由回归测试覆盖。
+- 未覆盖：真实模型的行为验收（live-behavior）需要登录，未运行；在已打开 Deep PTC 对话的桌面版里实际热更新未演练，热更新只做了导出名与共享对象位置的静态检查。
+
+- Windows and Node 24: 490 tests and npm run check passed; the full suite passed 8 runs in a row. New regressions: the contract and prompt snapshots, runtime bridges pinned to their files, live-update checks across subfolders, zh/en dictionary parity, client/server name parity, plugin routes registering when the web server mounts late, the atomic-write retry under a transient Windows lock, and synchronous refusals in timers and record writes (the #49 timer, deep sleep writes and hook ownership fail on the old code), and the project-card store test no longer depending on PROJECT-CARDS.md outside its temp folder.
+- Against 2.6.9: one contract script run on 2.6.9 and on this version gives the same registrations, exported constants, derived presets, client slots and dictionaries; before the English step the prompts were identical word for word, and the English step changed only the nine bundled skill bodies. Every split file was checked for names its original imported that it uses without importing.
+- Test isolation: listings of ~/.dsh/storages and ~/.dsh-virtual with modification times before and after a full test run are identical.
+- Virtual DSH (2.7.0 candidate, --no-credentials): no Deep PTC warning or error at load; the mode picker shows the Deep PTC label; Settings → Deep PTC renders its three modules; a new Deep PTC conversation shows the capsule and the project-cards view, and the side panel shows environment, deep sleep, deep creative mode, project cards with scope, subagents, jobs, output files, SSH and tool state; turning deep creative mode on returned "Deep creative mode is on in this conversation." and the virtual DSH status command succeeded; no client console errors from load on. The sound route answered 404 there before its fix, which a regression test covers.
+- Not covered: the real-model behavior run (live-behavior) needs a signed-in account and was not run; a live update inside a desktop app with an open Deep PTC conversation was not rehearsed — live updates were checked statically (exported names and bridge locations).
+
+## 2.6.9 · 2026-12-02
+
+- Windows、Node 24：468 项测试（467 通过、1 跳过）与 npm run check 通过。新增回归覆盖：两个 Deep PTC 会话独立开关、子代理与非 Deep PTC 会话拒绝、创造工具目录过滤与直接调用守卫、项目卡提示词/工具/命令/面板只对 Deep PTC、投影注册重试。面板测试确认开关发送 /deep-ptc-creative，且不再写 profile 表单；子代理状态隐藏开关。
+- 虚拟 DSH（2.6.9 候选，2.6.9 预设行）：会话 C 点击「深度创造模式」后开关 checked，投影缓存为 on:true；会话 D 新建后为 on:false；C 调用 deep_ptc_tools 搜 cordis 返回 2 条（cordis_inspect_list/query），D 返回 0；C 从系统上下文读到项目卡 R1，standard 会话 E 回答没有，且 E 的界面没有「特点卡片」页。开关切换没有重建预设或中断会话。子代理开关隐藏由面板单测覆盖，虚拟 DSH 未另建子代理。
+- 会话归属审计（2.6.9）：
+
+| 功能 / 状态 | 归属 | 证据与结论 |
+| --- | --- | --- |
+| 任务卡 task_brief | 每会话投影 deepPtcBrief | 2.6.8 回归验证两个会话各自建卡、完成清空；2.6.9 未改 |
+| 深睡眠运行态 | 每会话投影 deepPtcSleep | 运行状态、提问批次与额度按会话；deepSleep 只是 profile 功能开关 |
+| 会话卡 / 特点卡 | 每会话投影 deepPtcCards | 卡片工具、发卡状态与投影按会话 |
+| skill 卡 | 每会话投影 deepPtcSkills | 已加载 skill 的展示按会话；skill 可见性名单是 profile 偏好 |
+| 工具状态 | 每会话投影 deepPtcTools | 重载/停用只改当前会话的工具状态 |
+| 深度创造模式 | 每会话投影 deepPtcCreative | 2.6.9 新增；C/D 交叉实测；工具目录与执行守卫读同一状态；子代理不显示开关 |
+| 虚拟 DSH | 单实例进程，访问与额度按会话 | 只在创造模式开启的会话可用；额度存在会话自己的状态里 |
+| 项目卡片 | 工作区文件 PROJECT-CARDS.md + 每会话投影 deepPtcProject | 文件按工作区根解析；提示词、工具、命令、侧栏页只对 Deep PTC；同工作区其他模式不可见 |
+| 项目卡访问范围 | 每会话投影 deepPtcProject | 父/子/同级文件夹选择存在会话记录里，2.6.6 回归覆盖 |
+| 子代理交互 | 会话投影 / 每会话记录 | 子代理任务卡、直聊与开关按会话 |
+| 预设 revision | 每会话固定 | 创造开关不再触发预设重建；创造工具行常驻 Deep PTC 预设 |
+| profile 偏好 | profile 级，按设计保留 | 执行环境/shell、通知、工具兼容与偏好、紧凑目录、skill 可见性、功能开关（深睡眠/卡片） |
+
+- 结论：2.6.9 前确认的运行态跨会话泄漏只有深度创造模式与项目卡提示词，均已修复；其余运行态本来就有会话投影。项目卡是工作区文件，通用文件工具仍可直接读取 PROJECT-CARDS.md，插件只保证提示词、工具、命令与侧栏页不对非 Deep PTC 会话开放。未安装到活动 profile。
+
+- Windows and Node 24: 468 tests (467 passed, 1 skipped) and npm run check passed. New regressions cover two Deep PTC conversations with independent switches, refusal for subagents and non-Deep-PTC conversations, creative tool-catalog filtering and the direct-call guard, project cards limited to Deep PTC in prompt/tool/command/panel, and projection-registration retry. Panel tests confirm the switch sends /deep-ptc-creative and no longer writes profile forms; subagent state hides the switch.
+- Virtual DSH (2.6.9 candidate, 2.6.9 preset row): conversation C clicked Deep creative mode and the switch became checked with on:true in the projection cache; new conversation D was on:false; C's deep_ptc_tools search for cordis returned 2 entries (cordis_inspect_list/query), D returned 0; C read project-card R1 from its system context, standard conversation E answered no and its UI had no project-card page. Toggling did not rebuild the preset or interrupt the conversation. Subagent hiding is covered by the panel unit test; no separate subagent was created in the virtual DSH.
+- Audit conclusion: before 2.6.9, the runtime state that crossed conversations was deep creative mode and the project-card prompt; both are fixed. The other runtime features already used session projections. Project cards are a workspace file and general file tools can still read PROJECT-CARDS.md; the plugin only keeps the prompt, tool, command and side-panel page away from non-Deep-PTC conversations. Not installed into the active profile.
+
+## 2.6.8 · 2026-12-02
+
+- Windows、Node 24：462 项测试（461 通过、1 跳过）与 npm run check 通过。新增 6 项：一句话任务的建卡提醒与 asksWork、首步提醒在第一次工具调用前出现、投影注册瞬时失败重试、两个会话任务卡互不影响且完成后新任务从 G2 开始、项目卡“已完成任务”满 1000 条后仍能追加、基础人设不含任务卡提示。
+- 虚拟 DSH（2.6.8 候选，与发布包同一份代码）：一句话任务「创建 hello.txt」的第一次工具调用是 task_brief，确认任务卡后才写文件；新建会话的第一次工具调用同样是 task_brief；完成过任务的会话再发一句话任务，新目标为 G2，项目卡的已完成任务为 T1–T3。
+- 任务卡层验证：提示只来自任务卡 section 与首步提醒；关闭任务卡时 section、context 和工具行都不安装，基础人设没有这段文字。
+- 未安装到活动 profile。
+
+- Windows and Node 24: 462 tests (461 passed, 1 skipped) and npm run check passed. Six regressions added: the one-line task reminder and asksWork, the first-step reminder before the first tool call, retrying a transient projection registration failure, two conversations with separate briefs and a new task starting at G2 after completion, the tasks card still accepting an entry at 1,000, and the base persona free of the task-card guidance.
+- Virtual DSH (2.6.8 candidate, the same code as the release): the one-line task "create hello.txt" called task_brief first and wrote the file only after the brief was confirmed; a new conversation also called task_brief first; after a completed task, the next one-line task filed G2, and the project cards held T1–T3.
+- Task-card layer check: the guidance comes only from the task-card section and the first-step reminder; with task cards off, the section, context and tool row are not installed, and the base persona carries no such text.
+- Not installed into the active profile.
+
+## 2.6.7 · 2026-12-01
+
+- Windows、Node 24：456 项测试与 npm run check 通过。更新面板关系树（默认只显示父文件夹、本工作区与子文件夹，同级与更上层的其他文件夹收起后可展开）和深度睡眠说明（运行中与结束后都保持开启前的说明）的用例；新增虚拟 DSH 卡片在安装中不显示状态标签、步骤和测试包说明的用例。
+- 虚拟 DSH（2.6.7 候选，不带凭据）实测：注册 top、top/app、top/app/child、top/app/child/deep、top/lib、top/docs；app 会话中标题为「编辑特点卡片作用范围」，默认显示 top → app（本工作区标签）→ child 的折线树和一行「2 个同级文件夹」；展开后 docs、lib 与 child 下的 deep 都以折线挂在各自的上层下面。
+- 未安装到活动 profile。
+
+- Windows and Node 24: 456 tests and npm run check passed. The panel tree case (by default only the parent, this workspace and its children; siblings and other folders under higher ancestors fold and open on click) and the deep sleep case (the pre-run description while running and after) were updated; a case was added for the virtual DSH card showing no state badge, steps or test-package line while installing.
+- Virtual DSH (2.6.7 candidate, no credentials): with top, top/app, top/app/child, top/app/child/deep, top/lib and top/docs registered, the app conversation showed the title "编辑特点卡片作用范围" and, by default, a line tree top → app (with its tag) → child plus one "2 个同级文件夹" row; opened, docs, lib and deep hung from their parents with connector lines.
+- Not installed into the active profile.
+
+## 2.6.6 · 2026-12-01
+
+- Windows、Node 24：455 项测试与 npm run check 通过。新增 9 项（其中两项在去掉对应修复后失败）：被占序号的下一题重新发出、晚到卡片的二次检查，以及关系树的范围与关系、读取规则（本工作区始终可读、子文件夹默认可读与排除、「父文件夹默认不访问子文件夹」）、访问记录校验与折叠、关联卡片只读且总量有上限、同一工作区两个会话各自的选择与 project_cards read、面板关系树的展开与保存、提问卡等待时的会话列表提示点。
+- 虚拟 DSH（2.6.6 候选，不带凭据）实测：注册 top、top/app、top/app/child、top/app/child/deep、top/lib 五个工作区；在 app 的深度 PTC 会话里，「访问权限」显示 top（父文件夹）、app（本工作区，勾选且不可取消）、child（子文件夹，默认勾选）、lib（同级文件夹），摘要为「本工作区 + 2 个」；勾选 lib 后变为 + 3 个，打开「父文件夹默认不访问子文件夹的特点卡片」后 child 取消、变为 + 1 个；刷新页面后选择保留；同一工作区新开的第二个会话仍是默认的 + 2 个；展开 child 后显示 deep（更深的子文件夹，默认勾选）；控制台无错误，聊天中不出现命令行。
+- 弹窗兜底实测：用真实的 popup.ps1 显示一张内容无法绘制的卡片（进度条比例为非数字），完整渲染在第 159 行抛错后改显示简版提示，未回报 hide，进程正常退出。
+- 会话列表提示点按宿主源码核对（会话列表只按待处理交互的 kind 显示「等待回答」，宿主的提问与审批优先级为 0，深度 PTC 用 -1）；虚拟 DSH 不带凭据无法让模型发卡片，未做端到端实测。
+- 未安装到活动 profile。
+
+- Windows and Node 24: 455 tests and npm run check passed. Nine regressions added (two of them fail without their fix): re-posting a next question whose number was taken, the second look for a late card, and the family's scope and relations, the reading rule (own workspace always, nested by default and excludable, the "parent doesn't read children" switch), access record validation and folding, read-only linked cards with a total bound, two conversations of one workspace with their own choice plus project_cards read, the panel tree's expansion and saving, and the session-list dot while a question card waits.
+- Virtual DSH (2.6.6 candidate, no credentials): with workspaces top, top/app, top/app/child, top/app/child/deep and top/lib registered, the Access tree of a Deep PTC conversation in app showed top (parent), app (this workspace, ticked and locked), child (child, ticked by default) and lib (sibling), summarised as "This workspace + 2". Ticking lib made it + 3; turning on "Parent folders don't read child folders' cards by default" unticked child, giving + 1; the choice survived a page reload; a second conversation in the same workspace still showed the default + 2; expanding child showed deep (deeper child, ticked by default). No console errors, and no command rows in the chat.
+- Notice fallback, run for real: popup.ps1 was given a card it cannot draw (a non-numeric meter share); the full render threw at line 159, the minimal notice was shown instead, no hide was reported, and the process exited cleanly.
+- The session-list dot was checked against the host source (the list shows "waiting for an answer" from the pending interaction's kind; host questions and approvals rank 0, Deep PTC ranks -1). Without credentials the virtual DSH cannot make the model post a card, so it was not tested end to end.
+- Not installed into the active profile.
+
 ## 2.6.5 · 2026-12-01
 
-本轮把融合包 rebase 到上游 2.6.5（跨 34 个提交、120 个文件），宿主基准 0.2.2-rc.5。以下全部为本次实测输出。
+- Windows、Node 24：446 项测试（445 通过、1 跳过）与 npm run check 通过。新增 9 项：工作区归属匹配、嵌套工作区取最长包含匹配、子目录会话归属、无工作区服务时回退、嵌套工作区读隔离、写隔离与面板路径。
+- 虚拟 DSH（2.6.5 候选）实测：注册父工作区 A 与子目录工作区 B；B 会话的 project_cards read 返回自己的路径且看不到父卡片，写入只生成 B 的文件、父文件哈希不变；A 会话仍读到自己的卡片。
+- 未安装到活动 profile；2.6.5 只发布到 GitHub 与 npm。
 
-- **单元与集成测试**：`node --test` 478 项，477 通过、1 跳过、0 失败（Node 26.13.1）。上游 2.6.5 原版在同一宿主基线为 446 项全过，本包多出的 32 项来自融合包自带的 fusion / stack-loop / uninstall-guard 测试。
-- **派生检查**：`npm run check` 输出 24 个官方顶层行、10 组环境组合、人格 1924 词、2 个 peer 包。
-- **真实宿主对齐**：`check-parity` 在隔离环境挂载官方 ptc 与本包，36 个共享工具同名、同参数、同描述（提问卡替换的 `ask_user_question` 除外）；SDK 里官方工具一个不少，提示词区块差异仅 `deployment:persona-prefix` 与 `deployment:persona-suffix`。
-- **行解析**：`check-preset.cjs` 用宿主实际模块图解析全部派生行，无 MODULE_NOT_FOUND。压缩行在 `liveCompact` 默认开启时换成 `dsh-live-compact`，阈值为 0.8。
-- **预设身份**：`check-preset-identity.mjs` 通过——真实注册表里第二次安装是空操作，gating 插件看到 `ptc`、普通插件看到 `deep-ptc-stack`，宿主内部（subagent / schedule / registry）保留精确 id。
-- **冲突审计**：`audit-conflicts` 在 desktop 与 headless 两个 profile 下均无预设 id、根层 row id、技能名撞车（融合包 29 个技能，其它根 264 个）。
-- **发布自检**：`prepublish-check` 通过，14 个自引用全部有 export 且文件存在，无本地绝对路径；1 项提醒为 `package-lock.json` 可删。
+- Windows and Node 24: 446 tests (445 passed, 1 skipped) and npm run check passed. Nine regressions added: workspace ownership, the closest enclosing workspace for a nested one, subfolder membership, the fallback without a registry, nested read isolation, write isolation and the panel path.
+- Virtual DSH (2.6.5 candidate): with a parent workspace A and a workspace B in its subfolder registered, a project_cards read in B returned its own path and none of the parent's cards; writing there created only B's file and left the parent's hash unchanged; A still read its own cards.
+- Not installed into the active profile; 2.6.5 was published to GitHub and npm only.
 
-### 本轮修掉的问题
+## 2.6.4 · 2026-11-30
 
-- 铺上游代码时 `lib/preset.json` 与 `compatibility.json` 一度降回 rc.1 基准，已恢复 rc.5（24 行），与宿主实际声明逐行一致。
-- `upstream.test` 的 `current()` 改为读 `compatibility.json` 的 `verifiedUpstream`，不再硬编码某个宿主版本。
-- parity 与 check-preset 在隔离环境按 `liveCompact: false` 跑行解析：`dsh-live-compact` 是 profile 依赖，隔离环境里换名会让整行加载失败并触发 safe mode；换名本身单独断言。
-- `skill` 工具由 2.6.x 的 skill-manager 重写，参数差异列为设计内差异，不再计作漂移。
+- Windows、Node 24：437 项测试全部通过，npm run check（含实时更新导出检查）通过。新增 3 项：三条提示音中裁剪一条、重命名一条后其余保持原样；设置关闭时拒绝开启深度睡眠、设置打开后无需重装即可开启、设置关闭时仍可关闭；`removeTree` 删除单个文件、只删除顶层链接而不碰其目标、路径不存在时不报错。三项新测试在修复前的代码上均失败。
+- 未在 DSH 桌面版中实测；本版只改服务端模块，未改客户端。
 
-### 未验证
+- Windows and Node 24: all 437 tests and npm run check (including the live-update export check) passed. Three regressions added: trimming one of three sounds and renaming another leaves the rest unchanged; with the setting off deep sleep refuses to start, turns on without reinstalling once the setting is on, and can still be turned off; `removeTree` deletes a single file, removes only a top-level link without touching its target, and ignores a missing path. All three fail on the code before the fix.
+- Not exercised in the DSH desktop app; this release changes server modules only, not the client.
 
-- 真实模型下的深睡模式批量提问、提示音上传与选段、移动端卡片在真机 DSH Go 上的表现，本轮只做了静态与单元级验证，没有连真机与真实模型。
-- 桌面版 UI 观感（设置页三段切换、侧栏面板）未截图核对。
+## 2.6.3 · 2026-11-30
 
-### 实测复核（三项新能力，2026-12-01）
+- Windows、Node 24：434 项测试（433 通过、1 跳过）与 npm run check 通过。新增 3 项：设置页三个模块的切换与可见性、深睡眠尚未发出提问批次时隐藏「本次任务」、确认卡「其他」备注原文转发。
+- 虚拟 DSH（2.6.3 候选）实测：设置页顶部显示「基础设置 / Skill 管理 / 卡片功能管理」三个标签，默认选中基础设置；切换到 Skill 管理只显示 skill 清单与逐项可见性开关，切换到卡片功能管理只显示四个卡片开关；环境选择、深睡眠开关、通知与提示音、外观和诊断都留在基础设置。界面无渲染报错。
+- 未安装到活动 profile；2.6.3 只发布到 GitHub 与 npm。
 
-本轮按确认的计划复核 2.6.5 的三项新能力。**未使用虚拟 DSH**：`virtual_dsh` 工具由 `pluginLab`（深度创造模式）开关控制，当前 profile 该开关为 `false`，工具未注册；按「不碰当前会话与工作区」的约束没有擅自改用户设置。
+- Windows and Node 24: 434 tests (433 passed, 1 skipped) and npm run check passed. Three regressions added: switching the three settings modules and their visibility, the task dock held while the deep sleep batch does not exist, and verbatim forwarding of the confirmation card's free-text note.
+- Virtual DSH (2.6.3 candidate): the settings page showed the three tabs Basic / Skills / Cards with Basic selected; Skills showed only the skill list and its visibility switches; Cards showed only the four card switches; the environment, deep sleep switch, sounds, appearance and diagnostics stayed under Basic. No render errors appeared.
+- Not installed into the active profile; 2.6.3 was published to GitHub and npm only.
 
-- **深睡模式（20 项测试全过，且真实跑通）**：`deep-sleep` / `deep-sleep-state` / `sleep-virtual-quota` 三组 20 项通过。真实证据是本会话本身——20:48 起深睡模式在真实宿主里跑完了完整流程：4 张卡批量提问一次问完 → 确认卡 → 目标轮次启动，没有逐条追问。覆盖了批量提问、确认启动、轮次计数、用户插话重开简报、开关即时生效（无需重启）与额度种子。
-- **skill 管理页（13 项测试全过，且目录已生效）**：`skill-manager` 13 项通过，含隐藏名从目录移除、`skill` 工具拒绝隐藏技能、显式 `/skill-name` 仍可加载、每次开关只发一次目录更新。真实证据：本会话技能表里已列出 2.6.5 新增的 `deep-ptc-ui-visual-design`、`deep-ptc-project-cards`、`deep-ptc-card-examples`，说明 skill-manager 接管后的目录正在工作。
-- **设置页三段切换（8 项测试全过）**：`settings-ui` 8 项通过，其中「the settings page switches between the basic, skill and card modules」直接覆盖三段切换，另有陈旧草稿保留 revision 栅栏、语言切换保留表单与保存状态等相邻行为。三段文案在 `lib/client.js` 落地为 `基础设置` / `Skill 管理` / `卡片功能管理`。
+## 2.6.2 · 2026-11-28
 
-**宿主加载证据**：DSH 进程启动于 2026-12-01 20:43:24，晚于 2.6.5 提交时间 20:36:37，运行时加载的是新版代码。
+- Windows、Node 24：431 项测试（430 通过、1 跳过）与 npm run check 通过。面板测试改为断言深睡眠说明行只含阶段文本（sleepPhase_running），并显式断言运行目标不再出现。
+- 虚拟 DSH（2.6.2 候选）实测：打开深度睡眠模式后，侧边栏说明行显示阶段短语，不含目标、轮次或卡数；开关与深度创造模式区块正常。
+- 未安装到活动 profile；2.6.2 只发布到 GitHub 与 npm。
 
-**门禁复跑**：`node --test` 482 项（481 通过、1 跳过、0 失败）、`npm run check`（24 官方行 / 10 组环境 / 人格 1924 词）、`check-parity`（36 个共享工具对齐）、`check-preset.cjs`、`prepublish-check` 全部通过。
+- Windows and Node 24: 431 tests (430 passed, 1 skipped) and npm run check passed. The panel test now asserts the deep sleep row holds only the phase (sleepPhase_running) and that the run objective no longer appears.
+- Virtual DSH (2.6.2 candidate): with deep sleep on, the side panel row showed the phase phrase only, with no objective, round or card count; the switch and the Deep creative mode section were unaffected.
+- Not installed into the active profile; 2.6.2 was published to GitHub and npm only.
 
-**仍未验证**：设置页三段的实际视觉观感（未截图）；skill 管理页在浏览器里的点击手感；深睡模式在真实模型下的长轮次无人值守跑完（本轮验证的是机制与状态机，未接真实模型跑满整轮）。
+## 2.6.1 · 2026-11-27
 
+- Windows、Node 24：431 项测试（430 通过、1 跳过）与 npm run check 通过。新增 5 项：6 个 step 只有 1 条目录、断点续接复用会话日志里的目录、无会话日志时进程内记忆兜底、空目录不发布、可见性切换只发一条 update；测试假宿主改为真实 pre-step 语义（每步只给本步领取的消息，决策消息写入会话表面）。
+- 修复前实测：本机 3 个会话 step 数 = 目录条数（20/20、23/23、72/72），update 全为 false、每份 6330 字符，确认重复副本会随 deriveMessages() 全部进入请求。
+- 虚拟 DSH（2.6.1 候选）实测：7 个 step 的会话只有 1 条 skill-catalog（修复前同条件应为 7 条），update=false、24 条、6330 字符；测试会话 session-5d30d268。
+- 未安装到活动 profile；2.6.1 只发布到 GitHub 与 npm。
+
+- Windows and Node 24: 431 tests (430 passed, 1 skipped) and npm run check passed. Five new tests: one catalog across six steps, a resumed session reusing the catalog in its log, the process-memory fallback, no catalog while no skill exists, and a single update after a toggle; the fake host now matches the real pre-step semantics (only the step's claimed messages, and every decided message lands on the session surface).
+- Before the fix: on this machine three sessions had catalog counts equal to their step counts (20/20, 23/23, 72/72), all update=false, 6,330 characters each, confirming every copy entered the request through deriveMessages().
+- Virtual DSH (2.6.1 candidate): a 7-step session held exactly one skill-catalog message (the same conditions produced 7 before the fix), update=false, 24 entries, 6,330 characters; session session-5d30d268.
+- Not installed into the active profile; 2.6.1 was published to GitHub and npm only.
+
+## 2.6.0 · 2026-11-27
+
+- Windows、Node 24：427 项测试（426 通过、1 跳过）与 npm run check 通过。新增 4 项：长消息分页读回、部分快照不覆盖缓存、实时清单读取嵌套调用权限、缓存回退保留仅用户调用标记；并扩展现有设置页测试断言「仅用户可调用」标签。
+- 本次未另启虚拟 DSH 手测；任务卡集成、设置页路由与 React 组件测试覆盖上述路径。
+- 未安装到活动 profile；2.6.0 只发布到 GitHub 与 npm。
+
+- Windows and Node 24: 427 tests (426 passed, 1 skipped) and npm run check passed. Four new tests: paging a long message back to its last line, a partial snapshot not replacing the cache, the live list reading the nested invocation policy, and the cache fallback preserving the user-only flag; the existing settings-page test now also asserts the "user only" label.
+- No separate virtual-DSH manual run this time; the task-brief integration, settings route and React component tests cover these paths.
+- Not installed into the active profile; 2.6.0 was published to GitHub and npm only.
+
+## 2.5.9 · 2026-11-26
+
+- Windows、Node 24：423 项测试（422 通过、1 跳过）与 npm run check 通过。新增 2 项：配额模块单测（20 起、90 批、结束清零、下一轮重置、文本解析与上限）与深度睡眠集成测试（开启即 20、virtual_uses=60 生成额度卡、答 90 生效、结束后新批次重新 20）。
+- 虚拟 DSH（2.5.9 候选）实测：开启深度睡眠后，模型直接调用 virtual_dsh action=start 成功，uses_left 从 20 降到 19，全程没有审批卡；再以 virtual_uses=60 调 deep_sleep action=ask，初始提问批次第一张就是「虚拟 DSH 使用额度」卡（建议 60 次、可改），答 90 后简报显示 starts = «90»。启动时唯一警告仍是宿主自带的 dsh-webhook 缺包，与本插件无关。
+- 未安装到活动 profile；2.5.9 只发布到 GitHub 与 npm。
+
+- Windows and Node 24: 423 tests (422 passed, 1 skipped) and npm run check passed. Two new tests: the quota module (seed 20, grant 90, clear at completion, reseed next run, text parsing and cap) and the deep sleep integration (20 on start, virtual_uses=60 adds the quota card, an answer of 90 takes effect, and a new batch after completion reseeds 20).
+- Virtual DSH (2.5.9 candidate): after enabling deep sleep, the model called virtual_dsh action=start successfully and uses_left went from 20 to 19 with no approval card; with virtual_uses=60, the initial deep_sleep action=ask batch led with the virtual DSH quota card (suggested 60, editable), and answering 90 made the briefing show starts = «90». The only startup warning was still the host's own missing dsh-webhook package, unrelated to this plugin.
+- Not installed into the active profile; 2.5.9 was published to GitHub and npm only.
+
+## 2.5.8 · 2026-11-26
+
+- Windows、Node 24：421 项测试（420 通过、1 跳过）与 npm run check 通过。新增 1 项设置页布局回归：设置根容器 width:100% / min-width:0 / minmax(0,1fr)，skill 行允许收缩，介绍 white-space:normal + overflow-wrap:anywhere，右侧面板的 nowrap 仍只作用于侧栏。
+- 虚拟 DSH（2.5.8 候选）实测：打开设置 → 深度 PTC，在 1280×860 的界面里截图；设置页无横向滚动条，skill 介绍完整换行（如 deep-ptc-dsh-plugin-dev 的介绍分成三行），开关与筛选框都在容器内。启动时唯一警告是宿主自带 dsh-webhook 缺包，与本插件无关。
+- 未安装到活动 profile；2.5.8 只发布到 GitHub 与 npm。
+
+- Windows and Node 24: 421 tests (420 passed, 1 skipped) and npm run check passed. One new settings-layout regression: the settings root uses width:100% / min-width:0 / minmax(0,1fr), skill rows may shrink, descriptions use white-space:normal + overflow-wrap:anywhere, and the side panel's nowrap stays scoped to the side panel.
+- Virtual DSH (2.5.8 candidate): opened Settings → Deep PTC and screenshotted at 1280×860; there is no horizontal scrollbar, skill descriptions wrap fully (for example deep-ptc-dsh-plugin-dev takes three lines), and every switch and the filter stay inside the container. The only startup warning was the host's own missing dsh-webhook package, unrelated to this plugin.
+- Not installed into the active profile; 2.5.8 was published to GitHub and npm only.
+
+## 2.5.7 · 2026-11-26
+
+- Windows、Node 24：420 项测试（419 通过、1 跳过）与 npm run check 通过。新增 5 项、替换 2 项为 1 项：虚拟 home 的 junction 清理、任务卡 waiting/完成分支无 undefined、deep-sleep 全生命周期无 undefined、四个 context 与两个 section 的 interpolate:false；#54 的假宿主改为 Cordis 式 Proxy 包装，原测试即可复现并验证监听顺序。
+- 复现与修复：#55 在隔离 Electron 环境里先复现 rmSync 跟随 junction 删除真实文件，再验证断开 junction 后目标保留；#51/#53 直接导入宿主模块确认 snapshotJsonValue(blankSleep()) 无效；#54 Cordis 4.1.0 实测 callback 是 Proxy；#52 宿主插值路径与四处 context 已核对。
+- 行为变化：#50 的「长会话优化」设置与 content-visibility 已移除；任务卡投影版本 7→8、深睡眠投影版本 1→2，旧冻结缓存读取时丢弃并重建。
+- 未安装到活动 profile；2.5.7 只发布到 GitHub 与 npm。
+
+- Windows and Node 24: 420 tests (419 passed, 1 skipped) and npm run check passed. Five new tests and one replacement for two: junction cleanup in a virtual home, no undefined in the task brief's waiting/completed branches, no undefined across the deep-sleep lifecycle, and interpolate:false on four contexts and two sections; the #54 fake host now wraps listeners in a Cordis-style Proxy, so the original test reproduces and verifies the listening order.
+- Reproduction and fixes: #55 was reproduced in an isolated Electron tree where rmSync followed a junction and deleted the real file, then verified that unlinking the junction preserves it; #51/#53 imported the host module and confirmed snapshotJsonValue(blankSleep()) is invalid; #54 observed a Proxy callback under Cordis 4.1.0; #52 checked the host interpolation path and the four contexts.
+- Behaviour change: the long-session optimisation setting and content-visibility are removed (#50); the task brief projection version goes 7→8 and deep sleep 1→2, so old frozen cache rows are dropped and rebuilt.
+- Not installed into the active profile; 2.5.7 was published to GitHub and npm only.
+
+## 2.5.6 · 2026-11-26
+
+- Windows、Node 24：416 项测试（415 通过、1 跳过）与 npm run check 通过。新增 13 项：目录过滤与转义、隐藏项拒绝加载、目录替换与 /手势显式加载、store 校验与去重、设置页开关与保存、路由列表/保存/边界、工具 schema 形状、本地渲染器。
+- 本轮验证修掉三个真实问题：工具输出 schema 改用 PTC 支持的 required 数组；webServer 晚于插件挂载时等待服务出现再注册路由；skill store 每次读文件，设置页改动立即对运行中的会话生效。
+- 在虚拟 DSH（2.5.6 构建）实测：初始模型目录 24 个 skill；在设置页关闭 deep-ptc-dsh-operations 后，新会话目录变为 23、skill 工具加载报 hidden by the Deep PTC skill settings；恢复后回到 24 且加载成功。设置页逐项开关正常渲染。
+- 未安装到活动 profile；2.5.6 只发布到 GitHub 与 npm。
+
+- Windows and Node 24: 416 tests (415 passed, 1 skipped) and npm run check passed. Thirteen new tests: catalog filtering and escaping, refusing a hidden load, catalog replacement and explicit /gesture loading, store validation and de-duplication, the settings switch and save, the route list/save/edges, the tool schema shape, and the local renderer.
+- Three real defects were fixed while verifying: the tool output schema now uses the required array form PTC supports; the route waits for webServer instead of registering during apply; and the skill store reads the file each time so a settings change applies to a running conversation.
+- In a virtual DSH (2.5.6 build): the initial model catalog held 24 skills; turning off deep-ptc-dsh-operations in settings made a new session show 23 and the skill tool refuse the name with "hidden by the Deep PTC skill settings"; restoring it brought back 24 and the load succeeded. The per-skill switches rendered correctly.
+- Not installed into the active profile; 2.5.6 was published to GitHub and npm only.
+
+## 2.5.5 · 2026-11-26
+
+- Windows、Node 24：403 项测试（402 通过、1 跳过）与 `npm run check` 通过。新增 8 项：互动卡一张 40 题、一次 40 张批量卡、确认卡 40 行摘要、特点卡 300 条记录、任务卡 200 条、10 张卡端到端、验收进度状态行、缺验收提醒与中途任务补验收。
+- 旧断言按新语义调整：5 题、每批 8 张、每卡 60 条、任务只回显 8 条等旧上限不再成立；提示词快照预算改为按新常量断言。
+- 未安装到活动 profile；2.5.5 只发布到 GitHub 与 npm。
+
+- Windows and Node 24: 403 tests (402 passed, 1 skipped) and `npm run check` passed. Eight new tests: 40 questions on one card, a 40-card batch, 40 summary rows on the confirmation card, 300 items in a project card, 200 items in the task brief, a 10-card end-to-end batch, the acceptance progress line, and the missing-check reminder with a mid-task acceptance addition.
+- Older assertions moved to the new semantics: the 5-question, 8-card, 60-item and 8-newest-task limits no longer hold, and the snapshot budget asserts against the new constant.
+- Not installed into the active profile; 2.5.5 was published to GitHub and npm only.
+
+## 2.5.4 · 2026-11-25
+
+- Windows、Node 24：391 项测试（390 通过、1 跳过）与 npm run check 通过。面板测试改为断言「深度睡眠」与「深度创造模式」同款开关（role=switch、aria-checked、命令 on/off）；新增 0 项。
+- 在虚拟 DSH（DSH 0.2.2-rc.5）里截图确认侧边栏两个开关并排的样式，用户确认后发布。
+
+- Windows and Node 24: 391 tests (390 passed, 1 skipped) and npm run check passed. The panel test now asserts the Deep sleep switch uses the same switch as Deep creative mode (role=switch, aria-checked, on/off commands). No new tests.
+- A virtual DSH (DSH 0.2.2-rc.5) screenshot confirmed the two switches side by side; published after the user's approval.
+
+## 2.5.3 · 2026-11-25
+
+- Windows、Node 24：391 项测试（390 通过、1 跳过）和 `npm run check` 通过。新增覆盖：深度睡眠状态机（开关、确认、调整、重开、续开）、批次卡片一次性投递、确认卡启动与拒绝、运行中新消息重开、开关关闭暂停/再开续跑、提示词分区；面板新增深度睡眠开关的渲染与命令调用。
+- 检查脚本新增两条防回归断言：预设里每个 Deep PTC 行都必须在 `lib/` 有同名模块、并在 `package.json` 的 exports 白名单里（缺一即整预设退回安全模式）。
+- 在虚拟 DSH（DSH 0.2.2-rc.5，DSH 桌面端同版本宿主）用真实模型实测：插件按 2.5.3 加载，预设不再退安全模式（deep_sleep、task_brief、project_cards、ask_user 四个工具都在）；侧边栏「深度睡眠」开关连续开关四次，状态都正确；打开后模型把 4 个问题拆成 2 张卡（第 1/2、2/2 张），全部作答后模型一次性收到合并回答；确认卡渲染目标/版式/排序/说明来源/验收/交付六行摘要，点「满意，开始」后宿主创建 goal（界面出现「进行中的目标」），模型自行写完 目录.md、逐条自检、把验收标为 1/1 并结束运行，过程中没有再问过用户；深度睡眠开启期间任务卡不再逐条要求确认。
+- 未在真机验证：Windows 桌面弹窗；跨多轮的长时间续跑（本次任务在一轮内完成，续跑机制由宿主 goal-round-driver 提供并有单元测试覆盖）；运行中关掉再打开续跑（单元测试覆盖，界面只验证了开关本身）。
+
+- Windows and Node 24: 391 tests (390 passed, 1 skipped) and `npm run check` passed. New coverage: the deep sleep state machine (switch, confirm, revise, reopen, resume), one-shot delivery of a multi-card batch, the confirmation card starting or refusing the run, a message during the run reopening the brief, the switch pausing and resuming the run, and the prompt sections; the panel test renders the new switch and calls its command.
+- The checks gained two regressions: every Deep PTC preset row must have a matching module in `lib/` and an entry in the package's exports map (one missing either falls the whole preset back to safe mode).
+- In a virtual DSH (DSH 0.2.2-rc.5, the same host version as the desktop app) with a real model: the plugin loaded as 2.5.3 and the preset no longer fell back to safe mode (deep_sleep, task_brief, project_cards and ask_user were all present); the side-panel switch went on and off four times with the right state each time; turning it on made the model split four questions into two cards (Card 1/2 and 2/2), and the answers reached it once, together, after the last card; the confirmation card rendered the six summary rows (goal, format, order, description source, acceptance, deliverable), and pressing "satisfied, start" created the host goal (the UI showed the running objective); the model then wrote 目录.md, checked it line by line, marked acceptance 1/1 and ended the run without asking anything; while the mode was on the task brief was filed without item-by-item confirmation.
+- Not verified on a real device: the Windows desktop notice; a long run across many rounds (this task finished in one); pausing and resuming a live run from the switch (covered by unit tests).
+
+## 2.5.2 · 2026-11-24
+
+- Windows、Node 24：377 项测试（376 通过、1 跳过）和 npm run check 通过。新增音频存储与路由 3 项、设置页 1 项；真实 HTTP 走通上传、保存、Range 播放、改名、裁剪、删除；PowerShell 播放器冒烟通过（有效 wav 播放、坏路径记录失败）。
+- 卡片按钮一次性：keep 卡片点击一次即结算、二次点击被拒绝，已由自动化测试覆盖。
+- 未在真机验证：桌面弹窗的实际音量与片段听感、浏览器上传大文件的手感。
+
+- Windows and Node 24: 377 tests (376 passed, 1 skipped) and npm run check passed. New coverage: 3 sound store/route tests and 1 settings page test; a real HTTP round trip of upload, save, range playback, rename, trim and delete; a PowerShell player smoke test (a valid wav plays, a missing file is reported).
+- One-shot card buttons: a kept card settles after one press and a second press is refused; covered by automated tests.
+- Not verified on a real device: the audible volume and clip of the desktop notice, and a large browser upload.
+
+## 2.5.0 · 2026-11-23
+
+- Windows、Node 24：372 项自动化测试和 `npm run check` 通过。
+- 在 DSH 0.2.2-rc.5 的虚拟 DSH 中用真实模型实测：右下角弹窗作答；模拟的 DSH Go 客户端收到原生提问、作答和撤回；子代理直接对话、卡片回答和内部卡片送达主代理；模型申请 3 次虚拟 DSH、卡片改为 2 次后完成启动、重启、停止、再启动、再停止，以及对话和界面读取。
+- DSH Go 视图通过其官方检查器，未在真机上验证。#45 以人为构造的半像素高度验证对齐，未做原始抖动的前后对比。
+
+- Windows and Node 24: all 372 automated tests and `npm run check` passed.
+- With a real model in a virtual DSH on 0.2.2-rc.5: answering in the notice; a stand-in DSH Go client receiving, answering and losing native questions; direct subagent talk, its cards and the internal card reaching the parent; a request for 3 virtual DSH uses changed to 2 on the card, then start, restart, stop, start, stop, plus chat and reading the interface.
+- DSH Go views pass its own checker; no real phone was used. #45 was checked with a constructed half-pixel height, not by comparing the original flicker.
+
+## 2.4.2 · 2026-11-21
+
+- Windows、Node 24：332 项自动化测试通过，`npm run check` 通过。测试覆盖拦截子代理提问和审批、保留代理间消息、校验任务下发对象以及只读任务卡和输入区。
+- 在独立 DSH 0.2.2-rc.5 实例核对主代理下发的任务和子代理回报均写入收件方记录，发送者身份正确。消息由测试夹具触发。
+
+- Windows and Node 24: all 332 automated tests and `npm run check` passed. Coverage includes blocking child questions and approvals, preserving agent messages, validating assignment recipients, and rendering the read-only card and composer.
+- In an isolated DSH 0.2.2-rc.5 instance, the parent assignment and child report appeared in their recipients' journals with the correct sender. A test fixture sent both messages.
+
+## 2.4.1 · 2026-11-21
+
+- Windows、Node 24：328 项自动化测试通过，`npm run check` 通过。后台任务测试改为覆盖：不足 1.5 秒的任务不显示、首次看到时已结束的任务不弹出、按开始时间排序、超过 4 条时的「另有」行、标题行计数与失败数、点击查看最近结束的任务，以及宿主在运行中移除的任务以「已结束」原位停留。
+- DSH 桌面版 0.2.2-rc.5：让模型依次运行三条 echo 与 sleep 4/6/8。快速命令不再出现在列表里；运行较久的任务在 1.5 秒后出现，结束后变为「已完成」或「已结束」停留约 4 秒再离开；标题行始终是一行；点击「已结束」展开最近任务。执行环境四个按钮完整显示。
+
+- Windows and Node 24: 328 automated tests and `npm run check` pass. The background job tests now cover hiding jobs under 1.5 s, not popping in jobs already finished when first seen, start order, the overflow line past 4 rows, header and failure counts, the recently finished list, and a job the host drops while running staying briefly as ended.
+- DSH desktop 0.2.2-rc.5 with three echo commands and sleep 4/6/8: quick commands no longer appear; longer jobs appear after 1.5 s, turn completed or ended and stay about 4 s before leaving; the header stays one line; clicking the finished count opens the recent jobs. All four environment buttons show in full.
+
+## 2.4.0 · 2026-11-21
+
+- Windows、Node 24：328 项自动化测试通过，`npm run check` 通过。新增测试覆盖展示卡分组（回复文字、交互卡和新一轮会断开分组）、同一张卡内逐条审批、退回后原卡等待重拟、「其余全部按此设置」、完成与放弃归档、模型在验收未勾完时不能归档、归档后原话不再参与覆盖检查、T 编号记录的读写与只给模型最近 8 条，以及输入框上方的任务条。
+- DSH 桌面版 0.2.2-rc.5（deepseek-flash）实测两个任务：6 条与 5 条条目在同一张卡里逐条出现，确认后 2 秒内显示下一条；「其余全部按此设置」后审批卡收成一行，任务出现在输入框上方并可展开勾选；模型连续发出的两张展示卡并排；模型调用 complete 与点击「完成并归档」都写入了 T 编号并留下可收起的回执；特点卡片页显示本次任务与过往任务。测试中发现并修复：模型在验收未勾完时归档、自拟问题时看不到条目原文、展开的任务条被输入框遮挡。测试写入的 T 记录已从工作区删除。
+
+- Windows and Node 24: 328 automated tests and `npm run check` pass. New tests cover display card grouping (broken by reply text, interactive cards and new turns), item-by-item review in one card, waiting in place for a redraft, confirming the rest, completing and dropping tasks, refusing a model completion with open acceptance items, leaving archived messages out of coverage, the T record with only the newest 8 in the prompt, and the task bar above the composer.
+- DSH desktop 0.2.2-rc.5 (deepseek-flash), two tasks: 6 and 5 items appeared one by one in a single card, the next within 2 seconds of each decision; after confirming the rest the review folded to one line and the task appeared above the composer, expandable and checkable; two display cards posted in a row paired up; both the model's complete and the Complete and archive button recorded a T entry and left a foldable receipt; the Project cards view showed the current and past tasks. Found and fixed during the run: completion with open acceptance items, a hidden item text under model-written questions, and the expanded task bar under the composer. The test T entries were removed from the workspace.
+
+## 2.3.4 · 2026-11-21
+
+- Windows、Node 24：322 项自动化测试通过。测试覆盖候选版本选择、过期审批、提案合并、退回重拟和逐张询问。
+- 使用 DSH 0.2.2-rc.5 的 Web 界面与预设候选内容实测：分别选择第二个任务版本和第二个项目版本，核对任务条目与 PROJECT-CARDS.md 的实际内容，刷新后所选答案仍在原位。自填意见后的修订稿单独询问。
+
+- Windows and Node 24: 322 automated tests passed, covering candidate selection, stale approvals, rebasing proposals, revisions and sequential review.
+- Browser checks on DSH 0.2.2-rc.5 used fixture-authored drafts. Selecting the second task and project options wrote the corresponding content and kept the decisions visible after reload. Custom feedback led to a separate review of the revised draft.
 
 ## 2.3.0 · 2026-11-20
 

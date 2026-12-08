@@ -7,12 +7,13 @@ import Renderer, { act } from 'react-test-renderer';
 import { readCardInput } from '../lib/cards.mjs';
 import { CARD_EXAMPLES_REGISTRATION } from '../lib/card-skill.mjs';
 
-function fixture({ commandResult = { ok: true }, prompt = true } = {}) {
+function fixture({ commandResult = { ok: true }, prompt = true, fetch } = {}) {
   let plugin;
   const slots = new Map();
   const calls = [];
   const prompts = [];
   vm.runInNewContext(readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8'), {
+    fetch,
     window: { __ModuleLoader__: { load: definition => { plugin = definition.factory(() => React); } } },
   });
   const ctx = { uiConversation: { events: { register() {} } }, locale: { bind: () => key => key, register() {} }, effect: fn => fn(),
@@ -48,6 +49,16 @@ async function render(f, cards, extra = {}) {
 }
 const byClass = (view, className) => view.root.findAll(node => node.props?.className === className);
 const button = (view, label) => view.root.find(node => node.type === 'button' && node.props.children === label);
+
+test('a group reports each live decision, excluding display cards and superseded versions', async () => {
+  const receipts = [];
+  const f = fixture({ fetch: async (_, opts) => { receipts.push(JSON.parse(opts.body).key); return { ok: true }; } });
+  const base = samples().find(card => card.actions?.length);
+  const view = await render(f, ['a', 'b', 'a', 'display'].map(id =>
+    ({ ...base, id, actions: id === 'display' ? [] : base.actions })));
+  try { assert.deepEqual(receipts.sort(), ['card:a:3', 'card:b:2']); }
+  finally { await act(async () => view.unmount()); }
+});
 
 test('every built-in sample renders with all of its blocks', async () => {
   const f = fixture();
@@ -119,7 +130,7 @@ test('a question card collects every answer and sends it as one message', async 
     assert.equal(submit().props.disabled, false);
     await act(async () => view.root.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} }));
     const payload = JSON.parse(f.calls.at(-1)[1].slice('/deep-ptc-card-act '.length));
-    assert.deepEqual(payload, { codedReceipt: true, id: 'deploy', action: 'answer', rev: 1, answers: { plan: 'vps', extra: ['bak'], note: '周五前' } });
+    assert.deepEqual(payload, { codedReceipt: true, sessionId: 'session-A', via: 'chat', id: 'deploy', action: 'answer', rev: 1, answers: { plan: 'vps', extra: ['bak'], note: '周五前' } });
     assert.equal(f.prompts[0].mode, 'steer', 'the answer reaches a working model at its next step');
     assert.equal(f.prompts[0].content[0].text, ['questionReplyHead', '1. 用哪种方案？', '   → VPS', '2. 附加项', '   → 备份', '3. 补充说明', '   → 周五前'].join('\n'));
   } finally { await act(async () => view.unmount()); }
@@ -170,7 +181,7 @@ test('a choice and a reply button send the pick to the command and then to the m
     assert.deepEqual(options.map(node => node.props['aria-checked']), [false, true, false, false], 'the recommended option is preselected, then 其他');
     await act(async () => options[2].props.onClick());
     await act(async () => button(view, '用这个方案').props.onClick());
-    assert.equal(f.calls.at(-1)[1], '/deep-ptc-card-act {"id":"deploy-plan","action":"act","rev":1,"key":"go","values":{"plan":"k8s"},"codedReceipt":true}');
+    assert.equal(f.calls.at(-1)[1], '/deep-ptc-card-act {"id":"deploy-plan","action":"act","rev":1,"key":"go","values":{"plan":"k8s"},"sessionId":"session-A","via":"chat","codedReceipt":true}');
     assert.equal(f.prompts.length, 1);
     assert.equal(f.prompts[0].sessionId, 'session-A');
     assert.equal(f.prompts[0].mode, 'steer');

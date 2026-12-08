@@ -148,8 +148,12 @@ function workspace() {
 
 test('the store finds the file above a subfolder and keeps history outside the repo', () => {
   const { root, project, store } = workspace();
-  assert.equal(store.locate(join(project, 'src')), undefined);
-  assert.equal(store.target(join(project, 'src')), join(project, 'src', PROJECT_FILE));
+  // The search climbs past this test's folder to the system temp folder and the user's home. A
+  // PROJECT-CARDS.md out there belongs to someone else: the test only requires none inside its folder.
+  const outside = store.locate(root);
+  assert.ok(outside === undefined || !outside.startsWith(root), 'nothing inside the test folder yet');
+  assert.equal(store.locate(join(project, 'src')), outside);
+  assert.equal(store.target(join(project, 'src')), outside ?? join(project, 'src', PROJECT_FILE));
   writeFileSync(join(project, PROJECT_FILE), serializeDoc(sampleDoc()));
   const path = store.locate(join(project, 'src'));
   assert.equal(path, join(project, PROJECT_FILE));
@@ -327,6 +331,8 @@ test('the user edits setting cards; the model proposes and the user approves', a
 
   // The model's own cards: written directly, never edited from the view.
   const written = await tool.execute({ action: 'write', card: 'features', items: [{ text: '特点卡片视图' }] }, { agent: { session } });
+  const repeated = await tool.execute({ action: 'write', card: 'features', items: [{ id: 'F1', text: '特点卡片视图' }] }, { agent: { session } });
+  assert.deepEqual(repeated, { card: written.card, rev: written.rev, changes: 'none' });
   assert.equal(written.rev, 1);
   await tool.execute({ action: 'write', card: 'features', mode: 'append', items: [{ text: '润色提交' }] }, { agent: { session } });
   const features = host.state.get(session).cards.find(card => card.kind === 'features');
@@ -622,4 +628,52 @@ test('a record card keeps hundreds of items instead of the old sixty', () => {
   assert.equal(written.card.items.length, 300);
   assert.equal(parseDoc(serializeDoc(written.doc)).doc.cards[0].items.length, 300);
   assert.match(promptCards(written.doc, { deep: true }), /规则 300/u);
+});
+
+// ---- #73: one unreachable mirror target must not fail the command the user ran -------------------
+
+function mirrorHost(failFor) {
+  const root = mkdtempSync(join(tmpdir(), 'dpt-mirror-'));
+  const project = join(root, 'repo');
+  mkdirSync(project, { recursive: true });
+  const store = createProjectStore({ sidecar: join(root, 'dsh', 'storages', 'books.json') });
+  const live = { id: 'live', header: { cwd: project } };
+  const closed = { id: 'closed', header: { cwd: project } };
+  const state = new Map();
+  const warnings = [];
+  let projection;
+  const ctx = {
+    logger: { warn: (...args) => warnings.push(args.join(' ')) },
+    effect(register) { const dispose = register(); return () => dispose?.(); },
+    get: name => name === 'agentPresets' ? { presetForSession: () => 'deep-ptc-stack' }
+      : name === 'agents' ? { list: () => [{ session: live }, { session: closed }, { session: closed }] }
+        : name === 'workspaceRegistry' ? { list: () => [{ id: 'w1', path: project, sessionIds: ['live', 'closed'] }] } : undefined,
+    sessionProjections: { async register(definition) { projection = definition; return { stateOf: session => state.get(session), dispose() {} }; } },
+    commands: { register() {} },
+    tools: { register() {} },
+  };
+  const records = async () => (session, type, value) => {
+    if (failFor === session.id) throw new Error(failFor === 'closed'
+      ? 'session "closed" cannot append outside a SessionStore'
+      : 'EACCES: permission denied');
+    const current = state.get(session) ?? projection.init();
+    state.set(session, projection.apply(current, { type, data: value }));
+  };
+  return { ctx, records, store, live, closed, state, warnings };
+}
+
+test('a detached or unwritable mirror target never fails the project card command (#73)', async () => {
+  // A closed conversation still sits in the agent registry; its append throws. The command must
+  // succeed, the current conversation must still be updated, and the skip must be logged once.
+  const host = mirrorHost('closed');
+  await install(host.ctx, host.records, { store: host.store });
+  const written = await projectToolDefinition().execute({ action: 'write', card: 'features', items: ['mirror survives'] }, { agent: { session: host.live } });
+  assert.equal(written.rev, 1);
+  assert.equal(host.state.has(host.live), true, 'the current conversation is still updated');
+  assert.equal(host.warnings.length, 1, 'one warning for the unreachable view, not one per duplicate agent');
+  assert.match(host.warnings[0], /cannot append outside a SessionStore/u);
+  // The current conversation is not a mirror target: its write failure still surfaces.
+  const failing = mirrorHost('live');
+  await install(failing.ctx, failing.records, { store: failing.store });
+  await assert.rejects(projectToolDefinition().execute({ action: 'write', card: 'features', items: ['x'] }, { agent: { session: failing.live } }), /EACCES/u);
 });

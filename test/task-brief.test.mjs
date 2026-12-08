@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { installCardWait } from '../lib/card-wait.mjs';
-import { BRIEF_GUIDANCE, applyUpdate, applyUserEdit, blankBrief, coverage, promptText, stateText, stubText, substantive } from '../lib/task-brief.mjs';
+import { BRIEF_GUIDANCE, applyUpdate, applyUserEdit, blankBrief, clauses, coverage, promptText, stateText, stubText, substantive } from '../lib/task-brief.mjs';
+import { applyChange } from '../lib/brief-change.mjs';
 import { asksWork } from '../lib/brief-work.mjs';
 import { acceptanceProgress } from '../lib/brief-progress.mjs';
 import { BRIEF_COMMAND, BRIEF_EVENT, briefContextText, briefRuntime, cardAnswerText, briefToolDefinition, briefView, foldBrief, install, reminderText,
@@ -36,12 +37,33 @@ test('coverage lists the text no item quotes, verbatim, until it is filed or ski
     { section: 'goal', text: '设计模型面', quote: '卡片展示给模型的样子，以什么形式进入上下文' },
     { section: 'constraint', text: '效率与准确', quote: '模型也不需要好看，而是需要效率与准确' }] }, 3);
   const first = coverage(brief.messages[0], brief.items);
-  assert.deepEqual(first.unfiled, ['并且卡片展示给人类的样子，我们已经有了雏形', '则是我们这次需要额外做的，毕竟卡片本身的视觉信息并不都有价值']);
+  assert.deepEqual(first.unfiled, ['并且卡片展示给人类的样子，我们已经有了雏形，但是', '则是我们这次需要额外做的，毕竟卡片本身的视觉信息并不都有价值']);
   ({ brief } = applyUpdate(brief, { items: [{ section: 'context', text: '人看的卡片已有雏形', quote: '卡片展示给人类的样子，我们已经有了雏形' },
-    { section: 'constraint', text: '视觉信息对模型不都有价值', quote: '卡片本身的视觉信息并不都有价值' }], skip: [{ quote: '则是我们这次需要额外做的' }] }, 3));
+    { section: 'constraint', text: '视觉信息对模型不都有价值', quote: '卡片本身的视觉信息并不都有价值' }], skip: [{ quote: '则是我们这次需要额外做的' }, { quote: '但是' }, { quote: '并且' }, { quote: '毕竟' }] }, 3));
   const after = coverage(brief.messages[0], brief.items);
   assert.deepEqual(after.unfiled, []);
   assert.equal(after.covered, after.total);
+});
+
+test('clauses keep file names, decimals, versions, paths and times whole', () => {
+  const slices = text => clauses(text).map(clause => text.slice(clause.start, clause.end));
+  assert.deepEqual(slices('task-brief.mjs'), ['task-brief.mjs']);
+  assert.deepEqual(slices('v2.7.8'), ['v2.7.8']);
+  assert.deepEqual(slices('1.5'), ['1.5']);
+  assert.deepEqual(slices('D:\\code\\app.ts'), ['D:\\code\\app.ts']);
+  assert.deepEqual(slices('打开 D:\\code\\app.ts'), ['打开 D:\\code\\app.ts']);
+  assert.deepEqual(slices('https://example.com/a.ts'), ['https://example.com/a.ts']);
+  assert.deepEqual(slices('10:30'), ['10:30']);
+});
+
+test('a partly quoted clause leaves the unquoted file suffix in the stub', () => {
+  const text = '把 D:\\code\\app.ts 修一下';
+  const message = { ref: 'm1', seq: 1, turn: 1, text };
+  let brief = { ...blankBrief(), turn: 1, messages: [message] };
+  brief = applyUpdate(brief, { items: [{ section: 'goal', text: '修一下', quote: '修一下' }] }, 1).brief;
+  const covered = coverage(message, brief.items);
+  assert.ok(covered.unfiled.some(row => row.includes('app.ts')), 'the path and suffix stay visible');
+  assert.match(stubText(brief, message), /app\.ts/u);
 });
 
 test('the user\'s confirmed items are theirs: the model may finish them but not reword or drop them', () => {
@@ -121,12 +143,15 @@ function fakeHost({ failRegister = 0 } = {}) {
     return s;
   }
   const say = (s, text) => s.append('user/message', { id: `u${Math.random()}`, role: 'user', content: [{ type: 'text', text }], source: { kind: 'user' } }, { surfaceOp: 'append' });
-  return { ctx, records, handlers, listeners, session, say, state: s => states.get(s), registerCalls: () => registerCalls };
+  const out = { ctx, records, handlers, listeners, session, say, state: s => states.get(s), registerCalls: () => registerCalls };
+  // The context modules run their rebase steps in the request right after a compaction.
+  out.modules = { onRebase: step => { out.rebase = step; return () => {}; } };
+  return out;
 }
 
-test('condensing swaps the message for its stub before the next request, and restoring brings it back', async () => {
+test('condensing waits for the compaction window, swaps the message for its stub, and restoring brings it back', async () => {
   const host = fakeHost();
-  await install(host.ctx, host.records);
+  await install(host.ctx, host.records, { modules: host.modules });
   const s = host.session('brief-1');
   s.append('turn/start', { turn: 1 });
   const said = host.say(s, MESSAGE);
@@ -141,7 +166,8 @@ test('condensing swaps the message for its stub before the next request, and res
   assert.equal((await run({ op: 'condense', ref: 'all' })).kind, 'success');
   assert.equal(host.state(s).items[0].basis, 'confirmed', 'condensing confirms the user\'s items');
   assert.equal(briefView(host.state(s)).messages[0].pending, 'condense');
-  await host.listeners.get('agent/pre-step')({ agent }, async () => ({ kind: 'enter', messages: [] }));
+  assert.equal(host.listeners.get('agent/pre-step'), undefined, 'nothing condenses before a compaction');
+  await host.rebase({ agent, session: s });
   const stub = s.eventAt(s.surface.nodes[0]);
   assert.deepEqual(stub.surfaceOp, { op: 'replace', startSeq: said.seq, endSeq: said.seq });
   assert.deepEqual(stub.sourceEventSeqs, [said.seq]);
@@ -162,7 +188,7 @@ test('condensing swaps the message for its stub before the next request, and res
 
 test('a condensed long message pages back to its last line', async () => {
   const host = fakeHost();
-  await install(host.ctx, host.records);
+  await install(host.ctx, host.records, { modules: host.modules });
   const s = host.session('brief-long');
   const agent = { session: s };
   s.append('turn/start', { turn: 1 });
@@ -174,7 +200,8 @@ test('a condensed long message pages back to its last line', async () => {
   await tool.execute({ action: 'update', items: [{ section: 'goal', text: '处理长需求', quote: '甲甲甲甲' }] }, { agent });
   const run = payload => host.handlers.get(BRIEF_COMMAND)({ agent, rawInput: JSON.stringify(payload) });
   assert.equal((await run({ op: 'confirm', ids: ['G1'] })).kind, 'success');
-  await host.listeners.get('agent/pre-step')({ agent }, async () => ({ kind: 'enter', messages: [] }));
+  assert.equal(host.listeners.get('agent/pre-step'), undefined, 'nothing condenses before a compaction');
+  await host.rebase({ agent, session: s });
   const state = host.state(s);
   assert.equal(state.messages[0].condensed, true);
   assert.equal(state.messages[0].text.length, 6000);
@@ -202,7 +229,7 @@ test('a condensed long message pages back to its last line', async () => {
 
 test('answering the last review item condenses the reviewed message without a second click', async () => {
   const host = fakeHost();
-  await install(host.ctx, host.records);
+  await install(host.ctx, host.records, { modules: host.modules });
   const s = host.session('auto-condense');
   const agent = { session: s };
   s.append('turn/start', { turn: 1 });
@@ -216,7 +243,8 @@ test('answering the last review item condenses the reviewed message without a se
   assert.equal((await run({ op: 'confirm', ids: ['C1'] })).kind, 'success');
   assert.equal(host.state(s).versions.at(-1).settled, true);
   assert.equal(host.state(s).messages[0].pending, 'condense', 'the closing answer starts the condense by itself');
-  await host.listeners.get('agent/pre-step')({ agent }, async () => ({ kind: 'enter', messages: [] }));
+  assert.equal(host.listeners.get('agent/pre-step'), undefined, 'nothing condenses before a compaction');
+  await host.rebase({ agent, session: s });
   assert.equal(host.state(s).messages[0].condensed, true);
   const stub = s.eventAt(s.surface.nodes[0]);
   assert.match(stub.data.content[0].text, /is filed in the task brief: G1 C1/u);
@@ -606,4 +634,212 @@ test('a goal filed without a check is flagged, and a later task brings its own a
   assert.match(added.acceptance, /0\/1 verified; open A1/u);
   const done = await tool.execute({ action: 'update', done: ['A1'] }, { agent });
   assert.match(done.acceptance, /1\/1 verified/u);
+});
+
+// ---- A change to a confirmed task: revoke or replace it, dependents included ---------------------
+
+const CHANGE_MESSAGE = '第一件事把导出改成 PDF，第二件事导出一份 Word。PDF 必须 A4，Word 用模板。';
+
+async function confirmedChangeBrief(host, id) {
+  const agent = { session: host.session(id), steer: () => {} };
+  const session = agent.session;
+  session.append('turn/start', { turn: 1 });
+  host.say(session, CHANGE_MESSAGE);
+  const tool = briefToolDefinition();
+  await tool.execute({ action: 'update', items: [
+    { section: 'goal', text: '导出改成 PDF', quote: '把导出改成 PDF' },
+    { section: 'goal', text: '导出一份 Word', quote: '导出一份 Word' },
+    { section: 'constraint', text: 'PDF 必须 A4', quote: 'PDF 必须 A4' },
+    { section: 'acceptance', text: 'Word 用模板', quote: 'Word 用模板' },
+  ] }, { agent });
+  const run = payload => host.handlers.get(BRIEF_COMMAND)({ agent, rawInput: JSON.stringify(payload) });
+  await run({ op: 'confirm-rest' });
+  return { agent, session, tool, run };
+}
+
+test('a confirmed task changes only through its card, with the items that only served it', async () => {
+  const host = fakeHost();
+  const waits = installCardWait(host.ctx, () => () => {});
+  await install(host.ctx, host.records, { waits });
+  const notices = [];
+  const { agent, session, tool, run } = await confirmedChangeBrief(host, 'brief-change');
+  agent.steer = message => notices.push(message);
+  assert.deepEqual(host.state(session).items.map(item => item.id), ['G1', 'G2', 'C1', 'A1']);
+  // update still refuses to drop a confirmed item: the card is the only way.
+  const refused = await tool.execute({ action: 'update', remove: ['G2'] }, { agent });
+  assert.match(refused.rejected[0], /confirmed by the user/u);
+  // A dependent row needs the reason the card shows.
+  await assert.rejects(tool.execute({ action: 'change', target: 'G1', changes: [{ id: 'G2' }] }, { agent }), /because/u);
+  assert.equal(host.state(session).proposal, undefined);
+  // The proposal: the target, the constraint that only served it, and the check the new scope needs.
+  const posted = await tool.execute({ action: 'change', target: 'G2', title: '不做 Word 了', changes: [
+    { id: 'C1', text: '导出结果用现有模板校验', because: '这条约束只针对 Word 导出' },
+    { id: 'A1', because: '只验证 Word 导出' },
+    { section: 'acceptance', text: '导出结果用现有模板校验' },
+  ] }, { agent });
+  assert.equal(posted.status, 'posted, waiting for the user to confirm the card');
+  const open = host.state(session);
+  assert.equal(open.proposal.target, 'G2');
+  assert.deepEqual(open.proposal.rows.map(row => [row.id ?? '+', row.action]), [['G2', 'remove'], ['C1', 'replace'], ['A1', 'remove'], ['+', 'add']]);
+  const card = open.versions.at(-1);
+  assert.equal(card.change.id, open.proposal.id);
+  assert.equal(card.settled, false);
+  assert.equal(card.anchor, open.rev, 'the change card is its own chat node');
+  // The user's later words redraft the same card in place: one node, one answer.
+  const redraft = await tool.execute({ action: 'change', target: 'G2', title: '不做 Word 了', changes: [
+    { id: 'C1', text: '导出结果用现有模板校验', because: '这条约束只针对 Word 导出' },
+    { id: 'A1', because: '只验证 Word 导出' },
+    { section: 'acceptance', text: '导出结果用现有模板校验' },
+  ] }, { agent });
+  assert.equal(redraft.redrafted, true);
+  const again = host.state(session);
+  assert.equal(again.proposal.id, open.proposal.id);
+  assert.equal(again.versions.filter(version => version.change).length, 1, 'a redraft does not stack a second card');
+  assert.equal(again.versions.find(version => version.change).anchor, card.anchor, 'the card keeps its node');
+  // While the card waits, the brief is frozen: a manage-card edit could otherwise drop the proposal.
+  assert.equal((await run({ op: 'status', id: 'G1', status: 'done', rev: again.rev })).kind, 'error');
+  // The click applies the ticked rows; the untouched one keeps its place.
+  const applied = await run({ op: 'proposal-apply', proposal: again.proposal.id, rev: again.rev, keep: [] });
+  assert.equal(applied.kind, 'success');
+  const after = host.state(session);
+  assert.equal(after.proposal, undefined);
+  assert.deepEqual(after.items.map(item => item.id), ['G1', 'C1', 'A2']);
+  assert.equal(after.items.find(item => item.id === 'C1').text, '导出结果用现有模板校验');
+  assert.equal(after.items.find(item => item.id === 'A2').basis, 'confirmed');
+  const row = after.versions.find(version => version.change);
+  assert.equal(row.settled, true);
+  assert.equal(row.outcome, 'applied');
+  assert.deepEqual(row.applied.removed.map(removed => removed.id), ['G2', 'A1']);
+  assert.deepEqual(row.applied.replaced.map(replaced => replaced.id), ['C1']);
+  assert.deepEqual(row.applied.added.map(added => added.id), ['A2']);
+  assert.match(notices.at(-1).content[0].text, /Revoked G2/u);
+  assert.match(notices.at(-1).content[0].text, /Reworded C1/u);
+  assert.match(notices.at(-1).content[0].text, /Added A2/u);
+  // The withdrawn task's words leave the unfiled text: the brief no longer asks to file it again.
+  const leftovers = briefView(after).messages.flatMap(message => message.unfiled);
+  assert.deepEqual(leftovers, ['第一件事', '第二件事'], 'only the discourse prefixes remain unfiled; the withdrawn task does not');
+  assert.doesNotMatch(stateText(after), /导出一份 Word/u);
+});
+
+test('a kept dependent stays, and declining the card changes nothing', async () => {
+  const host = fakeHost(), notices = [];
+  await install(host.ctx, host.records);
+  const { agent, session, tool, run } = await confirmedChangeBrief(host, 'brief-change-keep');
+  agent.steer = message => notices.push(message);
+  await tool.execute({ action: 'change', target: 'G2', changes: [
+    { id: 'C1', because: '只服务第二个任务' },
+    { id: 'A1', because: '只验证第二个任务' },
+  ] }, { agent });
+  const open = host.state(session);
+  assert.equal((await run({ op: 'proposal-apply', proposal: open.proposal.id, rev: open.rev, keep: ['C1'] })).kind, 'success');
+  const kept = host.state(session);
+  assert.deepEqual(kept.items.map(item => item.id), ['G1', 'C1']);
+  assert.equal(kept.items.find(item => item.id === 'C1').text, 'PDF 必须 A4');
+  assert.deepEqual(kept.versions.find(version => version.change).applied.kept, ['C1']);
+  // A decline leaves every item where it was.
+  const before = kept.items.map(item => [item.id, item.text]);
+  await tool.execute({ action: 'change', target: 'G1', changes: [{ id: 'C1', because: '只服务第一个任务' }] }, { agent });
+  const second = host.state(session);
+  assert.equal((await run({ op: 'proposal-cancel', proposal: second.proposal.id, rev: second.rev })).kind, 'success');
+  const after = host.state(session);
+  assert.equal(after.proposal, undefined);
+  assert.deepEqual(after.items.map(item => [item.id, item.text]), before);
+  const row = after.versions.find(version => version.change && version.rev === after.rev);
+  assert.equal(row.outcome, 'cancelled');
+  assert.match(notices.at(-1).content[0].text, /declined/u);
+  // A card whose proposal is gone cannot be applied.
+  assert.equal((await run({ op: 'proposal-apply', proposal: second.proposal.id, rev: after.rev, keep: [] })).kind, 'error');
+});
+
+test('the turn waits on the change card and resumes only after the user decides', async () => {
+  const host = fakeHost();
+  const waits = installCardWait(host.ctx, () => () => {});
+  await install(host.ctx, host.records, { waits });
+  const { agent, session, tool, run } = await confirmedChangeBrief(host, 'brief-change-wait');
+  const root = { agent, callId: 'root', signal: AbortSignal.timeout(5000) };
+  const nested = { ...root, callId: 'nested', rootCallId: root.callId, parent: {}, name: 'task_brief' };
+  await tool.execute({ action: 'change', target: 'G2', changes: [{ id: 'A1', because: '只验证第二个任务' }] }, nested);
+  const open = host.state(session);
+  const post = host.listeners.get('tools/post-execute');
+  let resumed = false;
+  const posted = post(root, {}, () => { resumed = true; });
+  await new Promise(done => setTimeout(done, 25));
+  assert.equal(resumed, false, 'the model must not keep working on a brief it is about to change');
+  assert.equal((await run({ op: 'proposal-apply', proposal: open.proposal.id, rev: open.rev, keep: [] })).kind, 'success');
+  await posted;
+  assert.equal(resumed, true);
+});
+
+test('completing the task settles a change card that is still waiting', async () => {
+  const host = fakeHost();
+  await install(host.ctx, host.records);
+  const { agent, session, tool, run } = await confirmedChangeBrief(host, 'brief-change-complete');
+  await tool.execute({ action: 'change', target: 'G2', changes: [{ id: 'A1', because: '只验证第二个任务' }] }, { agent });
+  const open = host.state(session);
+  await tool.execute({ action: 'update', done: ['G1', 'A1', 'C1'] }, { agent });
+  assert.equal((await run({ op: 'complete' })).kind, 'success');
+  const after = host.state(session);
+  assert.equal(after.proposal, undefined);
+  const row = after.versions.find(version => version.change);
+  assert.equal(row.settled, true);
+  assert.equal(row.outcome, 'cancelled');
+  assert.equal(open.proposal.target, 'G2');
+});
+
+test('a change that revokes an inferred item records no undefined', () => {
+  const brief = { ...blankBrief(), items: [
+    { id: 'G1', section: 'goal', text: 'first', basis: 'confirmed', status: 'open' },
+    { id: 'A1', section: 'acceptance', text: 'a check with no quote', basis: 'inferred', status: 'open' },
+  ] };
+  const proposal = { v: 1, id: 'p2', kind: 'revoke', target: 'G1', title: '', question: '', rows: [
+    { id: 'G1', section: 'goal', text: 'first', action: 'remove' },
+    { id: 'A1', section: 'acceptance', text: 'a check with no quote', action: 'remove', because: 'only served it' },
+  ] };
+  const { applied, brief: after } = applyChange(brief, proposal, [], 2);
+  assertNoUndefined(applied);
+  assert.deepEqual(after.items, []);
+});
+
+test('a review the user writes past is marked unanswered, and the next review clears it', async () => {
+  const host = fakeHost();
+  await install(host.ctx, host.records);
+  const agent = { session: host.session('brief-unanswered'), steer: () => {} };
+  const session = agent.session;
+  session.append('turn/start', { turn: 1 });
+  host.say(session, '做一个导出功能，用 PDF。');
+  const tool = briefToolDefinition();
+  await tool.execute({ action: 'update', items: [
+    { section: 'goal', text: '做导出', quote: '做一个导出功能' },
+    { section: 'acceptance', text: '导出成功', quote: '用 PDF' },
+  ] }, { agent });
+  const run = payload => host.handlers.get(BRIEF_COMMAND)({ agent, rawInput: JSON.stringify(payload) });
+  const state = host.state(session);
+  const settled = await run({ op: 'unanswer', rev: state.rev });
+  assert.equal(settled.kind, 'success');
+  const after = host.state(session);
+  assert.equal(after.reviewSettled.rev, after.rev, 'the card records that the user wrote instead');
+  assert.equal(briefView(after).reviewSettled.rev, after.rev);
+  assert.equal(after.items.length, state.items.length, 'no item is confirmed or removed by writing');
+  // The model's next review record supersedes the closed card; the new review is answerable again.
+  await tool.execute({ action: 'update', items: [{ section: 'constraint', text: '用 PDF/A', quote: '用 PDF' }] }, { agent });
+  const next = host.state(session);
+  assert.equal(next.reviewSettled, undefined, 'a newer review clears the settled card');
+  assert.ok(next.items.some(item => item.text === '用 PDF/A'));
+});
+
+test('a change card the user writes past is settled unanswered and its proposal is withdrawn', async () => {
+  const host = fakeHost();
+  await install(host.ctx, host.records);
+  const { agent, session, tool, run } = await confirmedChangeBrief(host, 'brief-change-unanswered');
+  await tool.execute({ action: 'change', target: 'G2', changes: [{ id: 'A1', because: '只验证第二个任务' }] }, { agent });
+  const open = host.state(session);
+  assert.equal((await run({ op: 'unanswer', rev: open.rev })).kind, 'success');
+  const after = host.state(session);
+  assert.equal(after.proposal, undefined, 'the proposal is withdrawn, not applied');
+  assert.equal(briefView(after).proposal, undefined);
+  const row = after.versions.find(version => version.change);
+  assert.equal(row.settled, true);
+  assert.equal(row.outcome, 'unanswered');
+  assert.deepEqual(after.items.map(item => item.id), ['G1', 'G2', 'C1', 'A1'], 'writing instead changes no item');
+  assert.equal((await run({ op: 'proposal-apply', proposal: open.proposal.id, rev: after.rev, keep: [] })).kind, 'error', 'the withdrawn card cannot be applied later');
 });

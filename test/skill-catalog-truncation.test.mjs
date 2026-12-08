@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { catalogDigest, catalogSelection, catalogSource, catalogText, readCatalogSource } from '../lib/skill-catalog.mjs'
+import { catalogDigest, catalogSource, catalogText, readCatalogSource } from '../lib/skill-catalog.mjs'
+import { catalogSelection } from '../lib/skill-catalog-cap.mjs'
 
 /** Synthetic skills with names that sort predictably. */
 const many = count => Array.from({ length: count }, (_, index) => ({

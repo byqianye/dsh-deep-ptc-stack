@@ -7,16 +7,16 @@ Fuses the **runtime derivation engine** of
 
 - Preset id: `deep-ptc-stack`
 - Display name: `深度PTC模式 (Stack)` — the `(Stack)` suffix is a co-existence marker, see below
-- Skeleton: deep-ptc's **derived-at-runtime** engine, currently aligned with upstream **2.6.9**;
+- Skeleton: deep-ptc's **derived-at-runtime** engine, currently aligned with upstream **2.8.1**;
   the host upgrades, the preset follows
 - Skills: 29 st-* shipped verbatim, **loaded on demand through a router**, never preloaded
 - Side panel: subagents, background jobs, output files and SSH connections, opened from the
   capsule under the composer
 
-> Current version **2.6.9**, verified against **DSH Desktop 0.2.2-rc.5**.
-> This round merged deep-ptc-mode **2.6.6 → 2.6.9** and dsh-stack **0.3.4**; see "What this round merged".
-> This round is **not** behavior-neutral: the turn-ending guard now classifies shell results
-> correctly and the skill catalog states its entry cap. Details in NOTICE.md and CHANGELOG.md.
+> Current version **2.8.1**, verified against **DSH Desktop 0.2.2-rc.5**.
+> This round merged deep-ptc-mode **2.6.9 → 2.8.1** (125 upstream commits, plus the separate
+> `tui/` sub-package) and kept dsh-stack **0.3.4**; the skill bodies are unchanged this round.
+> The four fusion extensions were re-applied on the new base. Details in NOTICE.md and CHANGELOG.md.
 
 ## Upstream
 

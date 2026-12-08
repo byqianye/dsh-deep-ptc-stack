@@ -1,4 +1,4 @@
-export function createConversationCards({ React, h, tf, commandText, commandCode, useFormValue }) {
+export function createConversationCards({ React, h, tf, commandText, commandCode, useFormValue, Boundary, useCardReceipts }) {
   const CARD_PHASES = { stopping: 'cardStopping', stopped: 'cardStopped', failed: 'cardFailed', dismissed: 'cardDismissed' };
   // Built-in card layout. The model chooses blocks (lib/card-blocks.mjs); each block has one renderer
   // here, so every card shares one typography, spacing and colour system. Charts carry one series in
@@ -289,11 +289,12 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
   function archivedReason(state, version, latest) {
     if (latest.get(version.id)?.rev !== version.rev) return 'superseded';
     if (version.phase === 'dismissed') return 'dismissed';
+    if (version.phase === 'unanswered') return 'unanswered';
     if (version.turn !== state.turn && !needsDecision(version)) return 'earlier-turn';
     if (version.phase !== 'open') return 'settled';
     return undefined;
   }
-  const ARCHIVE_LABEL = { superseded: 'cardSuperseded', 'earlier-turn': 'cardArchived' };
+  const ARCHIVE_LABEL = { superseded: 'cardSuperseded', 'earlier-turn': 'cardArchived', unanswered: 'cardUnanswered' };
   const closeButton = (t, disabled, onClick) => h('button', { type: 'button', className: 'dpt-cc-close', disabled, 'aria-label': t('cardDismiss'), title: t('cardDismiss'), onClick },
     svg(14, [h('path', { key: 1, d: 'm4.5 4.5 7 7m0-7-7 7', ...stroke })]));
 
@@ -544,7 +545,7 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
   // Each turn draws the card versions posted in it; only the newest version in the latest turn is live.
   // Every pending card shows where it was posted, at once: no card waits hidden behind another, so a
   // decision left open further up (or by an interrupted turn) never holds the next one back.
-  function ConversationCards({ anchor, useProjection, run, reply, form, t }) {
+  function ConversationCards({ anchor, sessionId, useProjection, run, reply, form, t }) {
     const state = useProjection('deepPtcCards');
     const cardsOn = useFormValue(form, 'conversationCards') !== false;
     const briefOn = useFormValue(form, 'taskBrief') !== false;
@@ -557,6 +558,11 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
     // A card shown again in the same group keeps its place in the grid with its newest state.
     const newest = new Map(here.map(version => [version.id, version]));
     const mine = here.filter(version => newest.get(version.id) === version);
+    const archivedFor = version => state.delegated && !(version.posted >= (state.own ?? Infinity))
+      ? 'subagent' : archivedReason(state, version, latest);
+    const keys = mine.filter(version => needsDecision(version) && !archivedFor(version))
+      .map(version => 'card:' + version.id + ':' + version.rev);
+    const ref = useCardReceipts(sessionId, typeof run === 'function' ? keys : []);
     if (!mine.length) return null;
     const guarded = version => async (action, extra) => {
       setBusy(versionKey(version));
@@ -564,9 +570,9 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
     };
     const send = async text => typeof reply === 'function' ? reply(text) : false;
     const sizes = layoutSizes(mine.filter(version => version.phase !== 'dismissed'));
-    return h('section', { className: 'dpt-cards', 'aria-label': t('cardLabel') },
+    return h('section', { ref, className: 'dpt-cards', 'aria-label': t('cardLabel') },
       ...mine.map(version => {
-        const archived = state.delegated && !(version.posted >= (state.own ?? Infinity)) ? 'subagent' : archivedReason(state, version, latest);
+        const archived = archivedFor(version);
         if (version.phase === 'dismissed') return h(ClosedStub, { key: versionKey(version), card: version, t });
         const props = { key: versionKey(version), card: version, size: sizes.get(version), archived, pending: busy === versionKey(version), t, run: guarded(version), reply: send };
         return h(version.kind === 'question' ? QuestionCard : CardView, props);

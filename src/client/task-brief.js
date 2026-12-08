@@ -1,4 +1,4 @@
-export function createTaskBrief({ React, h, tf, commandError, projectionValue, useFormValue, openTab = () => false }) {
+export function createTaskBrief({ React, h, tf, commandError, projectionValue, useFormValue, useCardReceipts, openTab = () => false }) {
   const BRIEF_COMMAND_NAME = 'deep-ptc-brief';
   const BRIEF_SECTIONS = ['goal', 'constraint', 'acceptance', 'context', 'question'];
   const SECTION_LABEL = { goal: 'briefGoal', constraint: 'briefConstraint', acceptance: 'briefAcceptance', context: 'briefContext', question: 'briefQuestion' };
@@ -131,6 +131,8 @@ export function createTaskBrief({ React, h, tf, commandError, projectionValue, u
     const items = itemsOf(state);
     const messages = Array.isArray(state?.messages) ? state.messages : [];
     const readOnly = typeof run !== 'function';
+    const reviewSettled = state?.reviewSettled;
+    const reviewLocked = !readOnly && reviewSettled !== undefined;
     const act = async (payload, okKey) => {
       setBusy(true);
       try {
@@ -147,11 +149,12 @@ export function createTaskBrief({ React, h, tf, commandError, projectionValue, u
     const unfiled = messages.reduce((sum, row) => sum + row.unfiled.length, 0);
     const sub = [tf(t, 'briefCount', { count: items.length }), inferred ? tf(t, 'briefInferredCount', { count: inferred }) : '',
       unfiled ? tf(t, 'briefUnfiledCount', { count: unfiled }) : '', condensed ? tf(t, 'briefCondensedCount', { count: condensed }) : ''].filter(Boolean).join(' · ');
-    const pill = pending ? { phase: 'question', text: tf(t, 'briefPendingCount', { count: pending }) }
+    const pill = reviewLocked ? { phase: 'archived', text: t('briefUnanswered') }
+      : pending ? { phase: 'question', text: tf(t, 'briefPendingCount', { count: pending }) }
       : acceptance.total ? { phase: acceptance.done === acceptance.total ? 'stopped' : 'task', text: tf(t, 'briefAcceptanceProgress', acceptance) } : undefined;
     const allDone = acceptance.total > 0 && acceptance.done === acceptance.total;
     return h('section', { className: 'dpt-cc dpt-tb', 'data-family': 'task', 'data-compact': compact ? '' : undefined, 'data-bare': bare ? '' : undefined, 'data-readonly': readOnly ? '' : undefined, 'aria-label': t('briefTitle') },
-      h(Head, { icon: 'brief', kicker: t('briefTitle') + ' · ' + t(readOnly ? 'briefArchived' : 'briefInProgress'), title: titleOf(state) || t('briefTitle'), sub, pill, t }),
+      h(Head, { icon: 'brief', kicker: t('briefTitle') + ' · ' + t(readOnly ? 'briefArchived' : reviewLocked ? 'briefUnanswered' : 'briefInProgress'), title: titleOf(state) || t('briefTitle'), sub, pill, t }),
       acceptance.total ? h('div', { className: 'dpt-tb-meter', role: 'progressbar', 'aria-label': t('briefAcceptance'), 'aria-valuemin': 0, 'aria-valuemax': acceptance.total, 'aria-valuenow': acceptance.done },
         h('span', { style: { width: `${(acceptance.done / acceptance.total) * 100}%` } })) : null,
       h('div', { className: 'dpt-cc-body dpt-tb-body' },
@@ -160,7 +163,7 @@ export function createTaskBrief({ React, h, tf, commandError, projectionValue, u
           if (rows.length === 0) return null;
           return h('div', { key: section, className: 'dpt-tb-group' },
             h('span', { className: 'dpt-tb-group-label' }, t(SECTION_LABEL[section])),
-            h('ol', { className: 'dpt-tb-items' }, ...rows.map(item => h(ItemRow, { key: item.id + ':' + item.text + ':' + item.status, item, act, busy, readOnly, t }))));
+            h('ol', { className: 'dpt-tb-items' }, ...rows.map(item => h(ItemRow, { key: item.id + ':' + item.text + ':' + item.status, item, act, busy, readOnly: readOnly || reviewLocked, t }))));
         }),
         adding && !readOnly ? h(AddItem, { act, busy, t, onDone: () => setAdding(false) }) : null,
         messages.length > 0 ? h('details', { className: 'dpt-tb-sources' },
@@ -168,7 +171,8 @@ export function createTaskBrief({ React, h, tf, commandError, projectionValue, u
           h('ol', { className: 'dpt-tb-msgs', 'aria-label': t('briefSources') },
             ...messages.map(row => h(MessageRow, { key: row.ref, message: row, act, busy, readOnly, t })))) : null),
       message ? h('p', { className: 'dpt-cc-note dpt-tb-status', role: 'status' }, message) : null,
-      readOnly ? null : h('footer', { className: 'dpt-cc-foot' },
+      reviewLocked ? h('p', { className: 'dpt-cc-note dpt-tb-status', role: 'status' }, t('briefReviewUnansweredNote')) : null,
+      readOnly || reviewLocked ? null : h('footer', { className: 'dpt-cc-foot' },
         h('p', { className: 'dpt-cc-note' }, t(allDone ? 'briefReadyToArchive' : condensable ? 'briefCondenseHint' : 'briefFootHint')),
         h('div', { className: 'dpt-cc-actions' },
           dropping ? h('button', { type: 'button', className: 'dpt-cc-btn', 'data-danger': '', disabled: busy, onClick: () => { void act({ op: 'complete', status: 'dropped' }); } }, t('briefDropConfirm'))
@@ -230,13 +234,15 @@ export function createTaskBrief({ React, h, tf, commandError, projectionValue, u
           h('button', { type: 'submit', className: 'dpt-cc-btn', 'data-primary': '', disabled: busy || !ready, 'aria-busy': busy }, t('questionSubmit')))));
   }
 
-  function ReviewRound({ row, state, run, t }) {
+  function ReviewRound({ row, state, sessionId, run, t }) {
     const [busy, setBusy] = React.useState(false);
     const [message, setMessage] = React.useState('');
     const [folded, setFolded] = useFold('brief-round:' + row.anchor, true);
     const decided = Array.isArray(row.decided) ? row.decided : [];
     const queue = Array.isArray(row.queue) ? row.queue : [];
     const head = !row.settled ? row.items?.[0] : undefined;
+    const actionable = head && row === state.versions.at(-1) && !row.waiting && !state.revising && typeof run === 'function';
+    const ref = useCardReceipts(sessionId, actionable ? ['brief:' + row.rev] : []);
     const order = [...new Set([...decided.map(entry => entry.item.id), ...queue])];
     // Progress segment of one item: decided, returned, being asked, or still to come.
     const segment = id => {
@@ -268,7 +274,7 @@ export function createTaskBrief({ React, h, tf, commandError, projectionValue, u
         decided.length ? h('div', { className: 'dpt-cc-body dpt-tb-chips' }, ...decided.map(entry => h('span', { key: entry.item.id, className: 'dpt-cc-tag',
           'data-tone': entry.outcome === 'declined' ? 'neutral' : 'success', title: entry.item.text }, entry.item.id + ' ' + entry.item.text))) : null);
     }
-    return h('section', { className: 'dpt-cc dpt-tb', 'data-family': 'task', 'data-archived': live ? undefined : 'settled', 'aria-label': t('briefTitle') },
+    return h('section', { ref, className: 'dpt-cc dpt-tb', 'data-family': 'task', 'data-archived': live ? undefined : 'settled', 'aria-label': t('briefTitle') },
       h(Head, { icon: 'brief', kicker: t('briefTitle'), title,
         sub: live ? t('briefRoundSub') : summary,
         pill: live ? { phase: 'question', text: tf(t, 'briefReviewProgress', { at: Math.min(order.length, settledCount + 1), total: order.length }) }
@@ -278,9 +284,79 @@ export function createTaskBrief({ React, h, tf, commandError, projectionValue, u
         order.length > 1 ? h('div', { className: 'dpt-tb-prog', 'aria-hidden': 'true' }, ...order.map(id => h('i', { key: id, 'data-s': segment(id) }))) : null,
         shown.length ? h('ol', { className: 'dpt-tb-items' }, ...shown.map(entry => h(DecisionRow, { key: entry.item.id, entry, waiting: row.waiting === entry.item.id, t }))) : null,
         live && row.waiting ? h('div', { className: 'dpt-cc-callout', role: 'status' }, h(ICONS.info), h('span', null, tf(t, 'briefRedrafting', { id: row.waiting }))) : null,
-        head ? h(FocusItem, { key: head.id + ':' + head.text + ':' + JSON.stringify(head.review ?? null), item: head, note: decided.find(entry => entry.item.id === head.id)?.feedback, busy, t, onSubmit: answer => { void decide(answer); },
+        actionable ? h(FocusItem, { key: head.id + ':' + head.text + ':' + JSON.stringify(head.review ?? null), item: head, note: decided.find(entry => entry.item.id === head.id)?.feedback, busy, t, onSubmit: answer => { void decide(answer); },
           onRest: () => { void call({ op: 'confirm-rest' }); }, restable, remaining: Math.max(0, queue.length - 1) }) : null),
       message ? h('p', { className: 'dpt-cc-errors', role: 'alert' }, message) : null);
+  }
+
+  // ---- One change to a confirmed task: revoke or replace it, with the items that only served it -----
+
+  const CHANGE_SECTION = { goal: 'briefGoal', constraint: 'briefConstraint', acceptance: 'briefAcceptance', context: 'briefContext', question: 'briefQuestion' };
+
+  function ChangeRow({ row, target, checked, locked, onToggle, settled, applied, cancelled, t }) {
+    // Only the target is fixed: the user named it. Every other existing row is a dependent the user
+    // may keep, and the added rows are new items the replacement needs.
+    const dependent = row.id !== undefined && row.id !== target;
+    const outcome = settled ? (cancelled ? 'unchanged' : applied?.kept?.includes(row.id) ? 'kept' : row.action === 'add' ? 'added' : row.action === 'replace' ? 'replaced' : 'removed') : undefined;
+    return h('li', { className: 'dpt-tb-item', 'data-basis': 'confirmed', 'data-change': row.action,
+      'data-status': row.action === 'remove' ? 'dropped' : 'open' },
+    dependent && !settled ? h('button', { type: 'button', role: 'checkbox', className: 'dpt-tb-check', 'aria-checked': checked,
+      disabled: locked, 'aria-label': t('briefChangeDependentToggle'), onClick: () => onToggle(row.id) }, checked ? h(Tick) : null) : null,
+    h('span', { className: 'dpt-tb-id' }, row.id ?? t('briefChangeNewItem')),
+    h('div', { className: 'dpt-tb-main' },
+      h('span', { className: 'dpt-tb-text' }, row.text),
+      row.action === 'replace' ? h('span', { className: 'dpt-tb-quote' }, '→ «' + row.next + '»') : null,
+      row.because ? h('span', { className: 'dpt-tb-quote' }, tf(t, 'briefChangeBecause', { text: row.because })) : null),
+    h('span', { className: 'dpt-tb-tail' }, settled
+      ? h('span', { className: 'dpt-tb-basis', 'data-chip': ['kept', 'unchanged'].includes(outcome) ? 'inferred' : outcome === 'removed' ? 'declined' : 'done' },
+        t(outcome === 'kept' ? 'briefChangeRowKept' : outcome === 'unchanged' ? 'briefChangeRowUnchanged'
+          : outcome === 'added' ? 'briefChangeRowAdded' : outcome === 'replaced' ? 'briefChangeRowReplaced' : 'briefChangeRowRemoved'))
+      : h('span', { className: 'dpt-tb-basis', 'data-chip': 'confirmed' }, t(CHANGE_SECTION[row.section] ?? 'briefChangeNewItem'))));
+  }
+
+  /** The change card: what the model proposes to revoke or replace, ticked dependents, one click to apply.
+   *  A settled change stays in place as the receipt of what changed and what the user kept. */
+  function ChangeCard({ row, state, sessionId, run, t }) {
+    const change = row.change ?? {};
+    const rows = Array.isArray(change.rows) ? change.rows : [];
+    const applied = row.applied ?? {};
+    const [kept, setKept] = React.useState([]);
+    const [busy, setBusy] = React.useState(false);
+    const [message, setMessage] = React.useState('');
+    const live = !row.settled && row === state.versions?.at(-1) && typeof run === 'function';
+    const ref = useCardReceipts(sessionId, live ? ['brief-change:' + change.id] : []);
+    const target = rows.find(item => item.id === change.target) ?? rows[0];
+    const kind = change.kind === 'replace' ? 'replace' : 'revoke';
+    const toggle = id => setKept(list => list.includes(id) ? list.filter(item => item !== id) : [...list, id]);
+    const act = async payload => {
+      setBusy(true); setMessage('');
+      try {
+        const error = commandError(await run({ ...payload, proposal: change.id, rev: state.rev }), t);
+        if (error) setMessage(error);
+      } catch (error) { setMessage(String(error?.message ?? error)); } finally { setBusy(false); }
+    };
+    const dependents = rows.filter(item => item.id !== undefined && item.id !== change.target);
+    return h('section', { ref, className: 'dpt-cc dpt-tb', 'data-family': 'task', 'data-change': kind,
+      'data-archived': live ? undefined : 'settled', 'aria-label': t('briefTitle') },
+    h(Head, { icon: 'brief', kicker: t('briefTitle') + ' · ' + t(kind === 'replace' ? 'briefChangeReplace' : 'briefChangeRevoke'),
+      title: change.title || target?.text || t('briefChangeRevoke'),
+      sub: live ? (change.question || t('briefChangeQuestion'))
+        : t(row.outcome === 'cancelled' ? 'briefChangeDeclinedNote' : row.outcome === 'unanswered' ? 'briefChangeUnansweredNote' : 'briefChangeAppliedNote'),
+      pill: live ? { phase: 'question', text: t('briefChangePending') }
+        : { phase: 'archived', text: t(row.outcome === 'cancelled' ? 'briefChangeDeclined' : row.outcome === 'unanswered' ? 'briefChangeUnanswered' : 'briefChangeApplied') }, t }),
+    h('div', { className: 'dpt-cc-body dpt-tb-body' },
+      h('ol', { className: 'dpt-tb-items' }, ...rows.map(item => h(ChangeRow, { key: item.id ?? item.section + ':' + item.text, row: item,
+        target: change.target, checked: !kept.includes(item.id), locked: busy, onToggle: toggle, settled: !live,
+        applied, cancelled: row.outcome === 'cancelled' || row.outcome === 'unanswered', t }))),
+      live && dependents.length > 0 ? h('p', { className: 'dpt-cc-note' }, t('briefChangeDependentNote')) : null,
+      !live && Array.isArray(applied.kept) && applied.kept.length > 0 ? h('p', { className: 'dpt-cc-note' }, tf(t, 'briefChangeKeptNote', { ids: applied.kept.join(' ') })) : null),
+    message ? h('p', { className: 'dpt-cc-errors', role: 'alert' }, message) : null,
+    live ? h('footer', { className: 'dpt-cc-foot' }, h('div', { className: 'dpt-cc-actions' },
+      h('button', { type: 'button', className: 'dpt-cc-btn', 'data-ghost': '', disabled: busy,
+        onClick: () => { void act({ op: 'proposal-cancel' }); } }, t('briefChangeCancel')),
+      h('button', { type: 'button', className: 'dpt-cc-btn', 'data-primary': '', disabled: busy,
+        onClick: () => { void act({ op: 'proposal-apply', keep: kept }); } },
+      t(kind === 'replace' ? 'briefChangeConfirmReplace' : 'briefChangeConfirmRevoke')))) : null);
   }
 
   // ---- Receipts ---------------------------------------------------------------------------------
@@ -323,17 +399,102 @@ export function createTaskBrief({ React, h, tf, commandError, projectionValue, u
       h(BriefCard, { state: row, t }));
   }
 
-  function BriefInline({ anchor, sessionId, useProjection, run, form, t }) {
-    const state = projectionValue(useProjection, 'deepPtcBrief');
+  /**
+   * What a new brief record carries on its own, for the chat node: the projection can stop advancing
+   * for one conversation (#69), and the card must still be able to say what it asks. Kept small.
+   */
+  function briefNodePayload(record) {
+    if (!record || !Number.isSafeInteger(record.rev) || !Array.isArray(record.items)) return {};
+    const pending = record.items.filter(item => item && item.status === 'open' && item.basis !== 'confirmed');
+    const head = pending[0];
+    const change = record.proposal && Array.isArray(record.proposal.rows)
+      ? { id: record.proposal.id, title: record.proposal.title || (record.proposal.rows.find(row => row.id === record.proposal.target)?.text ?? '') }
+      : undefined;
+    return { payload: {
+      rev: record.rev, anchor: record.anchor ?? record.rev, turn: record.updatedTurn ?? 0,
+      title: (record.items.find(item => item.section === 'goal') ?? record.items[0])?.text ?? '',
+      queue: pending.map(item => item.id), settled: (!head && !change) || !!record.revising || !!record.completed || !!record.changeSettled,
+      ...(head ? { item: { id: head.id, section: head.section, text: head.review?.question ?? head.text } } : {}),
+      ...(change ? { change } : {}),
+    } };
+  }
+
+  /** The card a stale projection would otherwise turn into a blank line. Read-only until refreshed. */
+  function DegradedCard({ payload, sessionId, t, refresh }) {
+    const [busy, setBusy] = React.useState(false);
+    const [failed, setFailed] = React.useState(false);
+    const started = React.useRef(false);
+    const reload = async () => {
+      started.current = true;
+      setBusy(true); setFailed(false);
+      try {
+        const response = await fetch('/deep-ptc/brief/view?sessionId=' + encodeURIComponent(sessionId), { cache: 'no-store' });
+        const body = await response.json();
+        if (body?.ok && body.view?.rev >= payload.rev && rowFor(body.view, String(payload.anchor))?.rev >= payload.rev) refresh(body.view);
+        else setFailed(true);
+      } catch { setFailed(true); } finally { setBusy(false); }
+    };
+    // Allow the normal projection to catch up first. One read, then manual retry.
+    React.useEffect(() => {
+      const timer = globalThis.setTimeout?.(() => { if (!started.current) void reload(); }, 750);
+      return () => globalThis.clearTimeout?.(timer);
+    }, []);
+    const item = payload.item;
+    return h('section', { className: 'dpt-cc dpt-tb', 'data-family': 'task', 'aria-label': t('briefTitle') },
+      h('div', { className: 'dpt-cc-body' },
+        h('p', { className: 'dpt-cc-note' }, t('briefDegradedNote')),
+        payload.title ? h('p', { className: 'dpt-cc-note' }, payload.title) : null,
+        payload.change ? h('p', { className: 'dpt-cc-note' }, t('briefChangeDegraded') + (payload.change.title ? ' ' + payload.change.title : '')) : null,
+        item ? h('p', { className: 'dpt-cc-note' }, t('briefSetQuestion') + ' ' + item.text) : null,
+        h('div', { className: 'dpt-cc-actions' },
+          h('button', { type: 'button', className: 'dpt-cc-btn', 'data-primary': '', disabled: busy, onClick: reload }, t('briefDegradedRefresh')),
+          failed ? h('span', { className: 'dpt-cc-note' }, t('briefDegradedFailed')) : null)));
+  }
+
+  const rowFor = (state, anchor) => state?.versions?.find(version => String(version.anchor ?? version.rev) === anchor);
+
+  // Remount local state when navigating. A late HTTP response belongs to
+  // exactly one session and one timeline node.
+  function BriefInline(props) {
+    return h(BriefNode, { ...props, key: JSON.stringify([props.sessionId, props.anchor]) });
+  }
+
+  function BriefNode({ anchor, sessionId, useProjection, run, form, t, node }) {
+    const projected = projectionValue(useProjection, 'deepPtcBrief');
+    const payload = node?.data?.payload;
+    const [fetched, setFetched] = React.useState(undefined);
+    const live = rowFor(projected, anchor);
+    const caughtUp = fetched && (projected?.rev > fetched.rev ||
+      (projected?.rev === fetched.rev && live?.rev >= rowFor(fetched, anchor)?.rev));
+    const state = fetched && !caughtUp ? fetched : projected;
     const enabled = useFormValue(form, 'taskBrief') !== false;
     const [manage, setManage] = React.useState(false);
-    const row = state?.versions?.find(version => String(version.anchor ?? version.rev) === anchor);
-    if (!enabled || !row || state.delegated) return null;
+    const row = rowFor(state, anchor);
+    // Opt-in diagnostics for delayed host projections. Never log the card,
+    // session identifier, user input or the contents of a refresh response.
+    React.useEffect(() => {
+      if (globalThis.deepPtcCardTrace === true) console.debug('[deep-ptc] brief', {
+        at: Date.now(), seq: node?.anchorSeq, eventRev: payload?.rev,
+        liveRev: live?.rev, refreshed: !!fetched, selectedRev: row?.rev,
+      });
+    }, [node?.anchorSeq, payload?.rev, live?.rev, fetched, row?.rev]);
+    React.useEffect(() => {
+      if (caughtUp) setFetched(undefined);
+    }, [caughtUp]);
+    if (!enabled || projected?.delegated || state?.delegated) return null;
+    if (!row || row.rev < payload?.rev) {
+      // The projection never delivered this record: render what the record itself says, and let a
+      // refresh replace it with the current brief (#69).
+      if (!payload || payload.settled) return null;
+      return h(DegradedCard, { key: payload.rev, payload, sessionId, t, refresh: view =>
+        setFetched(prior => prior?.rev > view.rev ? prior : view) });
+    }
     if (row.completed) return h(CompletedReceipt, { row, sessionId, t });
+    if (row.change) return h(ChangeCard, { key: row.change.id + ':' + row.rev, row, state, sessionId, run, t });
     if (!row.round) return h(SnapshotRow, { row, t });
     const latest = row === state.versions.at(-1);
     return h(React.Fragment, null,
-      h(ReviewRound, { key: row.anchor, row, state, run, t }),
+      h(ReviewRound, { key: row.anchor, row, state, sessionId, run, t }),
       latest && row.settled && itemsOf(state).length > 0 && !state.revising ? h('details', { className: 'dpt-tb-manage', onToggle: event => setManage(event.currentTarget.open) },
         h('summary', null, t('briefManage')), manage ? h(BriefCard, { state, run, t }) : null) : null);
   }
@@ -377,5 +538,5 @@ export function createTaskBrief({ React, h, tf, commandError, projectionValue, u
         : h('p', { className: 'dpt-pv-empty-line' }, t('briefNoTask')));
   }
 
-  return { BRIEF_COMMAND_NAME, runBriefCommand, BriefInline, BriefProjectSection, TaskDock };
+  return { BRIEF_COMMAND_NAME, runBriefCommand, BriefInline, BriefProjectSection, TaskDock, briefNodePayload };
 }

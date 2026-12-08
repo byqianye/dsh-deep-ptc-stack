@@ -6,12 +6,12 @@
 
 - 预设 id：`deep-ptc-stack`
 - 显示名：`深度PTC模式 (Stack)` —— `(Stack)` 后缀是共存标记，见「与旧包的共存」
-- 骨架：deep-ptc 的**运行时派生**引擎，当前对齐上游 **2.6.9**；宿主升级，预设跟着变
+- 骨架：deep-ptc 的**运行时派生**引擎，当前对齐上游 **2.8.1**；宿主升级，预设跟着变
 - 技能：29 个 st-* 逐字内置，**按需经路由加载**，不预载进上下文
 
-> 当前版本 **2.6.9**，验证基准宿主 **DSH Desktop 0.2.2-rc.5**。
-> 本轮同步了 deep-ptc-mode **2.6.6 → 2.6.9** 与 dsh-stack **0.3.4**，
-> 四代上游能力全部并入，见「本轮同步了什么」。
+> 当前版本 **2.8.1**，验证基准宿主 **DSH Desktop 0.2.2-rc.5**。
+> 本轮同步了 deep-ptc-mode **2.6.9 → 2.8.1**（125 个上游提交，另含独立的 `tui/` 子包）
+> 与 dsh-stack **0.3.4**；技能侧本轮无变化，见「本轮同步了什么」。
 
 ## 上游参考
 
@@ -20,7 +20,7 @@
 
 | 上游仓库 | 本包采用的版本 | 上游当前最新 | 版权 | 在本包里的角色 |
 |---|---|---|---|---|
-| [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) | **2.6.9** | 2.6.9 | Copyright (c) 2026 lishize20040802-rgb | **骨架**：`lib/` 的大部分——运行时派生引擎、执行环境、工具协作层、可达性守卫、对话卡片、项目卡片、侧边面板 |
+| [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) | **2.8.1** | 2.8.1 | Copyright (c) 2026 lishize20040802-rgb | **骨架**：`lib/` 的大部分——运行时派生引擎、执行环境、工具协作层、可达性守卫、对话卡片、项目卡片、侧边面板 |
 | [58fly/dsh-stack](https://github.com/58fly/dsh-stack) | **0.3.4** | 0.3.4 | Copyright (c) 2026 sunjingzhi | `skills/` 的 29 个 st-* 技能正文、`lib/stack-loop.mjs`、`lib/guard-lifecycle.mjs`、卸载守卫 |
 | [aicodeking/deepseek-stack](https://github.com/aicodeking/deepseek-stack) | 最初来源 | — | Copyright (c) 2026 AICodeKing | 上述 29 个技能正文的最初来源（经 dsh-stack 中转） |
 
