@@ -45,17 +45,18 @@
 |---|---|---|---|
 | `lib/model.mjs` `PRESET_META` | `id: 'deep-ptc'`，名字取快照 | `id: 'deep-ptc-stack'`，`name: '深度PTC模式 (Stack)'`，`order: 7` | 融合后是第三个预设，复用任一 id 会让宿主按 `Duplicate agent preset` 拒绝 |
 | `lib/persona.mjs` | 两包各有一份人格 | **新文件**，C1–C5 显式改写 | `persona.prefix` 是覆盖语义，两份不能叠加；语义冲突必须改写，不能只排序 |
-| `lib/model.mjs` `deriveDeepPtc` | 只做环境/守卫/包装 | **加四处**：技能根、目录上限、收尾守卫、压缩换行 | 见 README「四处融合扩展」 |
+| `lib/model.mjs` `deriveDeepPtc` | 只做环境/守卫/包装 | **加四处**：技能根、目录上限、收尾守卫（新增一行）、压缩换行 | 见 README「四处融合扩展」。前三处改已有行，收尾守卫是新增行；官方 `tool-skill` 行的 400 因该行被禁用而不生效，实际上限在 `lib/skill-catalog.mjs` |
 | `lib/stack-loop.mjs` `analyzeTurn` | 只读 `tool/call` + `tool/result` | **加 `tool/ptc-dispatch[-start]` 分支**，按根层计数，按 `event.seq` 排序 | PTC 下模型只调 `run_code`，不适配则两条规则静默失效 |
 | `lib/stack-loop.mjs` `targetsOf` | 只接受 JSON 字符串 | 同时接受已解析对象 | `tool/ptc-dispatch` 的 `arguments` 是对象，`tool/call` 是字符串 |
+| `lib/stack-loop.mjs` 结果判定 | `exit code:\s*(?!0\])` 的 lookahead 可回退；结构化结果只按 `isError` 判断 | **退出码改为捕获组比对**；结构化结果按 `exitCode`/`kind`/`timedOut`/`aborted`/`stopped`/`signal` 判定，**缺状态视为未知而非通过**；`dispatch-start` 也保存 `arguments`，结算不带参数时回落 | 带空格的 `[exit code: 0]` 曾被判成失败；`promoted`、后台任务与非零退出曾被当作验证通过 |
+| `lib/stack-loop.mjs` 失败归因 | 只数末尾连续失败就提示「同一修法」 | 追加 `repeatedIdea`：工具、命令与目标全同才说同一修法，否则只说连续失败 | 两个互不相关的失败曾被归到同一个修法上 |
 | `cordis.patch.yml` | deep-ptc 只有 settings 行 | 加卸载守卫行 | deep-ptc 原本没有这个守卫，停用插件会让整个应用新建不了会话 |
-| `lib/uninstall-guard.mjs` | `presetId: 'dsh-stack'` | `'deep-ptc-stack'` | 同上，常量不换会去收别人的指针 |
+| `lib/uninstall-guard/index.mjs` | `presetId: 'dsh-stack'` | `'deep-ptc-stack'` | 同上，常量不换会去收别人的指针。守卫单独放子目录，保证客户端包只有一个来源 |
 | `scripts/audit-conflicts.mjs` | — | **新文件** | 把「不与已装插件冲突」变成可复核清单 |
 | `scripts/link-host.mjs` | — | **新文件**（2.6.6） | 测试需要把宿主 `@deepseek-ai/*` 链进本仓库；手工链接在宿主升级后会全部悬空 |
 | `lib/approval-jobs.mjs` `watch()` | `let watching = false` | **`WeakSet` 按 ctx 绑定** | 宿主重挂上下文后旧的 `on` 已失效，单靠布尔会让新上下文永远不再订阅 |
-| `lib/model.mjs` 四处扩展 | 只做环境/守卫/包装 | **技能根、目录上限、收尾守卫、压缩换行** | 见 README「四处融合扩展」 |
 | `lib/creative-state.mjs` `lib/project-access.mjs` | — | 上游 2.6.9 新增，本包原样保留 | 会话级创造模式与项目卡作用范围 |
-| `test/fusion.test.mjs` `test/stack-loop.test.mjs` `test/uninstall-guard.test.mjs` | — | **新文件** | 锁住上面每一条改动 |
+| `test/fusion.test.mjs` `test/stack-loop.test.mjs` `test/uninstall-guard.test.mjs` `test/skill-catalog-truncation.test.mjs` | — | **新文件** | 锁住上面每一条改动。`stack-loop` 共 24 项（新增 11 条结果判定与归因反例）；`skill-catalog-truncation` 覆盖 499/500/501 三档 |
 
 ## 为什么不做 GitHub fork
 
@@ -66,15 +67,45 @@
 
 ## 上游跟进
 
-- **deep-ptc 侧**：`lib/` 的大部分可以整体 `rsync` 覆盖回来，只需重跑**一次**改名
-  （`dsh-deep-ptc-mode` → `dsh-deep-ptc-stack`）并保留本包的 `persona.mjs`、
-  `stack-loop.mjs`、四处扩展与卸载守卫。四处扩展在 `model.mjs` 里是独立代码块，
-  带 `── ①② ... ──` 与 `── ④ ... ──` 注释分隔，覆盖后 grep 这两处即可确认还在。
-- **dsh-stack 侧**：`skills/` 与三个守卫文件都是逐字搬迁，`rsync` 覆盖即可；
-  唯一必须重做的是 `stack-loop.mjs` 的 `analyzeTurn` 改动（同样带注释块标记）。
+覆盖式同步只有一句要求：**先列保留清单，再 `rsync`，最后逐项确认还在**。注释标记能
+查到的部分靠 grep；查不到的（客户端包、审批 watcher、技能目录、卸载守卫）必须单独核对，
+否则一次「看起来干净」的覆盖会静默丢掉这些改动。
+
+### deep-ptc 侧（`lib/` 大部分）
+
+`rsync` 覆盖回来后要逐项确认的完整清单：
+
+| 项 | 位置 | 覆盖后的表现 | 确认方法 |
+|---|---|---|---|
+| 改名 | 全仓库 | 回到上游包名与新预设名 | `grep -rn 'dsh-deep-ptc-mode' lib scripts cordis.patch.yml`，只应剩来源说明 |
+| 预设元数据 | `lib/model.mjs` `PRESET_META` | 预设 id、显示名、`order` 复位 | `npm run check` 的预设身份断言 |
+| 融合人格 | `lib/persona.mjs` | C1–C5 改写丢失 | `node --test test/fusion.test.mjs` |
+| 技能根与目录上限 | `lib/model.mjs` 第 470 行 `── ①② ──` 代码块 | 两处一并丢失 | `grep -n '── ①②' lib/model.mjs` |
+| 压缩换行 | `lib/model.mjs` 第 500 行 `── ④ ──` 代码块 | 退回 `compaction-basic` | `grep -n '── ④' lib/model.mjs` |
+| 收尾守卫行 | `lib/model.mjs` `options.stackLoop` 分支（新增行，无注释块） | 派生结果里不再追加 `stack-loop` | `grep -n 'stack-loop' lib/model.mjs` |
+| 轮次守卫 | `lib/stack-loop.mjs` | 派发适配、结果判定、失败归因全丢 | `node --test test/stack-loop.test.mjs`（24 项） |
+| 技能目录 | `lib/skill-catalog.mjs`、`lib/skill-manager.mjs`、`lib/skill-catalog-history.mjs` | 截断标识与 digest 盐丢失 | `node --test test/skill-catalog-truncation.test.mjs` |
+| 审批 watcher | `lib/approval-jobs.mjs` | `WeakSet` 按 ctx 绑定退回布尔 | `node --test test/approval-jobs.test.mjs` |
+| 预设身份兼容 | `lib/preset-compat.mjs` | 外部插件按 id 设闸时失明 | `node scripts/check-preset-identity.mjs` |
+| 卸载守卫 | `lib/uninstall-guard/index.mjs`、`lib/guard-lifecycle.mjs` | 常量回到上游，去收别人的指针 | `node --test test/uninstall-guard.test.mjs`；路径是子目录，不是 `lib/uninstall-guard.mjs` |
+| 本包自建工具 | `scripts/link-host.mjs`、`scripts/audit-conflicts.mjs`、`scripts/prepublish-check.mjs`、`scripts/check-preset-identity.mjs` | 文件消失 | `ls scripts/` 逐项点名 |
+| 客户端半边 | `src/client/*.js` → `lib/client.js` | 上游没有这半边 | `node scripts/build-client.mjs --check` |
+
+### dsh-stack 侧（`skills/` 与守卫）
+
+- `skills/` 的 29 个目录逐字搬迁，`rsync` 覆盖即可。
+- `lib/guard-lifecycle.mjs` 只改常量，覆盖后重跑 `test/uninstall-guard.test.mjs`。
+- `lib/stack-loop.mjs` **不能直接覆盖**：`analyzeTurn` 的派发适配、结果判定与失败归因
+  都是本包的，覆盖前先留存，覆盖后按上表重新应用并用 24 项回归确认。
 - 上游若改了 `skills/` 的技能名，本包需要同步——否则与 dsh-stack 并装时
   nearest-layer-wins 会让其中一边的版本被盖掉。
-- 每轮同步后跑 `npm run check && npm test`，并更新本表与 `compatibility.json`。
+
+### 每轮同步的验收
+
+1. `npm run check` —— 派生结果与 pinned fixture 一致。
+2. `npm test` —— 530 项，529 通过、1 跳过、0 失败。
+3. `npm run prepublish:check` —— `files` / `exports` / 私有路径 / 技能目录形状。
+4. 更新本文件的版本表、`compatibility.json` 与 `CHANGELOG.md`。
 
 ## 维护者与贡献
 

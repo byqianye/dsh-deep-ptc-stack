@@ -94,10 +94,18 @@
 
 ## 安装与启用
 
+本包**尚未发布到公开 npm**：`registry.npmjs.org/dsh-deep-ptc-stack` 返回 404，GitHub 的
+releases 与 tags 也都是空的。所以下面两条是**实际可走通**的路径，按包名安装会失败。
+
 ```bash
-# 从插件页安装
-plugin_manager({ action: "install_bundle", target: "dsh-deep-ptc-stack" })
+# A. 从本地目录安装（克隆或解压到任意目录后）
+plugin_manager({ action: "install_bundle", target: "/path/to/dsh-deep-ptc-stack" })
+
+# B. 从打包产物安装（npm pack 生成的 tgz）
+plugin_manager({ action: "install_bundle", target: "/path/to/dsh-deep-ptc-stack-2.6.9.tgz" })
 ```
+
+打包前先跑 `npm run prepack`：它依次执行 `check`、全部测试与 `prepublish:check`。
 
 安装后**新建一个空会话**，在预设选择器里选「深度PTC模式 (Stack)」。
 已经在跑的会话保持它启动时的组合，不会中途切换。
@@ -108,14 +116,18 @@ plugin_manager({ action: "install_bundle", target: "dsh-deep-ptc-stack" })
 
 ## 四处融合扩展
 
-`deriveDeepPtc()` 在官方 PTC 组合之上做四件事，**每一件都改已有行，不新增复制行**：
+`deriveDeepPtc()` 在官方 PTC 组合之上做四件事：**前三件改已有行，第四件新增一行**（收尾守卫，见下）。
 
 1. **技能根** —— 把本包的 `skills/` 追加到官方 `skill-filesystem` 行的
    `customSkillDirs`，**增量**：项目根与用户自己的技能根都保留。官方行缺失时
    **只告警、不补行**——补出来的行会带默认 `includeDefaultRoots: true` 与宿主的默认
    `bundledSkillDir`，等于凭空挂一个部署默认根。
-2. **目录描述上限** —— `tool-skill.catalogDescriptionMaxLength = 400`。st-* 的
-   「Use when …」子句在描述**末尾**（最长 349 字符），再紧的上限会把路由信号切掉。
+2. **目录描述上限** —— 官方 `tool-skill` 行的 `catalogDescriptionMaxLength = 400`，但本包
+   **禁用了那一行**：模型看到的目录由 `lib/skill-manager.mjs` 自己生成，实际生效的是
+   `lib/skill-catalog.mjs` 的 `MAX_DESCRIPTION = 500`。st-* 的「Use when …」子句在描述
+   **末尾**（最长 349 字符），再紧的上限会把路由信号切掉。
+   同一文件的 `MAX_ENTRIES = 500` 是条目上限：超限时目录仍只列 500 条，但消息会写明
+   「Only the first 500 of N matching skills are listed here」，不再自称完整目录。
 3. **轮次收尾守卫** —— 追加一行 `stack-loop`。它与可达性守卫并存：那个在工具执行中拦单次
    调用，这个在回合结束时把「改完没验证」打回继续。
 4. **压缩换行** —— 把 `compaction-basic` 换成 `dsh-live-compact`。后者的接管判断依赖一个
@@ -143,7 +155,7 @@ plugin_manager({ action: "install_bundle", target: "dsh-deep-ptc-stack" })
 
 ## 技能策略
 
-- 技能**正文永不进上下文**。只注入 29 行摘要（约 1.7k tokens 的固定前缀）。
+- 技能**正文不进上下文，直到被加载**：自动目录只注入摘要，正文按需取。本包的 29 个技能占其中 29 行（约 1.7k tokens）。
 - 模型调 `skill({ name })` 按需加载**一个**正文。
 - 路由：需要 st-* 之外的能力时先走 `st-skill-router`，它把请求映射到唯一模块，
   你只读那个 `GUIDE.md`；新增或合并技能走 `st-skill-governance`。
@@ -240,7 +252,7 @@ npm version patch && npm publish
 npm install                # 依赖：js-yaml；dev：react / react-test-renderer / schemastery
 
 npm run link:host          # 把已安装宿主的 @deepseek-ai/* 链进本仓库 node_modules
-npm test                   # 509 项（508 通过、1 跳过）
+npm test                   # 530 项（529 通过、1 跳过）
 npm run check              # 派生自检 + 快照与 fixture 一致性
 npm run audit:conflicts    # 与已装插件的冲突清单
 npm run prepublish:check   # 打包前的 files / exports / 私有路径检查
@@ -308,7 +320,7 @@ node scripts/check-preset-identity.mjs       # 预设身份兼容层
 发布前必须全绿（`prepack` 会自动跑 check 与 test）：
 
 1. `npm run check` —— 派生结果与 pinned fixture 一致、快照同步、源码形状正确。
-2. `npm test` —— 509 项。
+2. `npm test` —— 530 项。
 3. `npm run prepublish:check` —— `files` / `exports` / 私有路径 / 技能目录形状。
 4. `npm run audit:conflicts` —— 与已装插件无阻断冲突。
 5. 同步更新 `CHANGELOG.md`、`NOTICE.md` 的版本表与本文档的「版本状态」。

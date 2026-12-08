@@ -174,3 +174,140 @@ test('background and promoted shell jobs do not count as successful checks', () 
   assert.equal(analyzeTurn(background, 1, MUTATIONS, CHECKS).evidenceMissing, true)
   assert.equal(analyzeTurn(promoted, 1, MUTATIONS, CHECKS).evidenceMissing, true)
 })
+
+/** Run the stop hook once over one turn and collect the steers it produced. */
+function collect(events, config = {}) {
+  let stop
+  const steers = []
+  apply({ on: (name, handler) => { if (name === 'agent/turn-stopping') stop = handler }, logger: { warn() {} } }, config)
+  stop({ agent: {
+    session: { id: 'session-collect', header: {}, snapshotEvents: () => events },
+    steer: message => steers.push(message),
+  }, turn: 1 })
+  return steers
+}
+
+test('a zero exit code carrying a space is a successful check', () => {
+  const events = [
+    dispatch(1, 'edit', { args: { file_path: 'lib/a.mjs' } }),
+    dispatch(2, 'bash', { args: { command: 'node --test' }, content: [{ type: 'text', text: 'all 12 pass\n[exit code: 0]' }] }),
+  ]
+  const result = analyzeTurn(events, 1, MUTATIONS, CHECKS)
+  assert.equal(result.evidenceMissing, false, 'a spaced zero must count as a pass')
+  assert.equal(result.failStreak, 0)
+})
+
+test('a zero exit code without a space is a successful check too', () => {
+  const events = [
+    dispatch(1, 'edit', { args: { file_path: 'lib/a.mjs' } }),
+    dispatch(2, 'bash', { args: { command: 'node --test' }, content: '[exit code:0]' }),
+  ]
+  assert.equal(analyzeTurn(events, 1, MUTATIONS, CHECKS).evidenceMissing, false)
+})
+
+test('a non-zero exit code stays a failed check however it is spaced', () => {
+  for (const marker of ['[exit code: 1]', '[exit code:1]', '[exit code: 2]']) {
+    const events = [
+      dispatch(1, 'edit', { args: { file_path: 'lib/a.mjs' } }),
+      dispatch(2, 'bash', { args: { command: 'node --test' }, content: marker }),
+    ]
+    assert.equal(analyzeTurn(events, 1, MUTATIONS, CHECKS).evidenceMissing, true, marker)
+  }
+})
+
+test('structured results are judged by status, and only an explicit zero proves a pass', () => {
+  const cases = [
+    [{ kind: 'foreground', exitCode: 0 }, false, 'an explicit zero proves the check'],
+    [{ exitCode: 0 }, false, 'a bare zero status proves the check'],
+    [{ kind: 'foreground', exitCode: 1 }, true, 'a non-zero exit'],
+    [{ exitCode: 2 }, true, 'a non-zero exit without kind'],
+    [{ kind: 'foreground' }, true, 'a missing status is unknown, not a pass'],
+    [{ kind: 'foreground', exitCode: null }, true, 'a null status is unknown, not a pass'],
+    [{ kind: 'promoted', timeoutMs: 30000 }, true, 'a promoted job has not finished'],
+    [{ kind: 'background', jobId: 'bash-1' }, true, 'a background job has not finished'],
+    [{ kind: 'foreground', exitCode: 0, timedOut: true }, true, 'a timeout'],
+    [{ kind: 'foreground', exitCode: 0, aborted: true }, true, 'an abort'],
+    [{ kind: 'foreground', exitCode: 0, stopped: 'cancelled' }, true, 'a cancellation'],
+    [{ kind: 'foreground', exitCode: 0, signal: 'SIGINT' }, true, 'a signal'],
+    [{ kind: 'foreground', exitCode: 0, signal: null }, false, 'no signal is a clean finish'],
+    [{ kind: 'foreground', exitCode: 0, sandbox: { denied: true } }, true, 'a denied sandbox'],
+  ]
+  for (const [content, evidenceMissing, label] of cases) {
+    const events = [
+      dispatch(1, 'edit', { args: { file_path: 'lib/a.mjs' } }),
+      dispatch(2, 'bash', { args: { command: 'npm test' }, content }),
+    ]
+    assert.equal(analyzeTurn(events, 1, MUTATIONS, CHECKS).evidenceMissing, evidenceMissing, label)
+  }
+})
+
+test('a structured result arriving as a JSON text block is read the same way', () => {
+  const events = [
+    dispatch(1, 'edit', { args: { file_path: 'lib/a.mjs' } }),
+    dispatch(2, 'bash', { args: { command: 'npm test' }, content: [{ type: 'text', text: JSON.stringify({ kind: 'foreground', exitCode: 1 }) }] }),
+  ]
+  assert.equal(analyzeTurn(events, 1, MUTATIONS, CHECKS).evidenceMissing, true)
+})
+
+test('unrelated JSON printed by a command is not mistaken for a result object', () => {
+  const events = [
+    dispatch(1, 'edit', { args: { file_path: 'lib/a.mjs' } }),
+    dispatch(2, 'bash', { args: { command: 'cat package.json' }, content: [{ type: 'text', text: '{"name":"x","scripts":{"test":"node --test"}}\n[exit code: 0]' }] }),
+  ]
+  assert.equal(analyzeTurn(events, 1, MUTATIONS, CHECKS).evidenceMissing, false)
+})
+
+test('a background dispatch stays unfinished when only the start event carries the flag', () => {
+  const events = [
+    dispatch(1, 'edit', { args: { file_path: 'lib/a.mjs' }, sub: 'call-1:ptc:1' }),
+    start(2, 'bash', { args: { command: 'npm test', run_in_background: true }, sub: 'call-1:ptc:2' }),
+    // The settle event repeats neither the flag nor the arguments.
+    dispatch(3, 'bash', { content: 'started job-7', args: {}, sub: 'call-1:ptc:2' }),
+  ]
+  assert.equal(analyzeTurn(events, 1, MUTATIONS, CHECKS).evidenceMissing, true, 'the background flag must survive to the settle event')
+})
+
+test('two unrelated failures report a streak, not one shared fix', () => {
+  const events = [
+    dispatch(1, 'bash', { args: { command: 'npm run build' }, isError: true }),
+    dispatch(2, 'bash', { args: { command: 'cargo test' }, isError: true }),
+  ]
+  assert.equal(analyzeTurn(events, 1, MUTATIONS, CHECKS).repeatedIdea, false)
+  const steers = collect(events)
+  assert.equal(steers.length, 1)
+  assert.match(steers[0].content[0].text, /failed in a row/u)
+  assert.doesNotMatch(steers[0].content[0].text, /the same fix/u, 'unrelated failures must not be blamed on one fix')
+})
+
+test('a repeated identical failure does name the shared fix', () => {
+  const events = [
+    dispatch(1, 'bash', { args: { command: 'npm test' }, isError: true }),
+    dispatch(2, 'bash', { args: { command: 'npm test' }, isError: true }),
+  ]
+  assert.equal(analyzeTurn(events, 1, MUTATIONS, CHECKS).repeatedIdea, true)
+  const steers = collect(events)
+  assert.equal(steers.length, 1)
+  assert.match(steers[0].content[0].text, /the same fix/u)
+})
+
+test('a documentation-only edit is still exempt from the evidence rule', () => {
+  const events = [dispatch(1, 'edit', { args: { file_path: 'docs/guide.md' } })]
+  assert.equal(collect(events).length, 0)
+})
+
+test('the nudge budget stops at two per turn', () => {
+  const events = [dispatch(1, 'edit', { args: { file_path: 'lib/a.mjs' } })]
+  const steers = []
+  let stop
+  apply({ on: (name, handler) => { if (name === 'agent/turn-stopping') stop = handler }, logger: { warn() {} } }, {})
+  const agent = {
+    session: { id: 'session-budget', header: {}, snapshotEvents: () => events },
+    steer: () => steers.push(1),
+  }
+  stop({ agent, turn: 1 })
+  events.push(dispatch(2, 'edit', { args: { file_path: 'lib/b.mjs' } }))
+  stop({ agent, turn: 1 })
+  events.push(dispatch(3, 'edit', { args: { file_path: 'lib/c.mjs' } }))
+  stop({ agent, turn: 1 })
+  assert.equal(steers.length, 2, 'the budget is two nudges per turn')
+})

@@ -232,3 +232,32 @@ test('the local renderer matches the host frame and the name grammar', () => {
   assert.match(text, /<skill_instructions>\n# body\n<\/skill_instructions>/u);
   assert.match(renderSkillContent({ name: 'x', provider: 'p', content: 'b', resourceBase: { kind: 'opaque', description: 'd' } }), /Resources for this skill: d/u);
 });
+
+test('a catalog past the entry cap publishes the cap instead of claiming completeness', async () => {
+  const skills = Array.from({ length: 501 }, (_, index) => ({
+    name: 'skill-' + String(index).padStart(3, '0'),
+    description: 'description ' + index,
+    provider: 'filesystem', source: 'bundled', modelInvocable: true, userInvocable: true, content: '# x',
+  }));
+  const host = setup({ skills });
+  const first = await host.preStep();
+  const catalog = catalogMessageOf(first.messages);
+  assert.ok(catalog, 'a catalog message is published');
+  assert.equal(catalog.message.source.truncated, true);
+  assert.match(catalog.message.content[0].text, /Only the first 500 of 501/u);
+  assert.doesNotMatch(catalog.message.content[0].text, /This complete catalog/u);
+});
+
+test('a catalog exactly at the cap still claims completeness', async () => {
+  const skills = Array.from({ length: 500 }, (_, index) => ({
+    name: 'skill-' + String(index).padStart(3, '0'),
+    description: 'description ' + index,
+    provider: 'filesystem', source: 'bundled', modelInvocable: true, userInvocable: true, content: '# x',
+  }));
+  const host = setup({ skills });
+  const first = await host.preStep();
+  const catalog = catalogMessageOf(first.messages);
+  assert.ok(catalog);
+  assert.equal(catalog.message.source.truncated, undefined);
+  assert.doesNotMatch(catalog.message.content[0].text, /capped/u);
+});

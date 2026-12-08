@@ -15,8 +15,8 @@ Fuses the **runtime derivation engine** of
 
 > Current version **2.6.9**, verified against **DSH Desktop 0.2.2-rc.5**.
 > This round merged deep-ptc-mode **2.6.6 → 2.6.9** and dsh-stack **0.3.4**; see "What this round merged".
-> This is a maintenance release with no runtime behavior change; the gap to the newest
-> upstream releases is listed in the next section.
+> This round is **not** behavior-neutral: the turn-ending guard now classifies shell results
+> correctly and the skill catalog states its entry cap. Details in NOTICE.md and CHANGELOG.md.
 
 ## Upstream
 
@@ -65,9 +65,18 @@ capability that is hardest to replace.
 
 ## Install
 
+This package is **not published to the public npm registry**: `registry.npmjs.org/dsh-deep-ptc-stack`
+returns 404 and the GitHub releases and tags are empty. These are the two paths that work:
+
 ```bash
-plugin_manager({ action: "install_bundle", target: "dsh-deep-ptc-stack" })
+# A. from a local directory (clone or unpack anywhere)
+plugin_manager({ action: "install_bundle", target: "/path/to/dsh-deep-ptc-stack" })
+
+# B. from a packed tarball (npm pack)
+plugin_manager({ action: "install_bundle", target: "/path/to/dsh-deep-ptc-stack-2.6.9.tgz" })
 ```
+
+Run `npm run prepack` when packing: it runs `check`, the full suite and `prepublish:check`.
 
 After installing, **create a new empty session** and pick “深度PTC模式 (Stack)” in the selector.
 Sessions already running keep the composition they started with; they do not switch.
@@ -80,16 +89,21 @@ show two identically named entries. Once the old package is removed, change
 ## The four fusion extensions
 
 `deriveDeepPtc()` does four things on top of the official PTC composition.
-**Every one of them changes an existing row; none adds a copy.**
+**The first three change an existing row; the fourth appends one new row** (the turn-ending guard).
 
 1. **Skill root** — appends this package's `skills/` to `customSkillDirs` on the official
    `skill-filesystem` row. Rank 300, **additive**: the project roots (100/200) and the user's
    own skill roots (400/500) stay. When the official row is missing it **warns instead of
    pushing a row** — a pushed row would carry the default `includeDefaultRoots: true` and the
    host's default `bundledSkillDir`, mounting a deployment default root out of nowhere.
-2. **Catalog description cap** — `tool-skill.catalogDescriptionMaxLength = 400`.
-   The st-* “Use when …” clause sits at the **end** of the description (349 characters at
-   most), so a tighter cap would cut off the routing signal.
+2. **Catalog description cap** — the official `tool-skill` row carries
+   `catalogDescriptionMaxLength = 400`, but this package **disables that row**: the catalog the
+   model sees is produced by `lib/skill-manager.mjs`, so the cap that applies is
+   `MAX_DESCRIPTION = 500` in `lib/skill-catalog.mjs`. The st-* “Use when …” clause sits at the
+   **end** of the description (349 characters at most), so a tighter cap would cut off the routing
+   signal. `MAX_ENTRIES = 500` in the same file caps the entry count: past it the catalog still
+   lists 500 entries, but the message states “Only the first 500 of N matching skills are
+   listed” instead of calling itself complete.
 3. **Turn-ending guard** — appends one `stack-loop` row. It co-exists with the reachability
    guard: that one blocks a single call during tool execution, this one bounces an unverified
    edit at the end of the turn.
@@ -115,8 +129,9 @@ show two identically named entries. Once the old package is removed, change
 
 ## Skill strategy
 
-- Skill **bodies never enter the context**. Only 29 one-line summaries are injected (a fixed
-  prefix of roughly 1.7k tokens).
+- Skill **bodies stay out of the context until loaded**: the automatic catalog injects
+  summaries only, and a body is fetched on demand. This package's 29 skills account for 29 of
+  those lines (a fixed prefix of roughly 1.7k tokens).
 - The model calls `skill({ name })` to load **one** body on demand.
 - Routing: when a request needs a capability outside st-*, go through `st-skill-router` first;
   it maps the request to exactly one module and you read only that `GUIDE.md`. Adding or
@@ -195,7 +210,7 @@ On a normal exit all three are present and it does not change a single byte.
 npm install                # runtime: js-yaml; dev: react / react-test-renderer / schemastery
 
 npm run link:host          # link the installed host's @deepseek-ai/* into this repo
-npm test                   # 509 cases (508 pass, 1 skipped)
+npm test                   # 530 cases (529 pass, 1 skipped)
 npm run check              # derivation self-check + source shape
 npm run audit:conflicts    # conflict list against installed plugins
 npm run prepublish:check   # files / exports / private-path checks before packing
