@@ -8,27 +8,27 @@
 
 | 上游仓库 | 本包采用的版本 | 上游当前最新 | 版权 | 在本包里的角色 |
 |---|---|---|---|---|
-| [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) | **2.8.1** | 2.8.1 | Copyright (c) 2026 lishize20040802-rgb | **骨架**：`lib/` 的大部分——运行时派生引擎、执行环境、工具协作层、可达性守卫、对话卡片、项目卡片、侧边面板 |
-| [58fly/dsh-stack](https://github.com/58fly/dsh-stack) | **0.3.4** | 0.3.4 | Copyright (c) 2026 sunjingzhi | `skills/` 的 29 个 st-* 技能正文、`lib/stack-loop.mjs`、`lib/guard-lifecycle.mjs`、卸载守卫 |
+| [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) | **2.9.1** | 2.9.1 | Copyright (c) 2026 lishize20040802-rgb | **骨架**：`lib/` 的大部分——运行时派生引擎、执行环境、工具协作层、可达性守卫、对话卡片、项目卡片、侧边面板 |
+| [58fly/dsh-stack](https://github.com/58fly/dsh-stack) | **0.3.5** | 0.3.5 | Copyright (c) 2026 sunjingzhi | `skills/` 的 29 个 st-* 技能正文、`lib/stack-loop.mjs`、`lib/guard-lifecycle.mjs`、卸载守卫 |
 | [aicodeking/deepseek-stack](https://github.com/aicodeking/deepseek-stack) | 最初来源 | — | Copyright (c) 2026 AICodeKing | 上述 29 个技能正文的最初来源（经 dsh-stack 中转） |
 
 三个上游均为 MIT License。本包自己的修改同样以 MIT 发布，完整文本见 [LICENSE](LICENSE)。
 
-## 版本状态（2.8.1 发布时）
+## 版本状态（2.9.1 · 2026-12-14）
 
-本包骨架与 `skills/` 分别对齐 dsh-deep-ptc-mode **2.8.1** 与 dsh-stack **0.3.4**，
-**两侧均无落后**。2.8.1 一轮并入的上游内容（2.6.9 → 2.8.1，125 个提交）：
+本包骨架与 29 个 `st-*` 技能目录分别对齐 dsh-deep-ptc-mode **2.9.1** 与 dsh-stack **0.3.5**。
+本轮 dsh-stack 0.3.5 的差异集中在宿主 asar 发现与校验脚本；融合包已复核这些来源，运行时保留的 stack-loop、卸载守卫和技能正文没有变化。
 
 | 上游版本 | 内容 | 本包状态 |
 |---|---|---|
 | deep-ptc-mode 2.7.0–2.7.4 | 结构重构按职责拆分模块、契约快照校验、历史版本引用读取 | 已并入 |
 | deep-ptc-mode 2.7.5 | 提示词与卡片只在末尾追加、压缩时才重排，前缀缓存不再因改写失效 | 已并入 |
 | deep-ptc-mode 2.7.6–2.7.9 | 已确认任务的撤销/替换确认卡、直接消息结算卡片、深睡门禁与目标吊销 | 已并入 |
-| deep-ptc-mode 2.8.0–2.8.1 | 深睡规则在门禁期间保留、只有用户界面能结算卡片、等待中的卡片等待用户 | 已并入 |
-| deep-ptc-mode `tui/` | 独立的 `dsh-deep-ptc-tui` 终端包（2.8.1-tui），与本包同源不同壳 | 随仓库保留，主包不发布 |
-| dsh-stack 0.3.4 | 与 2.6.9 一轮相同，本轮无新提交 | 保持不变 |
+| deep-ptc-mode 2.9.0–2.9.1 | RC 0.3.0 迁移、任务暂停/取消、Deep Group 团队交接与前端任务卡更新 | 已并入 |
+| deep-ptc-mode `tui/` | 独立的 `dsh-deep-ptc-tui` 终端包（2.9.1-tui），与本包同源不同壳 | 随仓库保留，主包不发布 |
+| dsh-stack 0.3.5 | 宿主 asar 发现/校验脚本更新；29 个技能正文与 stack-loop 未变 | 已复核，融合包无需复制脚本 |
 
-同步方式见文末「上游跟进」。逐项改动与实测结果见 [CHANGELOG.md](CHANGELOG.md) 的 2.8.1 条目。
+同步方式见文末「上游跟进」。逐项改动与实测结果见 [CHANGELOG.md](CHANGELOG.md) 的 2.9.1 条目。
 
 ## 逐字未改的部分
 

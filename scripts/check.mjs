@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
-import { availableEnvironments, deriveDeepPtc, personaFrom, PRESET_META, presetDescription, SHELL_ROWS, STATUS_SEPARATOR, SHELL_TOOLS, walkRows } from '../lib/model.mjs';
-import { OFFICIAL_PACKAGE, OFFICIAL_PRESET_ID, parseOfficialPreset } from '../lib/upstream.mjs';
+import { availableEnvironments, deriveDeepPtc, personaFrom, PRESET_META, presetDescription, SHELL_ROWS, STATUS_SEPARATOR, SHELL_TOOLS, walkRows } from '../lib/preset/model.mjs';
+import { OFFICIAL_PACKAGE, OFFICIAL_PRESET_ID, parseOfficialPreset } from '../lib/preset/upstream.mjs';
 
 const root = new URL('../', import.meta.url);
 export { parseOfficialPreset as parsePreset };
@@ -12,6 +12,7 @@ const isPersona = row => row.name === '@deepseek-ai/dsh-persona' || row.id === '
 const isShell = row => SHELL_ROWS.names.includes(row.name) || SHELL_ROWS.ids.includes(row.id);
 const isWrapped = row => row.name === '@deepseek-ai/dsh-tool-jobs' || row.id === 'tool-jobs'
   || row.name === '@deepseek-ai/dsh-tool-ask-user' || row.id === 'tool-ask-user';
+const isGoal = row => ['command-goal', 'tool-goal'].includes(row.id) || ['@deepseek-ai/dsh-command-goal', '@deepseek-ai/dsh-tool-goal'].includes(row.name);
 
 function flatten(rows) {
   const all = [];
@@ -29,7 +30,7 @@ export function requiredPeerPackages() {
   const packages = new Set([OFFICIAL_PACKAGE]);
   const patterns = [
     /\bfrom\s+['"](@deepseek-ai\/[^'"]+)['"]/gu,
-    /\bimport\s*\(\s*['"](@deepseek-ai\/[^'"]+)['"]\s*\)/gu,
+    /\b(?:import|importHost)\s*\(\s*['"](@deepseek-ai\/[^'"]+)['"]\s*\)/gu,
   ];
   // Recursive: a module in a folder under lib/ is host code too.
   for (const entry of readdirSync(new URL('lib/', root), { recursive: true })) {
@@ -120,8 +121,22 @@ export function assertDerivation(upstream, preset, { environment = 'wsl', wslDis
       assert.equal(engine.name, 'dsh-live-compact', 'compaction row loads dsh-live-compact');
       continue;
     }
+    if (isGoal(row)) {
+      // The task system replaces the official goal while it is on: the rows stay, disabled, so turning
+      // the task system off brings goal back.
+      const on = more.conversationCards !== false && more.questionCards !== false && more.taskSystem !== false;
+      const { disabled, ...rest } = derivedById.get(row.id) ?? {};
+      assert.deepEqual(rest, row, `official goal row ${row.id} keeps its declaration`);
+      assert.equal(disabled === true, on, `official goal row ${row.id} is ${on ? 'disabled for the task system' : 'enabled'}`);
+      assert.equal(derivedRows.some(item => item.name === 'dsh-deep-ptc-stack/task-tool'), on, 'the task tool row follows the task system');
+      continue;
+    }
     const candidate = derivedById.get(row.id) ?? derivedRows.find(item => item.name === row.name || item.config?.upstream === row.name);
     assert.ok(candidate, `official row ${row.id ?? row.name} is missing from the derived preset`);
+    if (row.name === '@deepseek-ai/dsh-tool-registry-ptc') {
+      assert.deepEqual(candidate, { ...row, name: 'dsh-deep-ptc-stack/ptc-root' });
+      continue;
+    }
     if (isWrapped(row)) {
       assert.match(candidate.name, /^dsh-deep-ptc-stack\//u);
       assert.equal(candidate.config?.upstream, row.name, `${row.id} loads the official module ${row.name}`);
@@ -157,8 +172,9 @@ export function assertDerivation(upstream, preset, { environment = 'wsl', wslDis
   for (const row of derivedRows) {
     if (typeof row.name !== 'string' || !row.name.startsWith('dsh-deep-ptc-stack/')) continue;
     const module = row.name.slice('dsh-deep-ptc-stack/'.length);
-    assert.ok(existsSync(new URL(`lib/${module}.mjs`, root)), `preset row ${row.id} names lib/${module}.mjs, which must exist`);
-    assert.equal(manifest.exports?.[`./${module}`], `./lib/${module}.mjs`, `preset row ${row.id} needs ${module} in package.json exports`);
+    const target = manifest.exports?.[`./${module}`];
+    assert.ok(typeof target === 'string' && target.startsWith('./lib/'), `preset row ${row.id} needs ${module} in package.json exports`);
+    assert.ok(existsSync(new URL(target, root)), `preset row ${row.id} names ${target}, which must exist`);
   }
   const guard = derivedRows.filter(row => row.name === 'dsh-deep-ptc-stack/guard');
   assert.equal(guard.length, 1, 'one reachability guard');
@@ -198,10 +214,12 @@ export function check(upstreamPath) {
   }
   const upstream = parseOfficialPreset(text.toString('utf8'));
   assert.equal(upstream.id, OFFICIAL_PRESET_ID);
-  const template = JSON.parse(readFileSync(new URL('lib/preset.json', root), 'utf8'));
-  assert.deepEqual(deriveDeepPtc(template, { environment: 'wsl', wslDistribution: '' }, 'win32').preset,
-    deriveDeepPtc(upstream, { environment: 'wsl', wslDistribution: '' }, 'win32').preset,
-    'bundled fallback snapshot is in sync with the pinned declaration');
+  if (upstreamPath === undefined) {
+    const template = JSON.parse(readFileSync(new URL('lib/preset/preset.json', root), 'utf8'));
+    assert.deepEqual(deriveDeepPtc(template, { environment: 'wsl', wslDistribution: '' }, 'win32').preset,
+      deriveDeepPtc(upstream, { environment: 'wsl', wslDistribution: '' }, 'win32').preset,
+      'bundled fallback snapshot is in sync with the pinned declaration');
+  }
 
   let environmentsChecked = 0;
   for (const platform of ['win32', 'darwin', 'linux']) {
@@ -218,7 +236,7 @@ export function check(upstreamPath) {
   }
   return {
     version: manifest.version,
-    verifiedUpstream: provenance.verifiedUpstream,
+    ...(upstreamPath === undefined ? { verifiedUpstream: provenance.verifiedUpstream } : { declaration: String(upstreamPath) }),
     officialTopLevelRows: upstream.plugins.length,
     personaWords: (personaFrom().prefix + ' ' + personaFrom().suffix).split(/\s+/u).length,
     environmentsChecked,

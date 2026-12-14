@@ -1,7 +1,7 @@
 // Settings → Deep PTC: the plugin manager card, and the settings page's three modules (basic, skills,
 // cards) with their sections: environment card, notices, appearance, capsule and panel placement,
 // diagnostics, the skill list and the card switches.
-export function createSettingsPage({ React, h, tf, appearancePlugin, getEffects, getEffectsChoice, subscribeEffects, toggleEffects, diagnostics, SkillSwitch, SoundSettings, useFormValue, allowedEnvironments, shellLabel, PLACEMENTS, LOCATIONS, BETTER, PANEL, usePanel, useCompactComposer, resolvePlacement }) {
+export function createSettingsPage({ React, h, tf, appearancePlugin, getEffects, getEffectsChoice, subscribeEffects, toggleEffects, diagnostics, SkillSwitch, skillSummary, SoundSettings, useFormValue, useFeatures, allowedEnvironments, shellLabel, PLACEMENTS, LOCATIONS, BETTER, PANEL, usePanel, useCompactComposer, resolvePlacement }) {
   function Card({ view, form, t }) {
     const subscribe = React.useCallback(listener => form.subscribe(listener), [form]);
     const read = React.useCallback(() => form.getSnapshot(), [form]);
@@ -110,8 +110,9 @@ export function createSettingsPage({ React, h, tf, appearancePlugin, getEffects,
 
   // One switch row shared by the basic and cards modules. It owns its write and its error line, so a
   // rejected save never hides the rest of the panel.
-  function ToggleRow({ form, t, setting, labelKey, hintKey }) {
-    const on = useFormValue(form, setting) !== false;
+  function ToggleRow({ form, t, setting, labelKey, hintKey, on: shown, locked = false }) {
+    const stored = useFormValue(form, setting) !== false;
+    const on = shown ?? stored;
     const [failed, setFailed] = React.useState(false);
     const writable = form?.getSnapshot?.()?.writable !== false && form !== undefined;
     async function set(value) {
@@ -124,7 +125,7 @@ export function createSettingsPage({ React, h, tf, appearancePlugin, getEffects,
     }
     return h('div', { className: 'dpt-side-section' },
       h('div', { className: 'dpt-side-label' }, h('span', null, t(labelKey)),
-        h(SkillSwitch, { on, label: t(labelKey), disabled: !writable, onChange: value => { void set(value); } })),
+        h(SkillSwitch, { on, label: t(labelKey), disabled: !writable || locked, onChange: value => { void set(value); } })),
       h('p', { className: 'dpt-side-note' }, t(hintKey)),
       failed ? h('p', { className: 'dpt-side-note', role: 'alert' }, t('failed')) : null);
   }
@@ -153,12 +154,30 @@ export function createSettingsPage({ React, h, tf, appearancePlugin, getEffects,
       failed ? h('p', { className: 'dpt-side-note', role: 'alert' }, t('failed')) : null);
   }
 
+  // The feature tree (features.js). A feature whose parent is off is greyed and has no effect, but keeps
+  // the user's own choice, which returns when the parent is turned back on.
+  const FEATURE_LABELS = {
+    conversationCards: ['cardsSwitch', 'cardsSwitchHint'], questionCards: ['questionSwitch', 'questionSwitchHint'],
+    taskSystem: ['taskSwitch', 'taskSwitchHint'], deepSleep: ['sleepSwitch', 'sleepSwitchHint'],
+    projectProposals: ['proposalSwitch', 'proposalSwitchHint'], mobileCards: ['mobileSwitch', 'mobileSwitchHint'],
+    noticeAnswers: ['noticeAnswerSwitch', 'noticeAnswerSwitchHint'], projectCards: ['projectSwitch', 'projectSwitchHint'],
+    creativeMode: ['creativeModeSwitch', 'creativeModeSwitchHint'], virtualDsh: ['virtualSwitch', 'virtualSwitchHint'],
+    deepGroup: ['deepGroupSwitch', 'deepGroupSwitchHint'],
+    sounds: ['soundsSwitch', 'soundsSwitchHint'], notifySound: ['noticeSound', 'noticeSoundHint'], notifyDone: ['noticeDone', 'noticeDoneHint'],
+  };
+  function FeatureRow({ form, t, name, depth = 0 }) {
+    const features = useFeatures(form);
+    const [labelKey, hintKey] = FEATURE_LABELS[name];
+    const blocked = features.blockedBy(name);
+    return h('div', { className: 'dpt-feature', 'data-depth': depth || undefined, 'data-blocked': blocked ? '' : undefined },
+      h(ToggleRow, { form, t, setting: name, labelKey, hintKey, on: features.own(name), locked: blocked !== undefined }),
+      blocked ? h('p', { className: 'dpt-side-note dpt-feature-blocked' }, tf(t, 'featureBlocked', { parent: t(FEATURE_LABELS[blocked][0]) })) : null);
+  }
+  const rows = (form, t, list) => list.map(([name, depth]) => h(FeatureRow, { key: name, form, t, name, depth }));
+
   function CardsSettingsSection({ form, t }) {
-    return h(React.Fragment, null,
-      h(ToggleRow, { form, t, setting: 'conversationCards', labelKey: 'cardsSwitch', hintKey: 'cardsSwitchHint' }),
-      h(ToggleRow, { form, t, setting: 'projectCards', labelKey: 'projectSwitch', hintKey: 'projectSwitchHint' }),
-      h(ToggleRow, { form, t, setting: 'taskBrief', labelKey: 'briefSwitch', hintKey: 'briefSwitchHint' }),
-      h(ToggleRow, { form, t, setting: 'mobileCards', labelKey: 'mobileSwitch', hintKey: 'mobileSwitchHint' }));
+    return h(React.Fragment, null, ...rows(form, t, [['conversationCards', 0], ['questionCards', 1], ['taskSystem', 2], ['deepSleep', 3],
+      ['projectProposals', 1], ['mobileCards', 1], ['noticeAnswers', 1], ['projectCards', 0]]));
   }
 
   const PLACEMENT_LABELS = { auto: 'placementAuto', dock: 'placementDock', toolbar: 'placementToolbar', hidden: 'placementHidden' };
@@ -220,7 +239,8 @@ export function createSettingsPage({ React, h, tf, appearancePlugin, getEffects,
     return t('skillSourceOther');
   }
 
-  function SkillsSettingsSection({ t }) {
+  function SkillsSettingsSection({ form, t }) {
+    const features = useFeatures(form);
     const [rows, setRows] = React.useState(null);
     const [origin, setOrigin] = React.useState('builtin');
     const [failed, setFailed] = React.useState(false);
@@ -240,20 +260,24 @@ export function createSettingsPage({ React, h, tf, appearancePlugin, getEffects,
       return () => { live = false; };
     }, []);
     async function toggle(row) {
+      if (row.locked) return;
       setBusy(row.name);
       setFailed(false);
       try {
         const response = await fetch(SKILLS_API + '/set', { method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ name: row.name, hidden: row.hidden !== true }) });
         if (!response.ok) throw new Error('save failed');
-        setRows(current => (current ?? []).map(candidate => candidate.name === row.name ? { ...candidate, hidden: row.hidden !== true } : candidate));
+        setRows(current => (current ?? []).map(candidate => candidate.name === row.name
+          ? { ...candidate, hidden: !row.hidden } : candidate));
       } catch { setFailed(true); }
       finally { setBusy(''); }
     }
     if (rows === null) return h('p', { className: 'dpt-side-note' }, failed ? t('skillsFailed') : t('skillsLoading'));
     const needle = query.trim().toLowerCase();
-    const shown = rows.filter(row => needle === '' || row.name.toLowerCase().includes(needle)
-      || String(row.description ?? '').toLowerCase().includes(needle));
+    const shown = rows.map(row => row.feature ? { ...row, locked: true, hidden: !features.effective(row.feature) } : row)
+      .filter(row => needle === '' || row.name.toLowerCase().includes(needle)
+      || String(row.description ?? '').toLowerCase().includes(needle)
+      || skillSummary(row, t).toLowerCase().includes(needle));
     return h(React.Fragment, null,
       h('p', { className: 'dpt-side-note' }, t('skillsHint'), origin === 'builtin' ? ' ' + t('skillsOriginBuiltin') : ''),
       rows.length > 6 ? h('input', { className: 'dpt-skill-filter', type: 'search', value: query, placeholder: t('skillsFilter'),
@@ -263,9 +287,11 @@ export function createSettingsPage({ React, h, tf, appearancePlugin, getEffects,
         h('div', { className: 'dpt-skill-main' },
           h('div', { className: 'dpt-skill-name' }, h('code', null, row.name),
             h('span', { className: 'dpt-skill-source' }, skillSourceLabel(row.source, t)),
+            row.locked ? h('span', { className: 'dpt-skill-required' },
+              tf(t, row.hidden ? 'featureSkillOff' : 'featureSkillRequired', { feature: t(FEATURE_LABELS[row.feature][0]) })) : null,
             row.modelInvocable === false ? h('span', { className: 'dpt-skill-source' }, t('skillsUserOnly')) : null),
-          row.description ? h('p', { className: 'dpt-skill-desc' }, row.description) : null),
-        h(SkillSwitch, { on: row.hidden !== true, label: row.name, disabled: busy === row.name, onChange: () => { void toggle(row); } })))),
+          row.description ? h('p', { className: 'dpt-skill-desc' }, skillSummary(row, t)) : null),
+        h(SkillSwitch, { on: row.hidden !== true, label: row.name, disabled: row.locked || busy === row.name, onChange: () => { void toggle(row); } })))),
       failed ? h('p', { className: 'dpt-side-note', role: 'alert' }, t('skillsFailed')) : null,
       h('p', { className: 'dpt-side-note' }, t('skillsHiddenNote')));
   }
@@ -303,15 +329,66 @@ export function createSettingsPage({ React, h, tf, appearancePlugin, getEffects,
       hidden: tab !== id }, children);
   }
 
+  // Deep Group custom CLI paths: the persisted, highest-priority override for arbitrary install locations.
+  // Owns its own draft and save so a rejected write never hides the rest of the settings page.
+  function GroupCliPathsSection({ form, t }) {
+    const subscribe = React.useCallback(listener => form.subscribe(listener), [form]);
+    const read = React.useCallback(() => form.getSnapshot(), [form]);
+    const state = React.useSyncExternalStore(subscribe, read, read);
+    const [draft, setDraft] = React.useState({ codex: '', claude: '', antigravity: '' });
+    const [saving, setSaving] = React.useState(false);
+    const [message, setMessage] = React.useState('');
+    const [failed, setFailed] = React.useState(false);
+    const dirty = React.useRef(false);
+    const revision = React.useRef();
+    React.useEffect(() => {
+      if (!state.value || dirty.current) return;
+      const stored = state.value.groupCliPaths ?? {};
+      setDraft({ codex: stored.codex ?? '', claude: stored.claude ?? '', antigravity: stored.antigravity ?? '' });
+      revision.current = state.revision;
+    }, [state.value, state.revision]);
+    if (state.status !== 'ready') return null;
+    const disabled = !state.writable || saving;
+    const control = { width: '100%', padding: '8px 10px', borderRadius: '6px', color: 'inherit',
+      background: 'var(--dsw-alias-bg-base)', border: '1px solid var(--dsw-alias-border-l1)' };
+    async function save(event) {
+      event.preventDefault();
+      setSaving(true); setMessage(''); setFailed(false);
+      try {
+        const value = { codex: draft.codex.trim(), claude: draft.claude.trim(), antigravity: draft.antigravity.trim() };
+        const ok = await form.mutate([{ op: 'set', path: ['groupCliPaths'], value }], revision.current);
+        if (!ok) throw new Error('Configuration was rejected');
+        dirty.current = false;
+        revision.current = form.getSnapshot().revision;
+        setMessage('saved');
+      } catch {
+        revision.current = form.getSnapshot().revision;
+        setFailed(true); setMessage('failed');
+      } finally { setSaving(false); }
+    }
+    const field = (id, label) => h(React.Fragment, { key: id },
+      h('label', { htmlFor: 'dpt-group-path-' + id }, label),
+      h('input', { id: 'dpt-group-path-' + id, value: draft[id], disabled, style: control, placeholder: t('groupCliPathPlaceholder'),
+        onChange: event => { dirty.current = true; setMessage(''); setDraft(current => ({ ...current, [id]: event.target.value })); } }));
+    return h('section', { 'aria-label': t('groupCliPathsTitle') },
+      h('h3', null, t('groupCliPathsTitle')),
+      h('p', { className: 'dpt-side-note' }, t('groupCliPathsHint')),
+      h('form', { onSubmit: save, style: { display: 'grid', gap: '8px', maxWidth: '600px' } },
+        field('codex', 'Codex'), field('claude', 'Claude Code'), field('antigravity', 'Antigravity'),
+        !state.writable ? h('p', { role: 'status' }, t('readOnly')) : null,
+        message ? h('p', { role: failed ? 'alert' : 'status' }, t(message === 'saved' ? 'groupCliPathsSaved' : 'groupCliPathsFailed')) : null,
+        h('button', { type: 'submit', disabled, style: { justifySelf: 'start', padding: '7px 16px' } }, t(saving ? 'saving' : 'groupCliPathsSave'))));
+  }
+
   function BasicSettings({ form, t }) {
     return h(React.Fragment, null,
       h('section', { 'aria-label': t('environment') },
         form ? h(Card, { form, t }) : h('p', { className: 'dpt-side-note' }, t('readOnly'))),
       h('section', { 'aria-label': t('modesSection') }, h('h3', null, t('modesSection')),
-        h(ToggleRow, { form, t, setting: 'deepSleep', labelKey: 'sleepSwitch', hintKey: 'sleepSwitchHint' })),
+        ...rows(form, t, [['creativeMode', 0], ['virtualDsh', 1], ['deepGroup', 0]])),
+      form ? h(GroupCliPathsSection, { form, t }) : null,
       h('section', { 'aria-label': t('soundSection') }, h('h3', null, t('soundSection')),
-        h(ToggleRow, { form, t, setting: 'notifySound', labelKey: 'noticeSound', hintKey: 'noticeSoundHint' }),
-        h(ToggleRow, { form, t, setting: 'notifyDone', labelKey: 'noticeDone', hintKey: 'noticeDoneHint' }),
+        ...rows(form, t, [['sounds', 0], ['notifySound', 1], ['notifyDone', 1]]),
         h(NotifyPopupRow, { form, t }),
         h(SoundSettings, { form, t })),
       h('section', { 'aria-label': t('appearance') }, h('h3', null, t('appearance')),
@@ -324,7 +401,7 @@ export function createSettingsPage({ React, h, tf, appearancePlugin, getEffects,
     return h('div', { className: 'dpt-settings' },
       h(SettingsTabs, { tab, onChange: setTab, t }),
       h(SettingsPanel, { id: 'basic', tab }, h(BasicSettings, { form, t })),
-      h(SettingsPanel, { id: 'skills', tab }, h(SkillsSettingsSection, { t })),
+      h(SettingsPanel, { id: 'skills', tab }, h(SkillsSettingsSection, { form, t })),
       h(SettingsPanel, { id: 'cards', tab }, h(CardsSettingsSection, { form, t })));
   }
 

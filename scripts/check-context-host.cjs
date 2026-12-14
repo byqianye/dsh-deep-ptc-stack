@@ -13,7 +13,11 @@ const runtime = createRequire(path.join(root, 'probe.cjs'));
 const load = name => runtime('@deepseek-ai/dsh-' + name);
 const { Context } = runtime('@deepseek-ai/cordis');
 const { LlmAdapter, createUserMessage } = load('llm');
-const { Session, appendPluginRecord } = load('session');
+const { Session } = load('session-store');
+require('node:module').registerHooks({ resolve(specifier, context, next) {
+  if (specifier.startsWith('@deepseek-ai/')) return next(specifier, { ...context, parentURL: pathToFileURL(path.join(root, 'probe.mjs')).href });
+  return next(specifier, context);
+} });
 
 const textOf = message => (message.content ?? []).map(block => block.text ?? '').join('');
 const count = (text, needle) => text.split(needle).length - 1;
@@ -24,10 +28,11 @@ async function check() {
   const pkg = path.resolve(process.argv[2] || path.join(__dirname, '..'));
   const { version } = require(path.join(pkg, 'package.json'));
   const plugin = name => import(pathToFileURL(path.join(pkg, 'lib', name + '.mjs')).href);
-  const projectLayer = await plugin('project-context');
-  const briefLayer = await plugin('brief-context');
-  const { blankBrief } = await plugin('task-brief');
-  const { installContextModules, COMPACTION_NOTE, STATE_KIND, GUIDANCE_KIND } = await plugin('context-modules');
+  const projectLayer = await plugin('project/project-context');
+  const taskLayer = await plugin('tasks/task-context');
+  const { taskRuntime } = await plugin('tasks/task-tool');
+  const { TASK_EVENT, blankTask, foldTask, records: taskRecords } = await plugin('tasks/task-state');
+  const { installContextModules, COMPACTION_NOTE, STATE_KIND, GUIDANCE_KIND } = await plugin('context/context-modules');
   const ctx = new Context();
   const requests = [];
   class Adapter extends LlmAdapter {
@@ -42,12 +47,12 @@ async function check() {
     }
   }
   try {
-    for (const name of ['session', 'session-projection', 'agent', 'llm', 'system-prompt', 'tools', 'tool-executor-native', 'agent-loop', 'token-meter']) {
+    for (const name of ['session-store', 'session-data-persisted', 'session-projection', 'agent', 'llm', 'system-prompt', 'tools', 'tool-registry-native', 'agent-loop', 'token-meter']) {
       await ctx.plugin(load(name).default ?? load(name), {});
     }
     await ctx.plugin(load('compaction-basic').default, { auto: false, summarizationProvider: 'mock', summarizationModel: 'mock' });
     ctx.llm.registerAdapter(['mock'], new Adapter());
-    const modules = installContextModules(ctx, { record: appendPluginRecord });
+    const modules = installContextModules(ctx);
     // Both real prompt layers. The workspace and brief state are fixtures.
     let rule = 'Keep the public API stable.';
     const card = () => ({ id: 'rules', kind: 'setting', title: 'PROJECT_BODY', rev: 1,
@@ -55,15 +60,16 @@ async function check() {
     const store = { target: () => 'work', read: () => ({ doc: { cards: [card()] } }) };
     let taskBody = 'TASK_OLD';
     const enabled = () => true;
-    const api = { ctx, enabled, read: () => ({ ...blankBrief(),
-      items: taskBody ? [{ id: 'G1', section: 'goal', status: 'open', text: taskBody, basis: 'confirmed' }] : [] }) };
-    briefLayer.briefRuntime.api = api;
+    // The confirmed task card is a fixture: one version whose goal changes between requests.
+    const taskState = () => foldTask(blankTask(), { type: TASK_EVENT, seq: 1, data: taskRecords.confirm([
+      { id: 'G1', section: 'goal', text: taskBody }, { id: 'A1', section: 'acceptance', text: 'The parser tests pass' }], 'new') });
     void projectLayer.apply(ctx, { enabled, store, modules });
-    void briefLayer.apply(ctx, { enabled, modules });
+    await taskLayer.apply(ctx, { enabled, modules });
+    taskRuntime.api = { ctx, enabled, read: taskState, append: async () => {} };
     // A system prompt section that turns on mid-conversation, like a feature or deep creative mode.
     let feature = '';
     ctx.systemPrompt.section({ name: 'probe:feature', order: 20000, interpolate: false, text: () => feature });
-    const agent = await ctx.agentLoop.create('modules', { provider: 'mock', model: 'mock' }, { agentPreset: 'deep-ptc-stack', cwd: __dirname });
+    const { agent } = await ctx.agents.create({ sessionId: 'modules', agentOptions: { provider: 'mock', model: 'mock' }, meta: { agentPreset: 'deep-ptc-stack', cwd: __dirname } });
     const session = agent.session;
     const chats = () => requests.filter(request => request.purpose !== 'compaction');
     async function step() {
@@ -86,7 +92,7 @@ async function check() {
     feature = 'FEATURE_ON: the probe feature is on.';
     const third = await step();
     extends_(second, third, 'feature on');
-    assert.equal(count(third[0].text, 'FEATURE_ON'), 0, 'the system prompt stays frozen');
+    assert.equal(count(third[0].text, 'FEATURE_ON'), 0, 'the earlier prompt stays in history');
     assert.match(third.at(-1).text + third.at(-2).text, /FEATURE_ON/u);
     rule = 'Keep the public API stable; deprecate before removing.';
     const fourth = await step();
@@ -119,45 +125,32 @@ async function check() {
     const next = await step();
     extends_(after, next, 'after the compaction');
 
-    const replay = Session.create(session.id, JSON.parse(JSON.stringify(session.snapshotEvents())), session.header);
+    const data = await ctx.sessionData.create(session.header, { seed: JSON.parse(JSON.stringify(session.snapshotEvents())) });
+    const replay = Session.fromData(data, { mode: 'restore', projections: ctx.sessions.messageProjections });
     assert.deepEqual(replay.deriveMessages(), session.deriveMessages());
     console.log('PASS: ' + chats().length + ' AgentLoop requests each extend the last; one real compaction rebased the system prompt and left one copy of each module; replay matches');
-    await checkCardFailures(ctx, agent, await plugin('card-wait'));
+    await checkGate(ctx, agent, chats, await plugin('interaction/gate'), await plugin('interaction/outbox'));
   } finally { await ctx.fiber.dispose(); }
 }
 
-// Test DSH's conversion of a thrown tool error and its post-execute waterfall.
-// A local root stands in for a run_code program after a nested card write.
-async function checkCardFailures(ctx, agent, { installCardWait, CARD_NOT_SHOWN }) {
-  const pipelinePath = path.join(path.dirname(runtime.resolve('@deepseek-ai/dsh-tools')), 'pipeline.js');
-  const { ToolExecutionPipeline } = runtime(pipelinePath);
-  const pipeline = new ToolExecutionPipeline(ctx);
-  const waits = installCardWait(ctx, () => () => {}, { deadlineMs: 25 });
-  waits.viewing(agent.session.id);
-  ctx.tools.register({
-    name: 'card_probe', description: 'Local fixture', parameters: { type: 'object', properties: {} },
-    output: { schema: {}, render: () => [{ type: 'text', text: 'OK' }] },
-    async execute(_, exec) {
-      const key = 'brief:' + exec.callId;
-      waits.add({ agent, parent: exec, rootCallId: exec.callId }, () => true, key);
-      if (exec.callId === '1') waits.received(agent.session.id, key);
-      if (exec.callId !== '3') throw new Error('ORIGINAL_FAILURE');
-      return {};
-    },
-  });
-  for (const callId of ['1', '2', '3']) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2000);
-    try {
-      const { exec, kind } = await pipeline.prepare({ agent, name: 'card_probe', arguments: {}, callId, signal: controller.signal });
-      assert.equal(kind, 'dispatch');
-      const result = await pipeline.complete(exec, await pipeline.dispatch(exec));
-      assert.equal(controller.signal.aborted, false);
-      assert.ok(result.isError);
-      // rc.5 materializes the message but strips plugin-defined error codes.
-      assert.equal(result.error.message, callId === '3' ? CARD_NOT_SHOWN : 'ORIGINAL_FAILURE');
-    } finally { clearTimeout(timer); }
-  }
-  console.log('PASS: tool failures preserved with and without a receipt, subsequent missing card timed out');
+// The gate in DSH's own AgentLoop: while a card waits, a notice the agent receives does not reach the
+// model; the user's message releases the step, and it goes first in that same request.
+async function checkGate(ctx, agent, chats, { installGate }, { createOutbox }) {
+  let waits = false;
+  installGate(ctx, { awaiting: () => waits, applies: () => true, outbox: createOutbox({ awaiting: () => waits }), pollMs: 20 });
+  const before = chats().length;
+  waits = true;
+  agent.followup(createUserMessage({ source: { kind: 'deep-ptc-system' }, content: [{ type: 'text', text: 'GATE_NOTICE' }] }));
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(chats().length, before, 'a notice does not reach the model while a card waits');
+  agent.followup(createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text: 'GATE_USER' }] }));
+  await agent.whenIdle();
+  const released = chats().slice(before);
+  assert.equal(released.length, 1, 'one request carries both');
+  const tail = released[0].messages.map(message => message.text).join('\n');
+  assert.ok(tail.indexOf('GATE_USER') >= 0 && tail.indexOf('GATE_NOTICE') > tail.indexOf('GATE_USER'), 'the user goes first: ' + tail.slice(-300));
+  waits = false;
+  console.log('PASS: the gate held a step in the AgentLoop until the user wrote; their message went first');
 }
+
 check().catch(e => { console.error(e); process.exitCode = 1; });

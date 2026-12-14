@@ -4,8 +4,8 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import React from 'react';
 import Renderer, { act } from 'react-test-renderer';
-import { readCardInput } from '../lib/cards.mjs';
-import { CARD_EXAMPLES_REGISTRATION } from '../lib/card-skill.mjs';
+import { readCardInput } from '../lib/cards/cards.mjs';
+import { CARD_EXAMPLES_REGISTRATION } from '../lib/cards/card-skill.mjs';
 
 function fixture({ commandResult = { ok: true }, prompt = true, fetch } = {}) {
   let plugin;
@@ -49,6 +49,21 @@ async function render(f, cards, extra = {}) {
 }
 const byClass = (view, className) => view.root.findAll(node => node.props?.className === className);
 const button = (view, label) => view.root.find(node => node.type === 'button' && node.props.children === label);
+
+test('an unanswered historical decision keeps its label and has no button after reissue', async () => {
+  const f = fixture();
+  const original = samples().find(card => card.actions?.length);
+  const cards = [{ ...original, phase: 'unanswered' }, { ...original, anchor: 2 }];
+  const prior = await render(f, cards);
+  const next = await render(f, cards, { node: { data: { anchor: '2' } } });
+  try {
+    assert.equal(byClass(prior, 'dpt-cc')[0].props['data-archived'], 'unanswered');
+    assert.match(JSON.stringify(prior.toJSON()), /cardUnanswered/u);
+    assert.equal(prior.root.findAllByType('button').filter(b => !b.props.disabled).length, 0);
+    assert.equal(byClass(next, 'dpt-cc')[0].props['data-archived'], undefined);
+    assert.ok(next.root.findAllByType('button').some(b => !b.props.disabled));
+  } finally { await act(async () => { prior.unmount(); next.unmount(); }); }
+});
 
 test('a group reports each live decision, excluding display cards and superseded versions', async () => {
   const receipts = [];
@@ -113,7 +128,7 @@ test('cards stay in the history: earlier versions render archived, the newest in
   await act(async () => none.unmount());
 });
 
-test('a question card collects every answer and sends it as one message', async () => {
+test('a question card collects every answer and sends it as one command', async () => {
   const f = fixture();
   const question = { id: 'deploy', kind: 'question', title: '选择部署方案', subtitle: '决定下一步', phase: 'open', questions: [
     { id: 'plan', prompt: '用哪种方案？', type: 'single', options: [{ value: 'vps', label: 'VPS' }, { value: 'k8s', label: 'K8s' }], recommended: 'vps' },
@@ -131,8 +146,7 @@ test('a question card collects every answer and sends it as one message', async 
     await act(async () => view.root.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} }));
     const payload = JSON.parse(f.calls.at(-1)[1].slice('/deep-ptc-card-act '.length));
     assert.deepEqual(payload, { codedReceipt: true, sessionId: 'session-A', via: 'chat', id: 'deploy', action: 'answer', rev: 1, answers: { plan: 'vps', extra: ['bak'], note: '周五前' } });
-    assert.equal(f.prompts[0].mode, 'steer', 'the answer reaches a working model at its next step');
-    assert.equal(f.prompts[0].content[0].text, ['questionReplyHead', '1. 用哪种方案？', '   → VPS', '2. 附加项', '   → 备份', '3. 补充说明', '   → 周五前'].join('\n'));
+    assert.equal(f.prompts.length, 0, 'the server hands the decision to the model; the client sends no chat message (decision 11)');
   } finally { await act(async () => view.unmount()); }
   const answered = await render(f, [{ ...question, phase: 'answered', result: { answers: { plan: 'k8s', extra: ['mon'] } } }]);
   try {
@@ -159,7 +173,7 @@ test('every option question offers 其他 and sends the written answer', async (
     await act(async () => view.root.find(node => node.type === 'form').props.onSubmit({ preventDefault() {} }));
     const payload = JSON.parse(f.calls.at(-1)[1].slice('/deep-ptc-card-act '.length));
     assert.deepEqual(payload.answers, { plan: { custom: '自建机房' } });
-    assert.ok(f.prompts[0].content[0].text.includes('自建机房'), 'the model reads the written answer');
+    assert.equal(f.prompts.length, 0, 'the server hands the decision to the model; the client sends no chat message (decision 11)');
   } finally { await act(async () => view.unmount()); }
 });
 
@@ -173,7 +187,7 @@ test('the line chart shows a tooltip for the nearest point', async () => {
   } finally { await act(async () => view.unmount()); }
 });
 
-test('a choice and a reply button send the pick to the command and then to the model', async () => {
+test('a choice and a reply button send the pick to the command, which tells the model', async () => {
   const f = fixture();
   const view = await render(f, [sample('deploy-plan')]);
   try {
@@ -182,10 +196,7 @@ test('a choice and a reply button send the pick to the command and then to the m
     await act(async () => options[2].props.onClick());
     await act(async () => button(view, '用这个方案').props.onClick());
     assert.equal(f.calls.at(-1)[1], '/deep-ptc-card-act {"id":"deploy-plan","action":"act","rev":1,"key":"go","values":{"plan":"k8s"},"sessionId":"session-A","via":"chat","codedReceipt":true}');
-    assert.equal(f.prompts.length, 1);
-    assert.equal(f.prompts[0].sessionId, 'session-A');
-    assert.equal(f.prompts[0].mode, 'steer');
-    assert.equal(JSON.stringify(f.prompts[0].content), JSON.stringify([{ type: 'text', text: '部署方案选 k8s，开始准备' }]));
+    assert.equal(f.prompts.length, 0, 'the server hands the decision to the model; the client sends no chat message (decision 11)');
   } finally { await act(async () => view.unmount()); }
 });
 
@@ -203,7 +214,7 @@ test('a choice no command reads takes a written answer through 其他', async ()
     await act(async () => button(view, '确认').props.onClick());
     const payload = JSON.parse(f.calls.at(-1)[1].slice('/deep-ptc-card-act '.length));
     assert.deepEqual(payload.values, { region: '自建机房' });
-    assert.match(f.prompts[0].content[0].text, /自建机房/u, 'the model reads the written answer');
+    assert.equal(f.prompts.length, 0, 'the server hands the decision to the model; the client sends no chat message (decision 11)');
   } finally { await act(async () => view.unmount()); }
 });
 
@@ -235,7 +246,7 @@ test('multiple choice, fields and missing values', async () => {
     assert.equal(button(view, '升级').props.disabled, false);
     await act(async () => button(view, '设定').props.onClick());
     assert.deepEqual(JSON.parse(f.calls.at(-1)[1].slice('/deep-ptc-card-act '.length)).values, { time: '07:45', deps: ['a', 'b'] });
-    assert.equal(f.prompts[0].content[0].text, '【提醒】设定（时间：07:45；deps：A、B）');
+    assert.equal(f.prompts.length, 0, 'the server hands the decision to the model; the client sends no chat message (decision 11)');
   } finally { await act(async () => view.unmount()); }
 });
 
@@ -277,20 +288,44 @@ test('a failed card shows its errors; folded legacy rows and unknown blocks stil
   } finally { await act(async () => view.unmount()); }
 });
 
-test('the layout pairs compact cards, puts three tiny ones in a row and never leaves a lone narrow card', async () => {
+test('two explorers browse locally with a shared scale, sortable table and no model call', async () => {
+  const f = fixture();
+  const view = await render(f, [sample('test-explorer'), sample('scenarios')]);
+  try {
+    assert.deepEqual(byClass(view, 'dpt-cc').map(row => row.props['data-size']), ['half', 'half']);
+    await act(async () => button(view, '明细').props.onClick());
+    const filter = view.root.findByProps({ type: 'search' });
+    await act(async () => filter.props.onChange({ target: { value: 'UTF-16' } }));
+    assert.equal(view.root.findByType('tbody').findAllByType('tr').length, 2);
+    const column = view.root.findAllByType('th')[0];
+    await act(async () => column.findByType('button').props.onClick());
+    assert.equal(column.props['aria-sort'], 'ascending');
+    const slider = view.root.findByProps({ type: 'range' });
+    await act(async () => slider.props.onChange({ target: { value: '2' } }));
+    assert.equal(slider.props['aria-valuetext'], '4 路');
+    assert.equal(byClass(view, 'dpt-cc-bar')[1].props.style.width, '40%');
+    assert.deepEqual(f.calls, []);
+    assert.deepEqual(f.prompts, []);
+  } finally { await act(async () => view.unmount()); }
+});
+
+test('the layout pairs compact cards, pairs tiny ones by default and never leaves a lone narrow card', async () => {
   const f = fixture();
   const stat = (id, extra = {}) => ({ id, title: id, phase: 'open', blocks: [{ type: 'stats', items: [{ label: 'a', value: '1' }] }], ...extra });
   const rows = (id, n) => ({ id, title: id, phase: 'open', blocks: [{ type: 'rows', items: Array.from({ length: n }, (_, i) => ({ label: `k${i}`, value: 'v' })) }] });
-  const table = { id: 'table', title: 'table', phase: 'open', blocks: [{ type: 'table', columns: ['a', 'b'], rows: [['1', '2']] }] };
+  const table = { id: 'table', title: 'table', phase: 'open', blocks: [{ type: 'table', columns: ['a', 'b', 'c', 'd'], rows: [['1', '2', '3', '4']] }] };
   const sizes = async cards => {
     const view = await render(f, cards);
     try { return byClass(view, 'dpt-cc').map(node => node.props['data-size'] ?? 'full'); } finally { await act(async () => view.unmount()); }
   };
   assert.deepEqual(await sizes([rows('a', 3), rows('b', 4)]), ['half', 'half'], 'two compact cards share a row');
-  assert.deepEqual(await sizes([stat('a'), stat('b'), stat('c')]), ['third', 'third', 'third'], 'three tiny cards share a row');
+  assert.deepEqual(await sizes([stat('a'), stat('b'), stat('c')]), ['half', 'half', 'full'], 'the third card owns the last row');
   assert.deepEqual(await sizes([rows('a', 3), table, rows('b', 3)]), ['full', 'full', 'full'], 'a narrow card with no partner takes the full width');
   assert.deepEqual(await sizes([rows('a', 3), rows('b', 3), rows('c', 3)]), ['half', 'half', 'full']);
   assert.deepEqual(await sizes([stat('a', { size: 'half' })]), ['full'], 'an explicit half alone would leave a gap');
+  assert.deepEqual(await sizes(['a','b','c','d'].map(id => stat(id))), ['half','half','half','half']);
+  assert.deepEqual(await sizes(['a','b','c'].map(id => stat(id, { size: 'third' }))), ['third','third','third']);
+  assert.deepEqual(await sizes([stat('a'), stat('b', { size: 'full' }), stat('c')]), ['full','full','full']);
   assert.deepEqual(await sizes([rows('a', 7), rows('b', 2)]), ['full', 'full'], 'long rows are wide content');
 });
 

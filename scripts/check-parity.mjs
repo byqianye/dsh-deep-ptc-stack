@@ -1,3 +1,4 @@
+import localPackage from './local-package.cjs';
 // Compare Deep PTC with the official PTC preset on a real host composition: official dsh-base, the
 // official ptc preset and this plugin mounted side by side, in a throwaway home, with no model request.
 // Whatever is not a Deep PTC feature must match the official preset, including with third-party plugins
@@ -5,16 +6,18 @@
 //   PTC_RUNTIME_MODULES=/path/to/dsh/node_modules node scripts/check-parity.mjs
 import { registerHooks, createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 
-const modules = process.env.PTC_RUNTIME_MODULES;
-if (!modules) throw new Error('Set PTC_RUNTIME_MODULES to the runtime node_modules directory');
+const runtimeModules = process.env.PTC_RUNTIME_MODULES;
+if (!runtimeModules) throw new Error('Set PTC_RUNTIME_MODULES to the runtime node_modules directory');
+const modules = path.resolve(runtimeModules);
 const stage = path.resolve(import.meta.dirname, '..');
 const accountHome = process.env.DSH_HOME || path.join(homedir(), '.dsh');
 const home = mkdtempSync(path.join(tmpdir(), 'deep-ptc-parity-'));
+symlinkSync(modules, path.join(home, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
 process.env.HOME = home;
 process.env.USERPROFILE = home;
 process.env.DSH_HOME = path.join(home, '.dsh');
@@ -24,13 +27,19 @@ const useWsl = scenario === 'cards-wsl';
 const parentURL = pathToFileURL(path.join(modules, '__parity__.mjs')).href;
 registerHooks({ resolve(specifier, context, next) {
   if (scenario === 'own-row-fails' && specifier === 'dsh-deep-ptc-stack/guard') throw new Error('simulated: this row cannot load');
-  if (specifier === 'dsh-deep-ptc-stack') return next(pathToFileURL(path.join(stage, 'lib/index.mjs')).href, context);
-  if (specifier.startsWith('dsh-deep-ptc-stack/')) return next(pathToFileURL(path.join(stage, 'lib', `${specifier.split('/')[1]}.mjs`)).href, context);
   if (specifier.startsWith('@deepseek-ai/')) return next(specifier, { ...context, parentURL });
-  return next(specifier, context);
+  return next(localPackage(specifier) ?? specifier, context);
 } });
 const from = createRequire(path.join(modules, 'package.json'));
 const load = name => import(pathToFileURL(from.resolve(name)).href);
+const { PtcToolRegistry } = await load('@deepseek-ai/dsh-tool-registry-ptc');
+const { ToolStep } = await load('@deepseek-ai/dsh-tools/pipeline');
+const ptcRegistries = [];
+const mountRoot = PtcToolRegistry.prototype.mountRoot;
+PtcToolRegistry.prototype.mountRoot = function (...args) {
+  ptcRegistries.push(this);
+  return mountRoot.apply(this, args);
+};
 const yaml = from('js-yaml');
 const JsExpr = new yaml.Type('tag:yaml.org,2002:js', { kind: 'scalar', resolve: data => typeof data === 'string', construct: data => ({ __jsExpr: data }) });
 const schema = yaml.JSON_SCHEMA.extend(JsExpr);
@@ -50,8 +59,8 @@ const patches = [
   { insert: [{ id: 'agent-preset-registry', name: '@deepseek-ai/dsh-agent-preset-registry', config: { default: 'ptc' } }] },
   ...declared('@deepseek-ai/dsh-web-app/presets/ptc.patch.yml'),
   { insert: [{ id: 'deep-ptc-settings', name: 'dsh-deep-ptc-stack', config: {
-    pluginLab: scenario === 'creative',
-    // 隔离环境里没有装 dsh-live-compact（profile 依赖），换名会让整行加载失败并触发 safe mode。
+    creativeMode: scenario === 'creative',
+    // The throwaway host contains the DSH runtime, not the optional profile dependency dsh-live-compact.
     liveCompact: false,
     environment: useWsl ? 'wsl' : process.platform === 'win32' ? 'powershell' : 'bash', wslDistribution: '',
     ...scenario === 'tool-overrides' ? {
@@ -66,18 +75,30 @@ if (scenario === 'live') {
   const credentials = patches.flatMap(patch => patch.insert ?? []).find(row => row.id === 'credentials');
   credentials.config = { ...credentials.config, path: path.join(accountHome, '.credentials.yaml') };
 }
-let updateFile, updateSource;
-if(scenario==='runtime-update'){
- updateSource=readFileSync(path.join(modules,'@deepseek-ai/dsh-web-app/presets/ptc.patch.yml'),'utf8');
- assert.ok(updateSource.includes('applyPatch: false'));
- updateFile=path.join(home,'current-official.patch.yml');writeFileSync(updateFile,updateSource);
- process.env.DSH_DEEP_PTC_PRESET=updateFile;
+let updateFile, updateSource, runtimeUpdateRow;
+if (scenario === 'runtime-update') {
+  updateSource = readFileSync(path.join(modules, '@deepseek-ai/dsh-web-app/presets/ptc.patch.yml'), 'utf8');
+  const anchor = "          - id: tool-fs-search\n";
+  assert.ok(updateSource.includes(anchor), 'the installed official preset declares tool-fs-search');
+  runtimeUpdateRow = `          - id: runtime-update-probe\n            name: '${fixture('runtime-update-plugin.mjs')}'`;
+  updateFile = path.join(home, 'current-official.patch.yml');
+  writeFileSync(updateFile, updateSource);
+  process.env.DSH_DEEP_PTC_PRESET = updateFile;
 }
 const { boot } = await load('@deepseek-ai/dsh-app-boot');
 const ctx = await boot('dsh', config, patches, async host => { host.loader.internal = undefined; }, pathToFileURL(modules + path.sep).href);
 await ctx.get('loader')?.await();
 const presets = ctx.get('agentPresets');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const registryFor = scope => {
+  const entries = ctx.tools.getAll(scope);
+  const registry = ptcRegistries.find(candidate => entries.some(entry => candidate.get(entry.name) === entry));
+  assert.ok(registry, 'the selected tool root must be a mounted PTC registry');
+  return registry;
+};
+const definitionsFor = (scope, toolStep) => typeof ctx.tools.definitions === 'function'
+  ? ctx.tools.definitions(scope) : registryFor(scope).bindings(scope, toolStep);
+const toolFor = (name, scope) => definitionsFor(scope).find(tool => tool.name === name);
 const inventoryOf = async id => (await presets.compositionInventory()).find(row => row.id === id);
 for (let i = 0; i < 200 && (await inventoryOf('deep-ptc-stack')) === undefined; i++) await sleep(25);
 if (scenario === 'own-row-fails') for (let i = 0; i < 200 && (await inventoryOf('deep-ptc-stack'))?.broken; i++) await sleep(25);
@@ -92,16 +113,31 @@ if (scenario === 'live') {
 const view = async id => {
   const lease = await presets.acquireScope(id);
   await sleep(500);
-  const assembly = await ctx.systemPrompt.assemble({ scope: lease.key });
+  // Mirror AgentLoop.preStep: the SDK and program bindings are scoped to the same captured
+  // model-facing ToolStep, so PTC's system-prompt waterfall exercises the production path.
+  const toolStep = ToolStep.capture(ctx.tools, lease.key);
+  const assembly = await ctx.systemPrompt.assemble({ scope: lease.key, toolStep });
+  const definitions = definitionsFor(lease.key, toolStep);
   const sdk = assembly.sections.find(section => section.name === 'tools:sdk')?.text ?? '';
-  return { scope: lease.key, tools: new Map(ctx.tools.definitions(lease.key).map(tool => [tool.name, tool])), assembly, sdk,
+  return { scope: lease.key, tools: new Map(definitions.map(tool => [tool.name, tool])), assembly, sdk,
     sections: new Map(assembly.sections.map(section => [section.name, section.text])),
     commands: [...(await ctx.get('commands')?.list?.({ scope: lease.key, ...{} }) ?? [])].map(row => row.name).sort() };
 };
 const official = await view('ptc');
+// PTC bindings include conditional tools. Verify their actual eligibility
+// before excluding them from the unconditional official inventory.
 const globalPluginTools = new Set(['ui_card']);
-const {toolDirectory}=await import('../lib/official-names.mjs');
-const {parseOfficialPreset}=await import('../lib/upstream.mjs');
+const ordinary = { id: 'ordinary', session: { id: 'ordinary', header: { agentPreset: 'ptc' },
+  seq: 0, inheritedEventCount: 0, snapshotEvents: () => [] } };
+for (const name of ['deep_group', 'virtual_dsh']) {
+  if (!official.tools.has(name)) continue;
+  const registration = official.tools.get(name);
+  assert.equal(typeof registration?.when, 'function', name + ' needs a session predicate');
+  assert.equal(await registration.when({ agent: ordinary }), false, name + ' must stay out of ordinary PTC');
+  globalPluginTools.add(name);
+}
+const {toolDirectory}=await import('../lib/tools/official-names.mjs');
+const {parseOfficialPreset}=await import('../lib/preset/upstream.mjs');
 const officialRows=[];
 const collect=rows=>{for(const row of rows){if(row.group===true)collect(row.config);else officialRows.push({name:row.name,toolName:row.config?.toolName});}};
 collect(parseOfficialPreset(readFileSync(path.join(modules,'@deepseek-ai/dsh-web-app/presets/ptc.patch.yml'),'utf8')).plugins);
@@ -119,17 +155,25 @@ if (scenario === 'creative' || scenario === 'deep-skills') {
   const enabled = scenario === 'creative';
   assert.equal(deep.sections.has('deep-ptc:plugin-lab'), enabled);
   assert.ok(!official.sections.has('deep-ptc:plugin-lab'));
-  for (const tool of ['cordis_inspect_list', 'cordis_inspect_query']) {
-    assert.equal(deep.tools.has(tool), enabled, tool);
-    assert.ok(!official.tools.has(tool), tool + ' leaked into the official scope');
-  }
+  const cordisTool = 'cordis_inspect';
+  assert.equal(deep.tools.has(cordisTool), enabled, cordisTool);
+  assert.ok(!official.tools.has(cordisTool), cordisTool + ' leaked into the official scope');
+  if (enabled) assert.equal(deep.tools.get(cordisTool).parameters.properties.query.type, 'object');
   const skillsIn = async scope => (await ctx.skills.list({ scope, cwd: home })).map(row => row.name);
   const active = await skillsIn(deep.scope);
   const ordinary = await skillsIn(official.scope);
-  for (const name of ['deep-ptc-cards', 'deep-ptc-card-examples', 'deep-ptc-project-cards']) assert.ok(active.includes(name), name);
-  for (const name of ['agent-experience', 'cordis-composition-reference', 'cordis-plugin-development', 'editing-cordis-compositions'])
-    assert.equal(active.includes(name), enabled, name);
-  for (const id of ['dsh-operations', 'local-web-testing', 'frontend-design', 'primary-source-research', 'office-delivery', 'scientific-figures']) {
+  for (const name of ['deep-ptc-cards', 'deep-ptc-card-examples']) assert.ok(active.includes(name), name);
+  // The host moved its documentation to dsh-doc in rc.5. Check the installed
+  // directories, retaining coverage of installations with the older skill set.
+  const hostSkills = path.join(modules, '@deepseek-ai/dsh-agent-preset/skills');
+  const documentation = readdirSync(hostSkills, { withFileTypes: true }).filter(row => row.isDirectory());
+  assert.ok(documentation.length, 'host skills exist');
+  for (const { name } of documentation) {
+    if (enabled) assert.ok(active.includes(name), name);
+    else assert.equal(active.includes(name), ordinary.includes(name), name + ' follows the official PTC skill scope');
+  }
+  const { PLUGIN_SKILLS } = await import('../lib/skill/plugin-skills.mjs');
+  for (const [id] of PLUGIN_SKILLS) {
     const name = 'deep-ptc-' + id;
     const loaded = await ctx.skills.get(name, { scope: deep.scope, cwd: home });
     assert.ok(loaded.content.length > 100 && loaded.resourceBase.kind === 'directory');
@@ -167,8 +211,8 @@ if (scenario === 'tool-overrides') {
 }
 
 if (scenario === 'cards' || scenario === 'guide' || useWsl) {
-  const { CARD_COMMAND, CARD_TOOL } = await import('../lib/cards.mjs');
-  const { PROJECT_COMMAND, PROJECT_TOOL } = await import('../lib/project-context.mjs');
+  const { CARD_COMMAND, CARD_TOOL } = await import('../lib/cards/cards.mjs');
+  const { PROJECT_COMMAND, PROJECT_TOOL } = await import('../lib/project/project-context.mjs');
   const { setSandboxMode } = await load('@deepseek-ai/dsh-sandbox-policy');
   if (scenario === 'guide') {
     const { LlmAdapter } = await load('@deepseek-ai/dsh-llm');
@@ -232,7 +276,7 @@ if (scenario === 'cards' || scenario === 'guide' || useWsl) {
       console.log('ok  real child setup, panel messages, child proposal and parent-panel approval using an offline test model');
       process.exit(0);
     }
-    const tool = ctx.tools.get(CARD_TOOL, agent);
+    const tool = toolFor(CARD_TOOL, agent);
     const expectedShell = useWsl || process.platform !== 'win32' ? 'bash' : 'pwsh';
     const command = useWsl ? 'test -n "$WSL_DISTRO_NAME"' : expectedShell === 'pwsh'
       ? 'if (-not $PSVersionTable.PSVersion) { exit 1 }' : 'test -n "$BASH_VERSION"';
@@ -257,7 +301,7 @@ if (scenario === 'cards' || scenario === 'guide' || useWsl) {
     const cardsFile = path.join(home, 'PROJECT-CARDS.md');
     const submit = await run(PROJECT_COMMAND, { op: 'submit', path: cardsFile, baseVersion: null, title: 'Rules', items: ['Use the test workspace'] });
     assert.equal(submit.kind, 'success', submit.text);
-    const project = ctx.tools.get(PROJECT_TOOL, agent);
+    const project = toolFor(PROJECT_TOOL, agent);
     const { proposal } = await project.execute({ action: 'propose', card: 'rules', items: [{ id: 'R1', text: 'Use the isolated test workspace' }] }, { agent });
     assert.equal((await run(PROJECT_COMMAND, { op: 'approve', proposal })).kind, 'success');
     assert.match(readFileSync(cardsFile, 'utf8'), /Use the isolated test workspace/u);
@@ -278,14 +322,18 @@ if (scenario === 'own-row-fails') {
 }
 
 assert.ok(deep.tools.has('project_cards'), 'the Deep PTC scope registers its project tool');
-// 本包自有工具：融合包注册的提问卡/项目卡/任务卡/深睡工具，不算「多余的官方工具」。
-const features = new Set(['deep_ptc_tools', 'project_cards', 'ask_user', 'task_brief', 'deep_sleep']);
-const featureTools = new Set(['ask_user_question']);
-// 2.6.x 起 skill-manager 接管官方 skill 工具（隐藏技能列表 + 按需加载），参数与官方不同属于设计内差异。
+const features = new Set(['deep_ptc_tools', 'project_cards', 'ask_user', 'answer_subagent', 'task']);
+const featureTools = new Set(['ask_user_question', 'skill']);
 const rewrittenTools = new Set(['skill']);
 const externals = names(official.tools).filter(name => name.startsWith('misbehaving_'));
-assert.deepEqual(names(official.tools).filter(name => !deep.tools.has(name) && !featureTools.has(name)), [],
-  'no official tool is missing');
+const skill = deep.tools.get('skill').parameters;
+const officialSkill = official.tools.get('skill').parameters;
+assert.deepEqual(skill.required, officialSkill.required);
+assert.deepEqual(skill.properties.name, officialSkill.properties.name);
+assert.equal(skill.properties.ref.type, 'string');
+assert.equal(skill.properties.offset.type, 'integer');
+assert.ok(official.tools.has('ask_user_question') && deep.tools.has('ask_user'), 'question cards replace the blocking question');
+assert.deepEqual(names(official.tools).filter(name => name !== 'ask_user_question' && !deep.tools.has(name)), [], 'no other official tool is missing');
 assert.deepEqual(names(deep.tools).filter(name => !official.tools.has(name) && !features.has(name)), [], 'no unexpected tool is added');
 for (const name of names(official.tools)) {
   if (featureTools.has(name) || rewrittenTools.has(name)) continue;
@@ -296,7 +344,7 @@ for (const name of names(official.tools)) {
   assert.equal(right.description, left.description, `${name} keeps its official description`);
 }
 const hidden = names(deep.tools).filter(name => inSdk(official, name) && !inSdk(deep, name));
-assert.deepEqual(hidden.filter(name => !externals.includes(name)), [], 'official tools stay in the SDK');
+assert.deepEqual(hidden.filter(name => name !== 'ask_user_question' && !externals.includes(name)), [], 'official tools stay in the SDK');
 const persona = /^persona|^deep-ptc:|^tools:sdk$|^system-prompt:persona/u;
 const changed = [...official.sections].filter(([name, text]) => !persona.test(name) && deep.sections.has(name) && deep.sections.get(name) !== text).map(([name]) => name);
 const missing = [...official.sections.keys()].filter(name => !deep.sections.has(name));
@@ -309,13 +357,14 @@ if (scenario === 'misbehaving') {
   assert.ok(deep.sdk.length < official.sdk.length, 'on-demand tools shrink the SDK');
   console.log(`ok  third-party tools on demand; SDK ${official.sdk.length} -> ${deep.sdk.length} chars`);
 }
-if(scenario==='runtime-update'){
- assert.equal(deep.tools.has('apply_patch'),false);
- writeFileSync(updateFile,updateSource.replace('applyPatch: false','applyPatch: true'));
- await presets.resolve('deep-ptc-stack');
- const updated = await view('deep-ptc-stack');
- assert.ok(updated.tools.has('apply_patch'),'detect changed installed declarations and publish the new tools automatically');
- assert.equal(deep.tools.has('apply_patch'),false,'leased old generations remain unchanged');
- console.log('ok  installed declaration changed: new apply_patch capability detected automatically; old scope retained');
+if (scenario === 'runtime-update') {
+  assert.equal(deep.tools.has('runtime_update_probe'), false);
+  const anchor = "          - id: tool-fs-search\n";
+  writeFileSync(updateFile, updateSource.replace(anchor, `${runtimeUpdateRow}\n${anchor}`));
+  await presets.resolve('deep-ptc-stack');
+  const updated = await view('deep-ptc-stack');
+  assert.ok(updated.tools.has('runtime_update_probe'), 'detect changed installed declarations and publish new tools automatically');
+  assert.equal(deep.tools.has('runtime_update_probe'), false, 'leased old generations remain unchanged');
+  console.log('ok  installed declaration changed: new tool detected automatically; old scope retained');
 }
 process.exit(0);

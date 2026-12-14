@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CREATIVE_COMMAND, CREATIVE_EVENT, blankCreative, creativeOn, creativeSubagent, foldCreative, installRoot, isCreativeTool, parseCreative } from '../lib/creative-state.mjs';
-import { createCompatibilityState } from '../lib/tool-policy.mjs';
+import { CREATIVE_COMMAND, CREATIVE_EVENT, blankCreative, creativeOn, creativeSubagent, foldCreative, installRoot, isCreativeTool, parseCreative } from '../lib/creative/creative-state.mjs';
+import { createCompatibilityState } from '../lib/tools/tool-policy.mjs';
 
 function fakeHost() {
   const commands = new Map();
@@ -78,8 +78,7 @@ test('the state and its record shape are narrow and stable', () => {
   const state = blankCreative();
   assert.equal(foldCreative(state, { type: 'other', data: { v: 1, on: true }, ignorable: true }), state);
   assert.deepEqual(foldCreative(state, { type: CREATIVE_EVENT, data: { v: 1, on: true, subagent: true }, ignorable: true }), { v: 1, on: true, subagent: false });
-  assert.equal(isCreativeTool('cordis_inspect_list'), true);
-  assert.equal(isCreativeTool('cordis_inspect_query'), true);
+  assert.equal(isCreativeTool('cordis_inspect'), true);
   assert.equal(isCreativeTool('bash'), false);
   assert.equal(isCreativeTool('plugin_manager'), false);
 });
@@ -98,14 +97,14 @@ test('the tool catalog hides creative tools until the conversation opts in, and 
     assert.equal(run(host, on, 'on').kind, 'success');
     const definitions = [
       { name: 'bash', description: 'shell', parameters: {} },
-      { name: 'cordis_inspect_list', description: 'inspect the host', parameters: {} },
+      { name: 'cordis_inspect', description: 'inspect the host', parameters: {} },
     ];
     const tools = { definitions: () => definitions, get: name => definitions.find(def => def.name === name) };
     const state = createCompatibilityState(tools, [], { read: () => undefined }, {});
     assert.deepEqual(state.sdkDefinitions({ session: off }).map(def => def.name), ['bash']);
-    assert.deepEqual(state.sdkDefinitions({ session: on }).map(def => def.name).sort(), ['bash', 'cordis_inspect_list']);
-    assert.match(state.guard({ agent: { session: off }, name: 'cordis_inspect_list' }), /creative mode is off/u);
-    assert.equal(state.guard({ agent: { session: on }, name: 'cordis_inspect_list' }), undefined);
+    assert.deepEqual(state.sdkDefinitions({ session: on }).map(def => def.name).sort(), ['bash', 'cordis_inspect']);
+    assert.match(state.guard({ agent: { session: off }, name: 'cordis_inspect' }), /creative mode is off/u);
+    assert.equal(state.guard({ agent: { session: on }, name: 'cordis_inspect' }), undefined);
     assert.equal(state.search({ session: off }, { query: 'inspect' }).total, 0);
     assert.equal(state.search({ session: on }, { query: 'inspect' }).total, 1);
   } finally {

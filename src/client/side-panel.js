@@ -1,6 +1,6 @@
 // The Deep PTC side panel: the subagent list and the sections (panel-sections.js) in the order the user
 // set by dragging or with the keyboard, remembered per browser. panel-host.js places it on screen.
-export function createSidePanel({ React, h, tf, HOST, PLUGIN, formValue, ToolStateControls, EnvironmentSection, BackgroundJobs, LiveBackgroundJobs, OutputsSection, SshSection, CreativeSection, ProjectSection, DeepSleepSection, projectionValue, readStored, writeStored }) {
+export function createSidePanel({ React, h, tf, HOST, PLUGIN, useFeatures, ToolStateControls, EnvironmentSection, BackgroundJobs, LiveBackgroundJobs, OutputsSection, SshSection, CreativeSection, ProjectSection, DeepSleepSection, TaskControlBanner, projectionValue, readStored, writeStored }) {
   // ---------------------------------------------------------------------------------------------
   // The Deep PTC panel. Subagent rows follow the official subagent catalog and timing projections;
   // a row opens the official subagent chat in the right sidebar.
@@ -62,15 +62,18 @@ export function createSidePanel({ React, h, tf, HOST, PLUGIN, formValue, ToolSta
     }
   }
 
-  function DeepPtcPanel({ sessionId, useSessions, useProjection, useJobs, watchJobs, reset, reply, runProject, runVirtual, runCreative, runSleep, form, inline, t }) {
+  function DeepPtcPanel({ sessionId, useSessions, useProjection, useJobs, watchJobs, reset, reply, runProject, runVirtual, runCreative, runSleep, runTaskControl, form, inline, hostSections, t }) {
     const sessions = typeof useSessions === 'function' ? useSessions(state => state) : undefined;
     const preset = projectionValue(useProjection, 'agentPreset');
     const activity = projectionValue(useProjection, 'deepPtcActivity');
+    const taskState = projectionValue(useProjection, 'deepPtcTask');
+    const cardsState = projectionValue(useProjection, 'deepPtcCards');
+    const sideSession = taskState?.side === true || cardsState?.side === true;
     const [now, setNow] = React.useState(() => Date.now());
     const deep = preset === 'deep-ptc-stack';
     const rowsRef = React.useRef({ at: 0, rows: [] });
     if (deep && now - rowsRef.current.at >= 400) rowsRef.current = { at: now, rows: subagentRows(sessions, sessionId, now) };
-    const rows = deep ? rowsRef.current.rows : [];
+    const rows = deep && !hostSections?.has('subagents') ? rowsRef.current.rows : [];
     const running = rows.filter(row => row.state === 'running').length;
     React.useEffect(() => {
       if (running === 0) return undefined;
@@ -78,15 +81,22 @@ export function createSidePanel({ React, h, tf, HOST, PLUGIN, formValue, ToolSta
       return () => clearInterval(timer);
     }, [running > 0]);
     const stateText = row => row.state === 'running' ? t('agentRunning') : row.state === 'completed' ? t('agentCompleted') : row.state === 'external' ? t('agentExternal') : t('agentIdle');
+    // The feature tree (features.js): a section shows only while its feature takes effect.
+    const features = useFeatures(form);
+    const disabled = label => hostSections && deep && !sideSession ? h('section', { className: 'dpt-side-section', 'aria-label': t(label) },
+      h('div', { className: 'dpt-side-label' }, t(label), h('span', { className: 'dpt-side-hint' }, t('panelFeatureOff')))) : null;
     return h('div', { className: 'dpt-panel', 'data-inline': inline ? '' : undefined, 'aria-label': t('sideTitle') },
       h('div', { className: 'dpt-side-body' },
         !deep ? h('section', { className: 'dpt-side-section' }, h('p', { className: 'dpt-side-note' }, t('sideOtherMode'))) : null,
+        // The native chat already has the dock. Keep its controls in the standalone panel too.
+        deep && !hostSections && !sideSession && TaskControlBanner ? h(TaskControlBanner, { sessionId, useProjection, runTaskControl, form, t }) : null,
         h(SortableSections, { t, sections: [
         { key: 'environment', label: t('environment'), node: form ? h(EnvironmentSection, { form, t }) : null },
-        { key: 'sleep', label: t('sleepSection'), node: deep && formValue(form, 'deepSleep') !== false && typeof runSleep === 'function'
-          ? h(DeepSleepSection, { sessionId, useProjection, runSleep, t }) : null },
-        { key: 'creative', label: t('creativeSwitch'), node: deep ? h(CreativeSection, { runCreative, runVirtual, useProjection, t }) : null },
-        { key: 'project', label: t('projectTab'), node: deep && formValue(form, 'projectCards') !== false ? h(ProjectSection, { sessionId, useProjection, reply, runProject, form, t }) : null },
+        { key: 'sleep', label: t('sleepSection'), node: deep && !sideSession && features.effective('deepSleep') && typeof runSleep === 'function'
+          ? h(DeepSleepSection, { sessionId, useProjection, runSleep, compact: !!hostSections, t }) : disabled('sleepSection') },
+        { key: 'creative', label: t('creativeSwitch'), node: deep && features.effective('creativeMode') ? h(CreativeSection, {
+          runCreative, runVirtual: features.effective('virtualDsh') ? runVirtual : undefined, useProjection, t }) : disabled('creativeSwitch') },
+        { key: 'project', label: t('projectTab'), node: deep && features.effective('projectCards') ? h(ProjectSection, { sessionId, useProjection, reply, runProject, form, t }) : disabled('projectTab') },
         // Always present in Deep PTC, one line while empty: a first subagent fills the section instead
         // of inserting it and pushing the sections below down.
         { key: 'agents', label: t('agentsTitle'), node: deep ? h('section', { className: 'dpt-side-section dpt-side-agents', 'aria-label': t('agentsTitle'), 'data-compact': rows.length ? undefined : '' },
@@ -106,7 +116,11 @@ export function createSidePanel({ React, h, tf, HOST, PLUGIN, formValue, ToolSta
         { key: 'outputs', label: t('outputsTitle'), node: deep ? h(OutputsSection, { sessionId, outputs: activity?.outputs, t }) : null },
         { key: 'ssh', label: t('sshTitle'), node: h(SshSection, { form, ssh: deep ? activity?.ssh : undefined, t }) },
         { key: 'tools', label: t('toolsSection'), node: deep && typeof reset === 'function' ? h(ToolStateControls, { sessionId, useProjection, reset, t }) : null },
-        ] })));
+        ].filter(section => {
+          if (!hostSections) return true;
+          const owners = { agents: ['subagents'], jobs: ['background-jobs'], outputs: ['outputs', 'output-files', 'artifacts'], ssh: ['ssh'] };
+          return !owners[section.key]?.some(id => hostSections.has(id));
+        }) })));
   }
 
   // The order of the side panel's sections, chosen by dragging their handles; kept per browser.

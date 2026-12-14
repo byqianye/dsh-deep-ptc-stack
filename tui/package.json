@@ -1,7 +1,7 @@
 {
   "name": "dsh-deep-ptc-tui",
-  "version": "2.8.1-tui",
-  "description": "Deep PTC for dsh-TUI: the terminal parallel of dsh-deep-ptc-stack, with the task brief, project cards and decision cards in the side panel.",
+  "version": "2.9.1-tui",
+  "description": "Deep PTC for dsh-TUI: the terminal parallel of dsh-deep-ptc-stack with task cards, project cards and decision cards.",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
@@ -16,7 +16,8 @@
     "README.md"
   ],
   "engines": {
-    "node": "^22.19 || >=24"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": ">=0.3.0-rc.1"
   },
   "dsh": {
     "bundle": {
@@ -24,7 +25,7 @@
     }
   },
   "dependencies": {
-    "dsh-deep-ptc-stack": "2.8.1",
+    "dsh-deep-ptc-stack": "2.9.1",
     "@deepseek-ai/schemastery": "^3.18.4"
   },
   "license": "MIT",
@@ -42,7 +43,7 @@
     "dsh-plugin",
     "dsh-tui",
     "terminal",
-    "task-brief",
+    "task-cards",
     "project-cards",
     "agent-preset",
     "deep-ptc-stack"

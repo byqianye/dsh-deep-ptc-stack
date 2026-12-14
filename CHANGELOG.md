@@ -1,56 +1,227 @@
 # Changelog
 
-## 2.8.1（融合包同步）— 2026-12-08
+## 2.9.1 · 2026-12-12
 
-**同步上游：骨架 deep-ptc-mode 2.6.9 → 2.8.1（125 个提交 / 164 个文件），
-技能侧 dsh-stack 0.3.4 无新提交。四处融合扩展在新基座上重新落地。**
+- **任务确认和取消**　修复尚未创建草稿时可以绕过任务确认执行命令的问题。桌面和网页的任务条新增「取消任务」，确认后结束任务，保留历史。正在运行的外部进程可能仍需单独停止。目标和验收项需要证据，任务换版后重新确认深度睡眠。
+- **卡片与消息**　直接发消息会把旧的待答卡标为「未回复」。新版本独立等待，旧按钮和旧通知不能重复提交。用户决定带有编号、版本、来源及结果。空闲时的取消结果写入会话，供下次模型请求读取。
+- **界面与展示**　深度 PTC 接入官方会话面板，复用宿主已有的活动区，保留深度创造下的虚拟 DSH 和特点卡片作用范围。新增动态展示块，支持标签、场景滑块、表格筛选与排序。展示卡在宽屏默认两张一行，窄屏堆叠。修复 Windows 路径包含花括号时虚拟环境的本地插件链接指向原目录的问题。
+- **技能**　20 个内置技能中，9 个跟随功能启停，11 个可独立管理。新增代码设计、代码视频与 3D 建模等按需指南。
+- **终端版**　`2.9.1-tui` 固定依赖 `2.9.1` 内核，沿用终端原生交互。
 
-### 并入的上游能力（2.7.0 → 2.8.1）
+### English
 
-- **按职责拆分模块**：`lib/index.mjs` 的派生逻辑拆到 `preset-build.mjs`、`settings.mjs`、
-  `host-shells.mjs`、`preset-watch.mjs`；新增 `context-*`、`card-*`、`file*`、`notice-*`、
-  `virtual-*` 等一批模块。拆分文件保留旧导出，热更新不打断已开的会话。
-- **契约快照校验**：`scripts/contract.mjs` 与 `scripts/snapshots/` 把导出常量、提示词片段、
-  工具、命令、投影版本、发布预设与客户端插槽钉住，结构改动不会悄悄改变对外契约。
-- **提示词只追加**：提示词与卡片只在末尾追加、压缩时才重排，前缀缓存不再因改写前文失效。
-- **已确认任务的撤销/替换**：模型不能擅自改写或删掉用户已确认的条目，改为发确认卡列出
-  只服务于该任务的约束与验收项，用户确认后才生效。
-- **等待中的卡片等待用户**：只有用户发消息或回答卡片才结束等待；任务完成、子代理报告、
-  提醒与 goal 轮次照常进入但挂起新回合。
-- **只有用户界面能结算卡片**：卡片命令必须带来源，否则拒绝并记录。
-- 完整清单见本文件上方上游 2.7.0–2.8.1 各条目。
+- The confirmation gate now covers the period before the first draft. The desktop and web task bar can propose cancellation. Confirm the adjustment to end the task. Existing files and external jobs are left intact. Verified checks require evidence, and unattended authorization is tied to one task version.
+- Chat interruptions retire open revisions as unanswered. Only the current card can accept a decision. Structured receipts preserve the outcome, including idle cancellations, without starting another turn for an idle cancellation.
+- The native session panel hosts Deep PTC controls and reuses official activity sections. Interactive displays support tabs, scenario sliders, filtering and sorting. Consecutive displays pair on wide screens. Virtual DSH now handles linked plugins under Windows paths containing braces.
+- Nine skills follow their features. Eleven others can be managed independently, including the clean-code and code-driven video and 3D guides. The terminal package `2.9.1-tui` pins this core and keeps native terminal controls.
 
-### 保留并重放的本地部分
+## 2.9.0 · 2026-12-12
 
-- `PRESET_META`：id `deep-ptc-stack`、显示名「深度PTC模式 (Stack)」、`order: 7`；
-  预设 id 在 `model.mjs`、`preset-compat.mjs`、`session-preset.mjs`、`preset-watch.mjs`、
-  `project-polish.mjs`、客户端源码与生成的 `client.js` 中统一为 `deep-ptc-stack`。
-- 融合人格 `lib/persona.mjs`；四处融合扩展（技能根、目录描述上限、轮次收尾守卫、压缩换行）。
-- `lib/stack-loop.mjs` 的 PTC 适配：内层派发事件、已解析对象参数、`[exit code: 0]` 读成成功、
-  结构化结果只认显式零状态、check 列表含 `zsh`。
-- `lib/approval-jobs.mjs` 的 watcher 按 `ctx` 绑定（`WeakSet`），宿主重挂上下文后仍会重新订阅。
-- 卸载守卫 `lib/uninstall-guard/`、`lib/guard-lifecycle.mjs`，常量换成 `deep-ptc-stack`。
-- 自建脚本 `link-host`、`audit-conflicts`、`prepublish-check`、`check-preset-identity`。
-- 技能目录截断语义：目录超过 500 条时消息里明说上限而不是自称完整；选择逻辑落在新文件
-  `lib/skill-catalog-cap.mjs`，全量发布与增量发布两条路径都带上 `truncated`。
+- DSH 0.3.0-rc.1 起仅支持 RC。迁移会话存储和 PTC 根注册表，使用官方系统指令增量更新，刷新预设与回退快照。Node.js 要求 ^24.22.3 或 >=26.13.1。
+- 修复 #93。显式暂停独立于任务确认。支持卡片暂停选项、任务控制命令和持久状态，阻止无授权的自动续轮。历史卡片若未声明暂停效果，仍需要通过面板或 task pause 表达暂停。
+- Deep Group 对齐新工具入口与工作区。同步 Web、TUI 和内置 Skill，补上项目卡 Skill 的实际注册。
+- 修复 Deep Group 桥接身份：按凭据判定会话与成员，拒绝请求里自报的身份；卡片回复限于收件人，成员不能替用户批准；快照中的 cwd 取宿主当前工作区。
+- 新增团队进度：一页查看谁在做什么、谁被阻塞、谁在等你、哪些交付可验收。DSH、Deep Group 启动的 CLI 和用户自行打开并配对的 Agent 共用同一看板（`deep_group` 的 `team` 动作、MCP `deep_group_team` 与 `--pair`、`lib/team/team-cli.mjs`）。操作 ID、预期修订号、先持久化后回执、游标补齐；配对、撤销与只读观察者。成员上报不唤醒模型，工作项交付不关闭主任务。
+- 新增 Git 交接：仓库授权、成员工作树绑定与解绑、交付冻结、未提交改动提示、对象缺失、只读试合并、按祖先关系核实合入。交付更新后，旧的试合并与合入结果不再沿用。
+- 主包附带独立的 `skills/deep-group-member` Skill，供外部成员使用。
 
-### 适配说明（与上游基线不同的三处）
+Deep PTC 2.9 targets DSH RC builds from 0.3.0-rc.1 and Node.js ^24.22.3 or >=26.13.1. It migrates session storage, the PTC registry and prompt handling. An explicit hold survives a card answer and prevents automatic continuation until the user resumes (#93). The Deep Group bridge now derives the caller from its credential. New team progress lets DSH, launched CLIs and independently started agents paired once share one board, with Git delivery checks (trial merge and ancestry, read-only). Nothing in it wakes a model; a delivered work item never closes the Deep PTC task. Live use with real Claude Code, Codex and Antigravity clients as external members is still to be tested.
 
-- `config.liveCompact` 是本包新增的 profile 开关，`plugins` 键集合的回归断言已登记它。
-- 压缩行换成 `dsh-live-compact`（上游 `gate.js` 的预设白名单不含第三方 id），
-  `scripts/check.mjs` 的压缩组豁免随之重放。
-- 上游新增的 `tui/` 子包（`dsh-deep-ptc-tui` 2.8.1-tui）随仓库原样保留，作为独立包
-  单独发布；它不在主包 `package.json` 的 `files` 里，也不参与主包的预设派生，
-  本包"一个包、一个预设"的定位不变。
+## 2.8.9 — 2026-12-12
 
-### 验证（本机实测，Linux x86_64）
+在 Deep Group 的 Codex 页签中，回答进行时按 Enter 或点击「追加」，即可把新要求发到当前回合。「停止」仍可用。若回合已结束或 Codex 拒收，输入框会保留草稿。中文输入法选字时按回车不会误发。
 
-- `node scripts/check.mjs`：2.8.1 / rc.5 / 24 顶层行 / 10 种环境 / 2 个 peer 包。
-- `node scripts/check-live-update.mjs`：通过（新增导出全部落在新文件里）。
-- `npm test`：**639 项，638 通过、1 跳过、0 失败**。
-- `node scripts/contract.mjs`：仍报告差异，属**预期**：本地四处扩展改变派生预设行、
-  persona/guard-lifecycle/stack-loop 为本包新增文件；另有采集平台差异（快照记于 win32，
-  本机 Linux 用 bash-sandbox 行）。未重录快照，以免把 Linux 平台行写进对外契约。
+同步依赖 dsh-deep-ptc-mode@2.8.9。本次追加消息功能仅适用于桌面和网页端的 Deep Group Codex 页签，终端交互保持不变。
+
+In the Deep Group Codex tab, press Enter or click Steer during a reply to add instructions to the current turn. Stop remains available. A rejected follow-up stays in the composer. Pressing Enter to confirm IME input no longer sends a message. The companion 2.8.9-tui package updates its core dependency.
+
+## 2.8.8 — 2026-12-12
+
+- **Deep Group 独立对话**。成员页签使用完整对话区，自动跟随主会话工作区。输入框左下角可选权限，右下角可选模型和推理强度。选项来自本机 CLI，支持时默认自动审查。
+- **停止与恢复**。修复 CLI 启动期间停止无效、旧请求覆盖新状态、清空对话后同步缺失，以及自动续轮在后续回合出错后仍触发的问题。
+- **协作与卡片**。同一张卡片从多端同时作答只提交一次。修复成员给主对话的通知正文丢失，并区分记录、排队和实际投递。
+- **兼容性与存储**。同步 DSH 0.2.2-rc.5 回退预设，保留 rc.1 兼容测试。改进 Windows 文件锁重试、技能偏好保护和虚拟 DSH 启动错误提示。
+- 同步发布 **2.8.8-tui**，共用新版内核。两个包的 Node.js 版本要求统一为 24 或以上。
+
+- Deep Group member tabs use the full conversation area and follow the main workspace. Choose permissions on the left and a model and reasoning effort on the right. The menus use the installed CLI’s options and default to automatic review when available.
+- Stop now cancels CLI startup. Late responses no longer roll back the conversation, and a failed turn cancels pending automatic continuation.
+- Concurrent answers to the same card deliver one decision. Group notices retain their text and distinguish queued messages from delivery.
+- Updated the fallback preset for DSH 0.2.2-rc.5 and retained rc.1 compatibility tests. Improved file-lock handling on Windows, skill preference recovery, and virtual DSH startup errors.
+- The companion **2.8.8-tui** package uses the same core. Both packages require Node.js 24 or later.
+
+## 2.8.7 — 2026-12-11
+
+Deep Group 稳定性版本：Codex 出沙箱的请求改成卡片由你批准，放开所有 MCP 工具，修好"卡在运行中"、并发发送和后台探测，并加上发布前的真实宿主冒烟测试。
+
+- **Codex 出沙箱的请求改为卡片批准**：Codex 在 workspace-write 沙箱里运行，在工作区外执行命令、改文件或申请额外权限（网络、写目录）时会发批准请求（`item/commandExecution/requestApproval`、`item/fileChange/requestApproval`、`item/permissions/requestApproval`，以及旧版 `execCommandApproval` / `applyPatchApproval`）。现在每个请求变成一张"权限请求"卡片（`cli_approval`），显示命令、目录、原因和要写的路径；可选"仅批准本次""本会话允许同类请求"（对应 Codex 的 acceptForSession）或"拒绝"。Codex 在你决定前一直等待。停止、休眠、清空线程时等待中的请求按"取消"答复；DSH 重启后旧卡片无人等待，点击时标为"已失效"。这类卡片只给你看，不进 DSH 的上下文。此前旧代码按请求里的 `availableDecisions` 作答，而 Codex 0.177 的请求不带这个字段，于是这类请求全部被直接拒绝。
+- **放开所有 MCP 服务的工具调用**：Codex 每次调用 MCP 工具前的确认（`mcp_tool_call`）不再只批准 `deep_group`，所有服务都批准；其他需要填表的询问仍拒绝。
+- **重启后卡在"运行中"**：DSH 在 CLI 回合中途重启后，成员状态停在"运行中"，停止按钮无效、发送报"已在运行"。现在以内存里的回合锁为准：没有回合在跑时界面显示空闲，停止和唤醒会把残留状态改为空闲并注明"上一轮因 DSH 重启而中断"，发送直接可用。
+- **并发发送**：两条消息几乎同时发给同一个 CLI 时，第二条会覆盖第一条的回合。现在在第一个 await 之前加锁，第二条直接被拒绝。
+- **发送错误回到界面**：发送路由原先总是返回 202，忙碌、空消息等错误只写日志。现在这类错误在路由里先检查，返回 409 和原因，界面显示错误并把草稿放回输入框。
+- **CLI 探测移到 worker 线程**：探测要同步运行几个子进程（约 0.9 秒），每分钟缓存过期时会卡住宿主一次。现在探测在 worker 线程里运行，CLI 列表路由等待结果，其他地方先用缓存并在后台刷新；探测结果变化时推送新状态。
+- **发布前冒烟测试**（新增 `scripts/smoke-deep-group.mjs`，`npm run smoke:group <虚拟 DSH 地址> [--approval]`）：对真实宿主检查 CLI 列表路由、唤醒、一轮经 MCP 调用 `deep_group_read_state`；加 `--approval` 时让 Codex 往工作区外写文件，批准卡片后确认文件写成。单元测试直接调用各层，看不到宿主怎样处理插件；2.8.5 的问题就是单元测试全过、宿主却卸载了 Deep Group 层。之后凡是改到 Deep Group 的发布都先跑这一步。
+- **TUI 同步发 2.8.7-tui**：依赖主包 2.8.7 内核；TUI 不显示 Deep Group 卡片，界面不变。
+- **验证**：主包 534 项测试全部通过（新增 7 项）；虚拟 DSH 中冒烟测试（含批准写文件）通过；在网页界面上看到权限请求卡片并点击拒绝，Codex 收到拒绝、文件未写出；两次并发发送，第二次返回 409；Codex 回合进行中重启 DSH，重启后界面显示空闲，直接发送成功并接上原线程。
+
+Deep Group reliability release: Codex's out-of-sandbox requests become cards you approve, every MCP server's tools are allowed, the stuck "running" state, concurrent sends and blocking detection are fixed, and a real-host smoke test is added for releases.
+
+- **Codex's out-of-sandbox requests become approval cards**: Codex runs in the workspace-write sandbox and asks before running a command, changing files or taking extra permissions (network, writable folders) outside the workspace (`item/commandExecution/requestApproval`, `item/fileChange/requestApproval`, `item/permissions/requestApproval`, and the legacy `execCommandApproval` / `applyPatchApproval`). Each request now becomes a "Permission request" card (`cli_approval`) showing the command, folder, reason and paths to write, with Approve once, Allow similar requests this session (Codex's acceptForSession) or Reject; Codex waits until you decide. Stop, sleep and clearing the thread answer waiting requests as cancelled; after a DSH restart nothing waits for an old card, and deciding it marks it expired. These cards are for you only and stay out of DSH's context. Before, the old code answered from the request's `availableDecisions`, which Codex 0.177 does not send, so every such request was declined outright.
+- **Every MCP server's tool calls are allowed**: the confirmation Codex asks before each MCP tool call (`mcp_tool_call`) is approved for all servers, not only `deep_group`. Other form questions are still declined.
+- **Stuck "running" after a restart**: when DSH restarted during a CLI turn, the member stayed "running", Stop did nothing and sending failed with "already running". The in-memory turn lock now decides: with no turn in flight the view shows idle, Stop and wake settle the leftover state to idle with "The previous turn ended when DSH restarted.", and sending just works.
+- **Concurrent sends**: two messages sent to one CLI at almost the same time let the second overwrite the first's turn. The lock is now taken before the first await, and the second send is refused.
+- **Send errors reach the view**: the send route always answered 202, and errors such as busy or empty text only reached the log. They are now checked in the route and answered with 409 and the reason; the view shows it and puts the draft back.
+- **CLI detection runs in a worker thread**: detection runs a few child processes synchronously (about 0.9 s) and blocked the host once a minute when the cache expired. It now runs in a worker; the CLI list route waits for it, everything else uses the cache and refreshes in the background, and a changed result pushes a new state.
+- **Release smoke test** (new `scripts/smoke-deep-group.mjs`, `npm run smoke:group <virtual DSH URL> [--approval]`): against a real host it checks the CLI list route, wake, and one turn calling `deep_group_read_state` over MCP; with `--approval` Codex writes a file outside its workspace, the card is approved, and the file is checked. Unit tests call the layers directly and cannot see what the host does with the plugin; 2.8.5 passed every unit test while the host unloaded the Deep Group layer. Every release touching Deep Group runs it first.
+- **TUI**: ships **2.8.7-tui** alongside the 2.8.7 kernel; the TUI shows no Deep Group cards, so nothing changes there.
+- **Verification**: 534 main tests passed (7 new); the smoke test (with the approved write) passed in a virtual DSH; in the web view the permission card was shown and rejected, Codex got the decline and the file was not written; of two concurrent sends the second got 409; DSH was restarted during a Codex turn, the view showed idle afterwards, and a send went straight through on the same thread.
+
+## 2.8.6 — 2026-12-11
+
+修复 Deep Group 在真实 DSH 里探测不到任何本地 CLI（包括本机 Codex），并让 Codex 在 Deep Group 里真正可用。
+
+- **Deep Group 核心层装好后立即被卸载（根因）**：核心层的 `apply` 直接返回了 `install()` 的 api 对象；宿主把非空、非函数的返回值判为无效 effect，把整层标为失败并卸载，卸载时清空了 manager。于是 `/deep-ptc/group/clis` 永远返回空列表，界面上三个 CLI 都显示"未检测到"，与 CLI 装在哪里无关。改为 `apply` 不返回值；同时 `startLayer` 统一只把清理函数交给宿主，其他返回值一律丢弃，其他层不会再踩同一个坑。
+- **Codex 的 Deep Group 工具调用全部被拒**：Codex 每次调用 MCP 工具前都会发批准请求（`mcpServer/elicitation/request`，`mcp_tool_call`），runner 一律回"拒绝"，所以 Codex 读不到群状态、发不出卡片。现在只批准 Deep Group 自己的 `deep_group` 服务，其他 MCP 服务仍按原样拒绝；委派任务仍走 Deep PTC 的授权卡。
+- **桌面版里 Codex 连不上 Deep Group 桥**：桌面版宿主是以 `ELECTRON_RUN_AS_NODE` 运行的 DeepSeek Harness.exe，而 Codex 只给 MCP 子进程传少量环境变量，MCP 服务因此起不来。现在在 Electron 宿主上显式传 `ELECTRON_RUN_AS_NODE=1`（Claude 的 MCP 配置同样带上）。
+- **Codex 回合报错 `store.append(...).catch is not a function`**：宿主的记录函数不返回 Promise，Codex 回报线程 id 时链式调用 `.catch` 让每轮都进入错误状态。改为先包成 Promise。
+- **Codex 工具列表**：不再把用户消息、推理条目显示为"工具"，MCP 调用显示工具名。
+- **TUI 同步发 2.8.6-tui**：依赖主包 2.8.6 内核。
+- **验证**：主包 527 项测试全部通过（新增 6 项，均先在 2.8.5 代码上确认会失败）；虚拟 DSH（隔离的 rc.5 Web 实例，真实宿主加载插件）里 Codex（MSIX 桌面版 codex.exe）被探测到、唤醒、对话两轮（同一线程、记得上一轮）、经 MCP 调用 `deep_group_read_state` 与 `deep_group_send_card` 成功；另以 DeepSeek Harness.exe 作 Node 运行同一流程，确认桌面环境下 MCP 桥可用。Claude 与 Antigravity 本次未实测。
+
+Fixes Deep Group detecting no local CLI at all in a real DSH (including the local Codex), and makes Codex actually usable in Deep Group.
+
+- **The Deep Group core layer was unloaded right after it installed (root cause)**: its `apply` returned `install()`'s api object; the host treats any result other than nothing or a function as an invalid effect, marks the layer failed and unloads it, which cleared the manager. `/deep-ptc/group/clis` therefore always answered an empty list and every CLI showed "not detected", wherever it was installed. `apply` now returns nothing, and `startLayer` hands the host only a dispose function and drops any other result, so no other layer can hit the same trap.
+- **Every Codex Deep Group tool call was rejected**: Codex asks for approval before each MCP tool call (`mcpServer/elicitation/request`, `mcp_tool_call`) and the runner declined all of them, so Codex could neither read the group state nor send cards. Only Deep Group's own `deep_group` server is approved now; other MCP servers are still declined, and delegation still goes through Deep PTC's authorization card.
+- **Codex could not reach the Deep Group bridge on the desktop app**: the desktop host is DeepSeek Harness.exe running with `ELECTRON_RUN_AS_NODE`, and Codex passes only a few environment variables to MCP servers, so the server never started. On an Electron host `ELECTRON_RUN_AS_NODE=1` is now passed explicitly (also in the Claude MCP config).
+- **Codex turns failed with `store.append(...).catch is not a function`**: the host's record writer returns no promise, and chaining `.catch` when Codex reported its thread id put every turn into the error state. The call is wrapped in a promise first.
+- **Codex tool list**: user-message and reasoning items no longer show as tools; MCP calls show the tool name.
+- **TUI**: ships **2.8.6-tui** alongside the 2.8.6 kernel.
+- **Verification**: 527 main tests passed (6 new, each first confirmed to fail on the 2.8.5 code); in a virtual DSH (isolated rc.5 web instance, the real host loading the plugin) Codex (the MSIX desktop codex.exe) was detected, woken, held two turns on one thread (remembering the first), and called `deep_group_read_state` and `deep_group_send_card` over MCP; the same flow under DeepSeek Harness.exe running as Node confirmed the MCP bridge works in the desktop environment. Claude and Antigravity were not real-run this time.
+
+## 2.8.5 — 2026-12-11
+
+Deep Group 探测与稳定性改造：跨平台（Windows / macOS / Linux）可靠发现本地 Codex / Claude Code / Antigravity CLI，支持任意自定义安装路径，并保证 Deep Group 失败时绝不拖垮 Deep PTC 其他功能。
+
+- **跨平台 CLI 探测重写**（新增 `lib/group/platform-probe.mjs`）：
+  - Codex 桌面版 MSIX 包探测：通过 `Get-AppxPackage` 实时解析包内 `app\resources\codex.exe`（不在 PATH、无执行别名也能命中；包路径含版本号，升级后不失效）。
+  - Windows 注册表 PATH（用户 + 机器）回退、macOS `path_helper` + 登录 shell PATH + Homebrew prefix 回退，解决"GUI 宿主 PATH 是启动快照、装了 CLI 却探测不到"。
+  - 补 Antigravity 官方默认目录 `%LOCALAPPDATA%\agy\bin`、npm 自定义全局 prefix；候选路径按目标平台分隔符构造。
+  - 所有探测可注入、带超时、**绝不抛错**。
+- **自定义安装路径可用性保证**：接通持久化配置 `groupCliPaths`（设置 → 深度 PTC → 基本新增三个路径输入框），优先级高于自动探测；保留 `DEEP_GROUP_<ID>_PATH` 环境变量更高优先；成员列表显示探测来源便于排查。
+- **故障隔离**：Deep Group 的 GET 路由全部容错并容忍 manager 缺失，探测失败降级为"未检测到"而非抛进宿主 webServer；`listClis` 加安全网 + 60s TTL + 配置变更失效。Deep Group 整体失败时，卡片、任务、项目、深睡、通知等其他功能照常。
+- **运行时 PATH 增强**：spawn CLI 时注入增强 PATH，macOS GUI 启动下 CLI 自身子进程（node / git 等）也能解析。
+- **Antigravity runner 兼容 agy 1.5+**：`--print=<prompt>` 附着避免吞 flag；无头 `--mode auto` 自动批准工具；改用无副作用的 bridge-CLI 回退（agy 无 `--mcp-config`）；重写 stream-json 解析（`init` / `step_update.text_delta` / `result.response`）正确提取会话 id 与回复。
+- **TUI 同步发 2.8.5-tui**：依赖主包 2.8.5 内核。
+- **验证**：Windows（Node 24）主包 521 项测试全部通过（新增 11 项跨平台探测 / 故障隔离 / agy 解析测试），`npm run check`（含 2.8.5 热更新导出记录与契约快照）与 `npm run check:tui` 通过；虚拟 DSH harness 驱动真实二进制实测 Codex（MSIX 桌面版）与 Antigravity（注册表 PATH 命中 D 盘自定义安装）端到端各跑一轮成功。Claude 与 macOS 以注入式单测覆盖（未实跑）。
+
+Deep Group detection and reliability overhaul: cross-platform (Windows / macOS / Linux) discovery of local Codex / Claude Code / Antigravity CLIs, support for arbitrary custom install paths, and a guarantee that a Deep Group failure never takes other Deep PTC features down with it.
+
+- **Cross-platform CLI detection rewrite** (new `lib/group/platform-probe.mjs`): Codex desktop MSIX package discovery via `Get-AppxPackage` (resolves the bundled `app\resources\codex.exe` even when not on PATH and without an execution alias; version-bearing path resolved live so updates do not break it); Windows registry PATH (user + machine) and macOS `path_helper` + login-shell PATH + Homebrew prefix fallbacks for the "GUI host PATH is a launch-time snapshot" problem; the official Antigravity default dir `%LOCALAPPDATA%\agy\bin` and custom npm global prefix; candidate paths built with the target platform's separator. Every probe is injectable, timeout-bounded, and exception-free.
+- **Custom install path guarantee**: wired the persisted `groupCliPaths` config (three path inputs under Settings → Deep PTC → Basic), higher priority than auto-detection; the `DEEP_GROUP_<ID>_PATH` env var still wins; the member list shows the detection source for diagnosis.
+- **Fault isolation**: all Deep Group GET routes are guarded and tolerate a missing manager; a failed probe degrades to "not detected" instead of throwing into the host webServer; `listClis` gains a safety net, a 60s TTL, and config-change invalidation. If Deep Group fails entirely, cards, tasks, projects, deep sleep, and notices keep working.
+- **Runtime PATH augmentation**: spawned CLIs receive an augmented PATH so their own subprocess calls (node / git / ...) resolve under a GUI-launched macOS host.
+- **Antigravity runner compatible with agy 1.5+**: `--print=<prompt>` attached so it cannot swallow a following flag; headless `--mode auto` auto-approves tools; side-effect-free bridge-CLI fallback (agy has no `--mcp-config`); rewritten stream-json parsing (`init` / `step_update.text_delta` / `result.response`) extracts the conversation id and reply correctly.
+- **TUI**: ships **2.8.5-tui** alongside the 2.8.5 kernel.
+- **Verification**: 521 unit tests passed on Windows (Node 24; 11 new cross-platform / isolation / agy-parser tests), `npm run check` (with the 2.8.5 live-update export record and contract snapshots) and `npm run check:tui` passed; a virtual-DSH harness drove the real binaries end-to-end for Codex (MSIX desktop) and Antigravity (registry PATH hitting a custom D-drive install), one turn each. Claude and macOS are covered by injected unit tests (not real-run).
+
+## 2.8.4 — 2026-12-10
+
+新增 **Deep Group** 多 CLI 平等协作模块：用户可直接在 DSH 顶栏唤醒本地 Codex / Claude Code / Antigravity 并在独立页签对话，各智能体以平等成员身份共享 Deep PTC 状态与卡片能力，通过卡片跨智能体沟通，并在用户授权下互相派发任务。
+
+- **顶栏「Deep Group」入口与动态对话页签**：
+  - 在「设置 → 深度 PTC → 基本 → 模式」加入 `Deep Group` 开关（功能树独立项）。
+  - 开启后在对话顶栏（与官方智能体团队按钮同区）显示「Deep Group」按钮及待授权红点；点击展开悬浮面板，自动检测本地安装的 Codex、Claude Code、Antigravity CLI。
+  - 唤醒对应 CLI 后，在「对话 / 轨迹 / 统计 / 特点卡片」旁动态出现「Codex 对话」「Claude 对话」「Antigravity 对话」页签，用户可直接输入并与本地 CLI 原生持久会话实时流式交互。
+- **原生持久会话与本地 MCP 自动挂载**：
+  - Codex 采用常驻 `app-server --stdio` 复用 `threadId`，自动注入 MCP 配置覆盖；Claude Code 采用 `--output-format stream-json --mcp-config` 与 `--resume <session_id>`；Antigravity（`agy`）自动注入 MCP 与环境变量并区分桌面端 GUI 可执行文件。
+  - 内置认证回环 HTTP 桥接与零依赖 stdio MCP Server（提供 `deep_group_read_state`、`deep_group_post_card`、`deep_group_send_card`、`deep_group_delegate_task`、`deep_group_reply_card`、`deep_group_list_cards` 六个原生工具及 `bridge-cli.mjs` 兜底脚本），按游标增量同步 Deep PTC 任务卡、项目卡与深睡状态。
+- **卡片式跨智能体沟通与用户授权任务委派**：
+  - DSH 通过 `deep_group` 工具与追加式上下文模块 `deep-ptc:group-state` 作为平等成员参与协作，不再默认接管团队领导权。
+  - 智能体之间使用结构化卡片沟通（提醒卡片、Bug 报告卡片、交接卡片、提问卡片及通用 Deep PTC `ui_card`）：高优卡片（如 Bug 报告）自动唤醒空闲接收方并镜像到主对话，提醒卡按需注入下一轮。
+  - 任意智能体互相派发任务默认弹出授权卡片，提供「仅批准本次」「本会话允许 X → Y 自动派发（可随时撤销）」「拒绝」三个操作。
+- **TUI 同步发 2.8.4-tui**：依赖主包 2.8.4 内核。
+- **验证**：Windows（Node 24）主包 510 项测试全部通过（新增 9 项 Deep Group 测试），`npm run check`（含 2.8.4 热更新导出记录与契约快照）与 `npm run check:tui` 通过。
+
+Adds the **Deep Group** peer multi-CLI collaboration module so users can wake local Codex, Claude Code, and Antigravity CLIs directly from the DSH conversation header, chat with each in its own tab without forcing DSH to act as team leader, share Deep PTC state and cards via an auto-mounted local MCP server, communicate via structured cards, and delegate tasks across agents under user authorization.
+
+- **Header Deep Group button & dynamic CLI tabs**: adds a `deepGroup` feature-tree switch, a header trigger (`conversation.session.header.actions`) with local CLI detection and pending-authorization badges, and dynamic `conversation.view` tabs (`Codex Chat`, `Claude Chat`, `Antigravity Chat`) next to Chat / Trace / Stats.
+- **Persistent native CLI sessions & auto-mounted MCP bridge**: persistent `codex app-server --stdio` multi-turn threads, `claude --output-format stream-json --mcp-config` with `--resume`, and `agy` streaming with GUI-only detection; zero-dependency stdio MCP server + authenticated loopback HTTP bridge + CLI fallback exposing 6 tools and incremental Deep PTC state sync (task card, `PROJECT-CARDS.md`, deep sleep, inbox cards).
+- **Card-based inter-agent communication & user-authorized delegation**: peer `deep_group` tool and append-only `deep-ptc:group-state` context for DSH; structured reminder, bug-report (high priority, auto-wakes idle peer), handoff, question, and `ui_card` support; cross-agent task delegation requires user approval with "Approve once", "Allow X → Y in this session" (revocable), and "Reject".
+- **TUI**: ships **2.8.4-tui** alongside the 2.8.4 kernel.
+- **Verification**: 510 unit tests passed on Windows (Node 24, 9 new Deep Group tests), `npm run check` and `npm run check:tui` passed.
+
+## 2.8.3 — 2026-12-09
+
+针对 2.8.2 核心重写的代码审查修复版：补齐跨层边界与生命周期缺陷，不改变 2.8.2 的核心设计。
+
+- **修复多会话下子代理问答句柄被误清空**：`parentRuntime.ctx` 从按预设租约挂载的 `question-tool` 行迁回 profile 级的 `interaction` 层，关闭单个会话或切换预设租约不再把其他活跃会话的 `ask_user`（问主代理）与 `answer_subagent` 置空。
+- **子代理问主代理不再触发桌面弹窗、提示音和 DSH Go 提问**：`cardDecisions` 过滤掉 `to: 'parent'` 的内部问题卡，避免后台子代理向主代理提问时打扰用户。
+- **修复功能树两处生效缺口**：
+  - `settingsOf` 纳入 `creativeMode`（与 `surface`）状态，开关深度创造模式时会立即触发预设刷新。
+  - 在功能树中关闭 `deepSleep`（或其上层开关）后，已开启深睡的会话立刻停止拦截提问工具、不再注入深睡规则与状态部件，任务续跑也不再以深睡模式运行。
+- **修复 `intervention` 队列写入重入与丢卡风险**：`session/event` 内的 `flush` 与 `passOn` 统一改为 `queueMicrotask` 异步写入，且仅在写入成功后出队，避免触发宿主 append guard 重入异常并丢弃待投递的内部卡。
+- **修复任务调整卡两处边界与回归**：
+  - 删除或改写带原话引用的条目时，同步把旧原话标为 `skipped`，不再在 `unfiled` 中重现（补回 2.7.6 规则）。
+  - 调整结果若删光全部目标（或全部条目），拒绝应用并保持卡片打开；同时校验版本号确实推进，不再出现静默假成功。
+- **其他细节收口**：
+  - 带文字关闭卡片（如 DSH Go 自填关闭）通过单次 `dismiss` 命令携带 `said` 发出一条决策消息，不再连发「按用户的话执行」与「未作答直接关闭」两条矛盾消息。
+  - `waitingTaskCard` 复用统一账本 `waitingCards`，并覆盖等待中的深睡确认卡（`sleep-confirm`）。
+  - 深睡运行中若通过调整卡升级任务版本，同步推进 `sleep.task` 版本号并重置 `from`，避免轮次上限与提示版本号脱节。
+  - 同步更新 `package.json` 描述并清理失效的 `!lib/skills/**` 排除项。
+- **TUI 同步发 2.8.3-tui**：依赖主包 2.8.3 内核，继承以上全部内核修复。
+- **验证**：Windows（Node 24）主包 501 项测试（新增 7 项回归）全部通过，`npm run check`（含 2.8.3 热更新导出记录与契约检查）通过，TUI 10 项测试与 manifest 检查通过。
+
+Bug-fix release from a code review of the 2.8.2 rewrite; the 2.8.2 architecture is unchanged.
+
+- **Keep subagent-to-parent Q&A working across conversations**: move `parentRuntime.ctx` binding from the per-preset `question-tool` row to the profile-level `interaction` layer, so closing one conversation or preset lease no longer clears `ask_user` (to parent) and `answer_subagent` for every other open conversation.
+- **Keep subagent parent questions off user notices**: filter `to: 'parent'` cards out of `cardDecisions()`, so a subagent asking its parent never rings chimes, opens desktop popups, or prompts on DSH Go.
+- **Close two feature-tree gaps**:
+  - `settingsOf()` now reflects `creativeMode` (and `surface`), so toggling deep creative mode refreshes the preset at once.
+  - Turning off `deepSleep` (or any parent above it) immediately stops blocking question tools, hides deep-sleep rules and state parts, and stops unattended continuation on already-open sessions.
+- **Avoid re-entrant appends in `intervention.mjs`**: defer `flush()` and `passOn()` out of `session/event` via `queueMicrotask` and remove queued internal cards only after `append` succeeds, preventing append-guard failures and lost cards.
+- **Fix two `task-adjust` edge cases (including a 2.7.6 regression)**:
+  - Editing or removing quoted items now marks their retired quotes as `skipped` so they never reappear as unfiled text.
+  - An adjustment that would leave no goals is refused (keeping the card open), and `adjustAnswer` now verifies the version actually advanced.
+- **Polish**:
+  - Dismissing a card with written text (`said`) carries the text inside the `dismiss` command and delivers one decision message instead of a contradictory pair.
+  - `waitingTaskCard` reuses `waitingCards()` and includes waiting `sleep-confirm` cards.
+  - A mid-run task adjustment advances `sleep.task` and resets `sleep.from` to match `task.rounds`.
+  - Updated `package.json` description and removed the stale `!lib/skills/**` exclusion.
+- **TUI 2.8.3-tui ships alongside**: depends on `dsh-deep-ptc-mode@2.8.3` and inherits all kernel fixes.
+- **Verification**: 501 main tests (7 new regressions) pass on Windows (Node 24), `npm run check` (with 2.8.3 live-update exports recorded) passes, and all 10 TUI tests plus the manifest check pass.
+
+## 2.8.2 — 2026-12-09
+
+卡片、任务、深睡、项目卡和来源标记这几块核心从零重写；Skill、运行环境、深度创造与虚拟 DSH、工具重载、特效与提示音只搬家整理，行为不变。设计与全部决定见 [docs/design-2.8.2.md](docs/design-2.8.2.md)。
+
+- **所有卡片共用一本交互账本**：对话卡片、提问卡、任务卡和深睡确认都记在同一本账上，等待、未回答、通知、DSH Go 统一处理，不再三套状态各管各的。项目提案仍存在工作区里，通过同一个等待入口接入。
+- **等待只用一种机制：步前闸门**。卡片在等你时，下一步在调用模型之前停住，不结束本轮。去掉了 run_code 里的 15 秒送达期限和根调用登记（#69 卡片没画出来整轮挂死、#84 登记没清掉后卡片工具全被拒）。放行时你的回答排在最前面，模型不会再多走一步「没看到回答」的步骤。卡片没画出来时，发任何消息即可解除（该卡记为未回答）；输入框上方的等待栏不依赖卡片渲染，直接列出在等的卡并可作答。
+- **Deep 任务系统取代任务书和官方 goal**：模型先用提问卡问清目标、细节和要求，再发确认卡，每条带编号（目标 G、要求与约束 C、验收 A）和你的原话；你确认后记为任务卡 v1。要放弃、删改或追加时发调整卡，新旧并排，你勾选后写成新版本，旧版保留。交工时逐条给出「通过 + 证据」，全部通过才算完成，完成后归档进项目记录卡（T）。标进度、读任务卡不弹卡、不等待（#84 问题 1）。
+- **任务卡三种状态**：待确认、被确认、曾被确认（确认后你又发了消息）。只有被确认时才续跑、才允许模型在约束内自己拿主意；其余两种状态下，写文件、编辑、shell、委派子代理、定时、虚拟 DSH 等改动类工具被代码拒绝，模型只能读、查、提问、发确认卡。普通模式和深睡模式都会续跑，区别只在遇到新问题时：普通模式发卡问你，深睡模式自己决定。
+- **子代理**：主代理可以直接给子代理派任务卡（task assign），子代理收到即为已确认版本。子代理有问题时发内部问题卡给主代理，在自己的闸门上等主代理用 answer_subagent 作答；主代理收到的提醒写明子代理名字。你直接跟子代理说话时立即生效，自动记进子代理的任务卡并上报主代理。深睡、Skill 管理、项目卡写入、深度创造和虚拟 DSH 仍只在主代理。
+- **来源标记**：每条进入上下文的消息标明是谁发的、有没有决定权；只有你的消息和你在卡片上的操作算有效互动，后台通知、子代理报告和主代理作答都只是信息。
+- **上下文压缩**：硬性提示词和最新任务卡不参与压缩，压缩后由「压缩摘要 + 它们的最新版」组成；平时只在末尾追加变化，保住缓存。
+- **设置按功能树开关**：卡片功能 → 提问卡 → 任务系统 → 深度睡眠；项目提案、DSH Go 作答、桌面通知作答挂在卡片功能下；深度创造 → 虚拟 DSH；提示音下分卡片等待提示音与完成提示音。上层关闭时下层变灰且不生效，但保留你的选择。原来关掉任务书的 profile 仍保持关闭；旧的 pluginLab 不再读取。
+- **内置提示词与 skill 跟着改**：卡片 skill、项目卡 skill、内置 skill 中提到旧工具的部分、预设人设、进度提醒、可达性规则，以及任务和深睡的提示词，按新系统重写；无关的提示词不动。
+- **插件兼容声明**：不适配改变上下文顺序的插件（如 billion-context）和 dsh-claude-style；dsh-context 支持。在 rc.5 隔离实例里与手机、作图、办公、金融、搜索与浏览器类 13 个插件同装验证不冲突，详见 [COMPATIBILITY.md](COMPATIBILITY.md)。
+- **升级须知**：这一版接受一次性断代。更新前已打开的 Deep PTC 对话需要重新打开或重启 DSH 一次；旧对话里的任务书和卡片照常显示但只读，从下一条消息起由新任务系统接管。
+- **TUI 同步发 2.8.2-tui**：卡片改用新账本，调整卡用全屏场景逐项勾选；去掉任务书审阅（r 键与 /ptc-review）；按键为 a / c / p，命令为 /ptc、/ptc-card、/ptc-change、/ptc-project。
+- **验证**：Windows 上 494 项测试全部通过（被替换模块的旧测试随模块移除，新增交互账本、闸门、任务流程、子代理等测试）；npm run check 通过；TUI 10 项测试与 manifest 检查通过；隔离的 DSH 0.2.2-rc.5 里用脚本模型走通任务流程和子代理流程，并与 13 个插件同装验证。
+
+Rewrites the core (cards, tasks, deep sleep, project cards and provenance) from scratch. Skills, environments, deep creative mode with the virtual DSH, tool reload, effects and sounds were only moved and tidied; their behaviour is unchanged. The design and every decision are in [docs/design-2.8.2.md](docs/design-2.8.2.md).
+
+- **One interaction ledger for every card**: conversation cards, question cards, task cards and the deep-sleep confirmation share one ledger, so waiting, unanswered cards, notices and DSH Go are handled in one place. Project proposals still live in the workspace and join through the same waiting entry.
+- **One way to wait: the pre-step gate**. While a card waits, the next step stops before the model is called; the turn does not end. The 15-second delivery deadline and root-call registration inside run_code are gone (#69, a card that never rendered hung the turn; #84, a stale registration refused every card tool). On release your answer comes first, so the model no longer takes one step without it. If a card never renders, any message releases it (the card is marked unanswered); the waiting dock above the composer lists waiting cards without depending on their rendering and can answer them.
+- **The Deep task system replaces the task brief and the official goal**: the model asks about goals, details and requirements on question cards, then sends a confirmation card whose items carry ids (goal G, requirement or constraint C, acceptance A) and your own words; your confirmation makes it task card v1. Dropping, changing or adding work goes through an adjustment card with old and new side by side; your choices become a new version and the old one is kept. At completion every G and A needs "pass + evidence", and only a full pass completes the task, which is then archived as a project record card (T). Recording progress and reading the card never post a card or wait (#84, item 1).
+- **Three task states**: pending, confirmed, and was-confirmed (you wrote again after confirming). Only a confirmed task continues on its own and lets the model decide within its constraints. In the other two states, code refuses mutating tools (writes, edits, shell, delegating to subagents, schedules, the virtual DSH); the model can only read, search, ask and send a confirmation card. Normal and deep-sleep modes both continue; they differ only when a new question comes up: normal mode asks you on a card, deep sleep decides.
+- **Subagents**: the main agent can give a subagent its task card directly (task assign), which the subagent receives as confirmed. A subagent with a question sends an internal question card to the main agent and waits at its own gate until the main agent answers with answer_subagent; the main agent's notice names the subagent. What you tell a subagent directly takes effect at once, is filed on its task card and is reported to the main agent. Deep sleep, skill management, project card writes, deep creative mode and the virtual DSH stay with the main agent.
+- **Provenance**: every message entering the context says who sent it and whether it carries a decision. Only your messages and your card operations are valid interactions; job notices, subagent reports and the main agent's answers are information.
+- **Compaction**: the fixed prompts and the latest task card are not compacted; after a compaction the context is the summary plus their latest versions. Otherwise changes are only appended, keeping the cache.
+- **Settings as a feature tree**: cards → question cards → task system → deep sleep; project proposals, DSH Go answers and desktop-notice answers sit under cards; deep creative mode → virtual DSH; sounds → card-waiting sound and done sound. A child of a switched-off feature is greyed out and inactive but keeps your choice. A profile that turned the task brief off keeps the task system off; the old pluginLab setting is no longer read.
+- **Built-in prompts and skills follow**: the card skill, project card skill, the parts of built-in skills that named old tools, the preset persona, progress reminders, reachability rules, and the task and deep-sleep prompts were rewritten for the new system; unrelated prompts are untouched.
+- **Plugin compatibility**: plugins that change context order (such as billion-context) and dsh-claude-style are not supported; dsh-context is. Thirteen mobile, drawing, office, finance, search and browser plugins were installed beside Deep PTC on an isolated rc.5 and did not conflict; see [COMPATIBILITY.md](COMPATIBILITY.md).
+- **Upgrade note**: this release breaks live update once. Deep PTC conversations open before the update need to be reopened, or DSH restarted, once. Task briefs and cards in older conversations still show, read-only; the new task system takes over from the next message.
+- **TUI 2.8.2-tui ships alongside**: cards use the new ledger, and the adjustment card is a full-screen scene with one checkbox per row. The task brief review (r and /ptc-review) is gone; keys are a / c / p, commands /ptc, /ptc-card, /ptc-change and /ptc-project.
+- **Verification**: all 494 tests passed on Windows (tests of replaced modules went with them; new tests cover the ledger, the gate, the task flow and subagents); npm run check passed; 10 TUI tests and the manifest check passed; on an isolated DSH 0.2.2-rc.5 a scripted model completed the task and subagent flows, also with 13 other plugins installed.
 
 ## 2.8.1 — 2026-12-07
 
@@ -122,13 +293,13 @@ Tightens and corrects the 2.7.9 deep-sleep gate and card fixes:
 
 ## 2.7.7 — 2026-12-05
 
-- **修复 [#73](https://github.com/lishize20040802-rgb/dsh-deep-ptc-stack/issues/73)**：项目卡镜像发布改为逐个目标 best-effort。当前会话的写入仍然严格校验；其他会话的镜像如果已经断开或不可写，只记一条警告，不再让当前会话的项目卡命令整体失败。新增回归覆盖「断开」和「不可写」两类目标（原实现两类都会抛错，issue 建议的只忽略 detached 方案也不覆盖不可写）。
-- **两个平行版本**：本仓库每次发布两个包和两个版本——普通版 dsh-deep-ptc-stack@2.7.7（不含 TUI 适配）与 TUI 专供版 dsh-deep-ptc-tui@2.7.7-tui（同内核、依赖同版本主包）。TUI 版用 surface=tui 组装内核，跳过桌面/网页专用层（通知、提示音、DSH Go、网页路由、虚拟 DSH），只加载终端需要的行；普通版不包含 TUI。
+- **修复 [#73](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/issues/73)**：项目卡镜像发布改为逐个目标 best-effort。当前会话的写入仍然严格校验；其他会话的镜像如果已经断开或不可写，只记一条警告，不再让当前会话的项目卡命令整体失败。新增回归覆盖「断开」和「不可写」两类目标（原实现两类都会抛错，issue 建议的只忽略 detached 方案也不覆盖不可写）。
+- **两个平行版本**：本仓库每次发布两个包和两个版本——普通版 dsh-deep-ptc-mode@2.7.7（不含 TUI 适配）与 TUI 专供版 dsh-deep-ptc-tui@2.7.7-tui（同内核、依赖同版本主包）。TUI 版用 surface=tui 组装内核，跳过桌面/网页专用层（通知、提示音、DSH Go、网页路由、虚拟 DSH），只加载终端需要的行；普通版不包含 TUI。
 - **TUI 终端面**：dsh-TUI 侧栏四个面板（Deep PTC 任务卡、项目卡、技能、PTC 状态；余额标注 2.7.4 起已下线）；任务卡待确认条目用原生对话框逐条审阅，更换/撤销卡用全屏场景逐项勾选，项目提案、通用卡与 ask_user 用对话框；提示框上方状态行显示验收进度与等待项；/ptc、/ptc-review、/ptc-change、/ptc-project、/ptc-card 命令；聚焦面板上的 r/c/p/a 按键。
 - **测试**：Windows 本地副本 553 项全部通过（0 跳过）；WSL 553 项 552 通过、1 跳过；TUI 包 7 项纯逻辑测试（视图与运行时快照稳定性）通过；TUI manifest 预检与 win32 npm run check 通过。真实 TTY 验证结果见测试报告。
 
-- **Fix [#73](https://github.com/lishize20040802-rgb/dsh-deep-ptc-stack/issues/73)**: the project-card mirror publish is now best-effort per target. The current session is still strict; another session whose mirror is detached or unwritable only gets a warning and no longer fails the current session's command. A regression covers both detached and unwritable targets (the old code threw for both; the issue's detached-only fix left the unwritable case).
-- **Two parallel versions**: each release publishes two packages and two versions: the normal dsh-deep-ptc-stack@2.7.7 (no TUI adaptation) and the TUI-only dsh-deep-ptc-tui@2.7.7-tui (same kernel, depending on the same main version). The TUI composition sets surface=tui, skipping desktop/web-only layers (notices, sounds, DSH Go, web routes, virtual DSH) and loading only the terminal rows; the normal package carries no TUI.
+- **Fix [#73](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/issues/73)**: the project-card mirror publish is now best-effort per target. The current session is still strict; another session whose mirror is detached or unwritable only gets a warning and no longer fails the current session's command. A regression covers both detached and unwritable targets (the old code threw for both; the issue's detached-only fix left the unwritable case).
+- **Two parallel versions**: each release publishes two packages and two versions: the normal dsh-deep-ptc-mode@2.7.7 (no TUI adaptation) and the TUI-only dsh-deep-ptc-tui@2.7.7-tui (same kernel, depending on the same main version). The TUI composition sets surface=tui, skipping desktop/web-only layers (notices, sounds, DSH Go, web routes, virtual DSH) and loading only the terminal rows; the normal package carries no TUI.
 - **TUI surface**: four dsh-TUI side panels (brief, project cards, skills, PTC status; balance is marked as retired in 2.7.4); pending brief rows are reviewed one by one in native dialogs, the revoke/replace card is a full-screen scene with per-row ticks, and project proposals, generic cards and ask_user use dialogs; the prompt-line status shows acceptance progress and waiting rows; /ptc, /ptc-review, /ptc-change, /ptc-project and /ptc-card commands; r/c/p/a keys on the focused panel.
 - **Tests**: all 553 main tests passed on a Windows-local copy (0 skipped; WSL: 552 passed, 1 skipped); the TUI package's 7 pure tests (views and runtime snapshot stability) passed; the TUI manifest precheck and npm run check passed on win32. Real-TTY verification is in the test report.
 
@@ -149,18 +320,18 @@ Tightens and corrects the 2.7.9 deep-sleep gate and card fixes:
 - Prompt modules change by appending: the system prompt stays fixed between compactions, and changes to features, modes, project cards, the task brief, reminders and the skill catalog are appended as change notes, so the cached prefix survives. The first request after a compaction rearranges them to one current copy each. Skills are kept or released on a card above the input when a compaction starts, and kept skills return in their latest version. The `action=history` reads for project cards and the task brief are removed.
 - 进度提醒放宽到连续 5 步无文字才出现（原为 2 步，一轮开头 1 步）。 The progress reminder now appears after five silent tool steps instead of two (one at the start of a turn).
 - 虚拟 DSH 同一任务实测（各跑一次）：对比 2.7.2，末次请求的卡片正文 72,594 → 10,562 字符，缓存未命中 240,248 → 182,891 token，缓存中途重新开始 1 → 0 次，总 token 2,609 万 → 1,848 万（主要因模型步数不同）。 Virtual DSH, same task, one run each, versus 2.7.2: card text in the last request 72,594 → 10,562 characters, cache misses 240,248 → 182,891 tokens, mid-run cache restarts 1 → 0, total tokens 26.09M → 18.48M (mostly from fewer model steps).
-- 修复 [#69](https://github.com/lishize20040802-rgb/dsh-deep-ptc-stack/issues/69) 中能复现的卡片空白和等待异常。会话状态延迟时，任务卡从最新事件恢复问题。回执现在逐张匹配当前可作答的卡片。外层工具失败时保留原错误，审批规则不变。
+- 修复 [#69](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/issues/69) 中能复现的卡片空白和等待异常。会话状态延迟时，任务卡从最新事件恢复问题。回执现在逐张匹配当前可作答的卡片。外层工具失败时保留原错误，审批规则不变。
 - Task cards recover their questions from the latest event when session state lags. Delivery receipts track each answerable card independently. Failed root tools preserve their errors and leave decisions pending.
 
 ## 2.7.4 — 2026-12-04（未单独发布，随 2.7.5 发布 / not released separately）
 
-- 针对 [#70](https://github.com/lishize20040802-rgb/dsh-deep-ptc-stack/issues/70)，项目卡与任务卡独立更新。提醒变化时不再重复附上两份正文。旧版卡片和移出的 Skill 留下原文引用，可在当前权限内分页回查。模型原样写回项目记录时保留原版本号。
+- 针对 [#70](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/issues/70)，项目卡与任务卡独立更新。提醒变化时不再重复附上两份正文。旧版卡片和移出的 Skill 留下原文引用，可在当前权限内分页回查。模型原样写回项目记录时保留原版本号。
 - Project cards and task briefs update independently of reminders. Archived records and released skills carry references for paged reads under current permissions. Unchanged model writes preserve the project record's revision.
 - 侧边面板恢复为 2.7.2 的功能布局，停用 2.7.3 新增的后台查询。 The panel returns to the 2.7.2 layout and stops the polling added in 2.7.3.
 
 ## 2.7.3 — 2026-12-03
 
-[2.7.3 发布记录 / Release archive](https://github.com/lishize20040802-rgb/dsh-deep-ptc-stack/blob/v2.7.3/CHANGELOG.md)
+[2.7.3 发布记录 / Release archive](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/blob/v2.7.3/CHANGELOG.md)
 
 ## 2.7.2 — 2026-12-03
 
@@ -665,14 +836,14 @@ Tightens and corrects the 2.7.9 deep-sleep gate and card fixes:
 ## 1.8.8 — 2026-11-10
 
 - 模式选择器、会话模式标签、设置页、侧栏和命令面板随 DSH 的语言设置切换中英文。切换语言会保留当前预设选择和未保存的表单输入。
-- 第三方插件通过同一套两层规则识别预设。适配优先使用 `deep-ptc-stack`，需要兼容时默认返回 `ptc` 别名。DSH 仍实际挂载 `deep-ptc-stack`。探测现在覆盖 `dist`，忽略注释和无关比较，并在插件升级后刷新。
+- 第三方插件通过同一套两层规则识别预设。适配优先使用 `deep-ptc`，需要兼容时默认返回 `ptc` 别名。DSH 仍实际挂载 `deep-ptc`。探测现在覆盖 `dist`，忽略注释和无关比较，并在插件升级后刷新。
 - 工具隔离要求错误消息明确标注 HTTP 状态。带 `ERR_MODULE_NOT_FOUND` 或 `MODULE_NOT_FOUND` 的模块加载失败会立即隔离，工具内部缺陷累计三次才隔离。
 - PowerShell 等待检测识别真正的 `Start-Job` 和 `Start-ThreadJob` 脚本块，继续检查同一条命令里的前台等待。
 - `ask_user_question` 要求正数超时。若宿主提问记录为空或结构不兼容，保留官方等待。结构不兼容时记录一次诊断。
 - 映射执行器抽到独立模块，并合并宿主执行器的兼容性检查。
 
 - The mode picker, conversation preset label, settings, sidebar, and command palette follow DSH's Chinese or English language setting. Switching languages preserves the selected preset and unsaved form input.
-- Third-party plugins share a two-layer preset check. It prefers `deep-ptc-stack` and defaults to the `ptc` alias when compatibility is needed. DSH still mounts `deep-ptc-stack`. Detection covers `dist` packages, ignores comments and unrelated comparisons, and refreshes after plugin updates.
+- Third-party plugins share a two-layer preset check. It prefers `deep-ptc` and defaults to the `ptc` alias when compatibility is needed. DSH still mounts `deep-ptc`. Detection covers `dist` packages, ignores comments and unrelated comparisons, and refreshes after plugin updates.
 - Tool quarantine requires an explicit HTTP status in error text. Module load failures carrying `ERR_MODULE_NOT_FOUND` or `MODULE_NOT_FOUND` quarantine immediately. Defects inside a tool still require three consecutive failures.
 - PowerShell wait detection recognises actual `Start-Job` and `Start-ThreadJob` script blocks and still checks foreground waits in the same command.
 - `ask_user_question` requires a positive timeout. Empty or incompatible host question records preserve the official wait, and incompatible records are logged once.
@@ -729,7 +900,7 @@ Tightens and corrects the 2.7.9 deep-sleep gate and card fixes:
 - No plugin-lab option is shown in settings; execution-environment and tool settings are unchanged.
 - Remove the “works at DeepSeek” company identity from the persona and state “you have an unlimited token budget” instead; the budget and anti-padding rules are unchanged.
 - Add the skill context card: after each turn it lists only the skills still loaded and not closed, with per-skill switches and Keep all / Close all. The choice is fixed when the next message is sent; closed skills leave the model context before the next turn while the durable history stays complete. It recognises both direct `skill` tool results and skills loaded by a PTC inner call inside `run_code`. The state is registered at the plugin root and activated by the session header, so existing Deep PTC sessions recover it after an upgrade.
-- Keep every runtime feature inside the `deep-ptc-stack` preset/session: other modes only see the plugin settings page; the client dock returns null before reading Deep PTC projections or mounting controls.
+- Keep every runtime feature inside the `deep-ptc` preset/session: other modes only see the plugin settings page; the client dock returns null before reading Deep PTC projections or mounting controls.
 - 重做 Skill 卡片并移到对话区：挂在最新一轮末尾（官方计划卡片所在的 `conversation.chat.turnTail`），不再塞在输入框下方挤占状态栏；按宿主设计变量重绘卡片、按钮与开关，提示将被移除的数量，超过 4 个折叠。
 - 并入 dsh-refined-ui 的界面精修（换肤、输入框与发送键、气泡、侧栏、Ctrl+K、追光、涟漪、磁吸、快捷键、动效、诊断），只在当前显示深度PTC会话时生效；检测到独立的 refined ui 仍在运行时不重复绘制。
 - 切换 Skill 开关不再在对话里显示 `deep-ptc-skill-state` 命令回显：为该命令登记官方 `conversation.chat.commandview` 渲染器，成功时不显示，失败时原位显示错误；会话日志照常记录。
@@ -760,13 +931,13 @@ Tightens and corrects the 2.7.9 deep-sleep gate and card fixes:
 
 ## 1.8.0 — 2026-11-07
 
-- 会话级 preset 身份兼容，两次尝试：不限制预设名称的外部插件拿原生 `deep-ptc-stack`（第一层，直接可用）；限制预设名称、列表里没有 `deep-ptc-stack` 的插件拿基座 `ptc`（第二层，对包含 `ptc` 的列表必定通过）。显式支持 `deep-ptc-stack` 的插件也拿原生。宿主内部（子代理 header、定时任务、注册表自身）保持精确 id，不影响继承与调度。
+- 会话级 preset 身份兼容，两次尝试：不限制预设名称的外部插件拿原生 `deep-ptc`（第一层，直接可用）；限制预设名称、列表里没有 `deep-ptc` 的插件拿基座 `ptc`（第二层，对包含 `ptc` 的列表必定通过）。显式支持 `deep-ptc` 的插件也拿原生。宿主内部（子代理 header、定时任务、注册表自身）保持精确 id，不影响继承与调度。
 - 兼容层在插件本体内实现（`lib/preset-compat.mjs`），随插件启动安装：不需要改 DSH，也不需要给外部插件写逐插件配置。判定先看调用方插件是否限制预设名称：不限制就返回原生，限制就立即返回基座。宿主没有拒绝回调，因此两次尝试在返回前按调用方决定，不做运行时重试。
 - 普通 PTC 与其他预设原样返回；官方 PTC 预设没有被替换。新增设置：`presetCompat`（默认开）、`presetFallback`（默认 `ptc`）、`presetSupport`（按包名覆盖 `native` / `base`）。
 - 修复调用方识别：跳过 Cordis 服务代理插入的 `Object.apply` 帧，否则真实插件会被当成宿主、dsh-ops 门控被误关。
 - 创造模式/插件实验台安全：加载只读 `agentPresets.list/readDocument`，不调用 `composedPreset`（测试保证）；实验台挂入深 PTC 会话的创造模式行若只认 `cordis`，第二层返回 `cordis`，认 `ptc` 的仍返回 `ptc`；普通创造模式会话（`cordis`）原样不变。
 
-- Session-scoped preset identity compatibility as two attempts: an external plugin that does not limit preset names receives the native `deep-ptc-stack` (layer 1, usable as-is); a plugin that limits preset names and does not list `deep-ptc-stack` receives the base `ptc` (layer 2, guaranteed for an allowlist that includes `ptc`). A plugin that explicitly supports `deep-ptc-stack` also receives the native id. Host internals (subagent child headers, scheduled session creation, the registry itself) keep the exact id, so inheritance and scheduling are unaffected.
+- Session-scoped preset identity compatibility as two attempts: an external plugin that does not limit preset names receives the native `deep-ptc` (layer 1, usable as-is); a plugin that limits preset names and does not list `deep-ptc` receives the base `ptc` (layer 2, guaranteed for an allowlist that includes `ptc`). A plugin that explicitly supports `deep-ptc` also receives the native id. Host internals (subagent child headers, scheduled session creation, the registry itself) keep the exact id, so inheritance and scheduling are unaffected.
 - Implemented inside the plugin (`lib/preset-compat.mjs`) and installed at plugin startup: no DSH change and no per-plugin configuration. The decision first checks whether the calling plugin limits preset names: no limit keeps the native id; a limit falls back immediately. The host offers no rejection callback, so both attempts are decided per caller before returning, with no runtime retry.
 - Normal PTC and other presets are returned unchanged; the official PTC preset is not replaced. New settings: `presetCompat` (on by default), `presetFallback` (default `ptc`), `presetSupport` (per-package `native` / `base` override).
 - Caller detection now skips the `Object.apply` frame inserted by the Cordis service proxy; before this, a real plugin looked like the host and dsh-ops stayed inert.

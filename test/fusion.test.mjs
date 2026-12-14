@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { persona } from '../lib/persona.mjs'
 import { deriveDeepPtc, PRESET_META } from '../lib/model.mjs'
-import snapshot from '../lib/preset.json' with { type: 'json' }
+import snapshot from '../lib/preset/preset.json' with { type: 'json' }
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const skillsDir = join(root, 'skills')
@@ -25,8 +25,9 @@ test('the fusion registers its own preset id, never reusing a source id', () => 
 test('the skill strategy is unchanged: catalog summaries, bodies load on demand', () => {
   // The 29 skills ship as directories with SKILL.md, which is exactly what the
   // host's skill provider discovers. Nothing here preloads a body.
-  const dirs = readdirSync(skillsDir, { withFileTypes: true }).filter(entry => entry.isDirectory())
+  const dirs = readdirSync(skillsDir, { withFileTypes: true }).filter(entry => entry.isDirectory() && entry.name.startsWith('st-'))
   assert.equal(dirs.length, 29, 'all 29 st-* skills ship with the bundle')
+  assert.ok(existsSync(join(skillsDir, 'deep-group-member', 'SKILL.md')), 'the external member skill ships separately')
   for (const entry of dirs) {
     assert.ok(existsSync(join(skillsDir, entry.name, 'SKILL.md')), `${entry.name} has a SKILL.md`)
   }
@@ -44,15 +45,16 @@ test('the skill strategy is unchanged: catalog summaries, bodies load on demand'
   // The skill provider is reconfigured additively; the bundled default root is
   // left alone (bundledSkillDir would REPLACE the deployment default).
   const skills = preset.plugins.find(row => row.id === 'skill-filesystem')
-  assert.deepEqual(skills.config.customSkillDirs, [skillsDir])
+  assert.equal(skills.config.customSkillDirs.at(-1), skillsDir)
+  assert.equal(skills.config.customSkillDirs.length, 2, 'the host default and stack root are both retained')
   assert.equal('bundledSkillDir' in skills.config, false)
 })
 
 test('a missing skills directory skips the root instead of inventing a row', () => {
   const { preset, report } = deriveDeepPtc(structuredClone(snapshot), {})
   const skills = preset.plugins.find(row => row.id === 'skill-filesystem')
-  // No directory supplied -> the official row is untouched, not duplicated.
-  assert.equal(skills.config, undefined)
+  // No stack directory supplied -> the official row is untouched, not duplicated.
+  assert.deepEqual(skills.config, snapshot.plugins.find(row => row.id === 'skill-filesystem').config)
   assert.equal(preset.plugins.filter(row => row.id === 'skill-filesystem').length, 1)
   assert.match(report.skipped.join(' '), /stackSkillsDir/)
 })

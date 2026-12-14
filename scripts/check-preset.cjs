@@ -1,3 +1,4 @@
+const localPackage = require('./local-package.cjs');
 // Live-runtime smoke check for the derived preset.
 //
 // Run it with the desktop executable in ELECTRON_RUN_AS_NODE mode, exactly like
@@ -25,11 +26,7 @@ registerHooks({ resolve(specifier, context, next) {
   if (specifier === 'js-yaml' || specifier.startsWith('@deepseek-ai/')) {
     return next(specifier, { ...context, parentURL: runtimeBase });
   }
-  if (specifier === 'dsh-deep-ptc-stack' || specifier.startsWith('dsh-deep-ptc-stack/')) {
-    const name = specifier.split('/')[1] || 'index';
-    return next(pathToFileURL(path.join(stage, 'lib', `${name}.mjs`)).href, context);
-  }
-  return next(specifier, context);
+  return next(localPackage(specifier) ?? specifier, context);
 } });
 
 const load = file => import(pathToFileURL(file).href);
@@ -57,11 +54,11 @@ function resolveRows(rows, unresolved, resolved) {
 (async () => {
   const environmentIndex = process.argv.indexOf('--environment');
   const environment = environmentIndex >= 0 ? process.argv[environmentIndex + 1] : 'wsl';
-  const { loadOfficialPreset } = await load(path.join(stage, 'lib', 'upstream.mjs'));
-  const model = await load(path.join(stage, 'lib', 'model.mjs'));
+  const { loadOfficialPreset } = await load(path.join(stage, 'lib/preset/upstream.mjs'));
+  const model = await load(path.join(stage, 'lib/preset/model.mjs'));
 
   const official = loadOfficialPreset();
-  const { BASE_DECLARATION_SPECIFIER, parseOfficialExecutors } = await load(path.join(stage, 'lib', 'upstream.mjs'));
+  const { BASE_DECLARATION_SPECIFIER, parseOfficialExecutors } = await load(path.join(stage, 'lib/preset/upstream.mjs'));
   const executors = parseOfficialExecutors(require('node:fs').readFileSync(fromRuntime.resolve(BASE_DECLARATION_SPECIFIER), 'utf8'));
   assert.ok(executors.bash && executors.pwsh, 'the base declaration names both shell executors');
   // dsh-live-compact 是 profile 依赖，不在本检查解析的宿主运行时里，所以行解析这一遍
@@ -69,7 +66,7 @@ function resolveRows(rows, unresolved, resolved) {
   const derived = model.deriveDeepPtc(official.preset,
     { environment, wslDistribution: process.env.PTC_WSL_DISTRIBUTION || '', executors, liveCompact: false }, 'win32');
   const fallback = model.deriveDeepPtc(
-    JSON.parse(require('node:fs').readFileSync(path.join(stage, 'lib', 'preset.json'), 'utf8')),
+    JSON.parse(require('node:fs').readFileSync(path.join(stage, 'lib/preset/preset.json'), 'utf8')),
     { environment, wslDistribution: process.env.PTC_WSL_DISTRIBUTION || '', liveCompact: false }, 'win32');
   const compacted = model.deriveDeepPtc(official.preset,
     { environment, wslDistribution: process.env.PTC_WSL_DISTRIBUTION || '', executors }, 'win32');
@@ -77,12 +74,8 @@ function resolveRows(rows, unresolved, resolved) {
     for (const row of rows) {
       if (!row || typeof row !== 'object') continue;
       if (row.id === id) return row;
-      if (row.group === true && Array.isArray(row.config)) {
-        const found = findRow(row.config, id);
-        if (found) return found;
-      }
+      if (row.group === true && Array.isArray(row.config)) { const found = findRow(row.config, id); if (found) return found; }
     }
-    return undefined;
   };
   const compactionRow = findRow(compacted.preset.plugins, 'compaction-basic');
   assert.ok(compactionRow, 'the official compaction row is inherited');

@@ -1,3 +1,4 @@
+const localPackage = require('./local-package.cjs');
 const { createRequire, registerHooks } = require('node:module');
 const { pathToFileURL } = require('node:url');
 const assert = require('node:assert/strict');
@@ -11,9 +12,7 @@ const fromRuntime = createRequire(root + 'package.json');
 const stageRoot = path.resolve(__dirname, '..');
 registerHooks({ resolve(specifier, context, next) {
   if (specifier.startsWith('@deepseek-ai/')) return next(specifier, { ...context, parentURL: pathToFileURL(root + '__integration__.mjs').href });
-  if (specifier === 'dsh-deep-ptc-stack' || specifier.startsWith('dsh-deep-ptc-stack/'))
-    return next(pathToFileURL(stageRoot + '/lib/' + (specifier.split('/')[1] || 'index') + '.mjs').href, context);
-  return next(specifier, context);
+  return next(localPackage(specifier) ?? specifier, context);
 } });
 
 (async () => {
@@ -86,8 +85,8 @@ registerHooks({ resolve(specifier, context, next) {
   await loaderFiber;
   rootContext.loader.builtins.group = Group;
   rootContext.loader.internal = undefined;
-  const model = await load(stage + '/lib/model.mjs');
-  const template = JSON.parse(fs.readFileSync(stage + '/lib/preset.json', 'utf8'));
+  const model = await load(stage + '/lib/preset/model.mjs');
+  const template = JSON.parse(fs.readFileSync(stage + '/lib/preset/preset.json', 'utf8'));
   const powershell = model.configuredPreset(template, { environment: 'powershell', wslDistribution: '' }, 'win32');
   const group = powershell.plugins.find(row => row.id === 'execution');
   console.log('Loading isolated PowerShell group');

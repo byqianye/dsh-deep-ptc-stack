@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EventEmitter } from 'node:events';
 import { setTimeout as wait } from 'node:timers/promises';
-import { briefToolDefinition } from '../lib/brief-context.mjs';
-import { CARDS_EVENT, blankCards, foldCardsState, records } from '../lib/card-state.mjs';
-import { cardDecisions } from '../lib/decisions.mjs';
-import { foldInterventions, install, interventionText } from '../lib/intervention.mjs';
-import { readCardInput } from '../lib/cards.mjs';
-import { directRuntime, installSubagentInteraction } from '../lib/subagent-interaction.mjs';
+import { taskToolDefinition as briefToolDefinition } from '../lib/tasks/task-tool.mjs';
+import { blankTask } from '../lib/tasks/task-state.mjs';
+import { LEDGER_EVENT as CARDS_EVENT, blankLedger as blankCards, foldLedger as foldCardsState, records } from '../lib/interaction/ledger-state.mjs';
+import { cardDecisions } from '../lib/cards/decisions.mjs';
+import { foldInterventions, install, interventionText } from '../lib/interaction/intervention.mjs';
+import { readCardInput } from '../lib/cards/cards.mjs';
+import { directRuntime, installSubagentInteraction } from '../lib/interaction/subagent-interaction.mjs';
 
 const typed = (text, seq = 5) => ({ type: 'user/message', seq, data: { source: { kind: 'user', rpcId: 'r' }, content: [{ type: 'text', text }] } });
 const relay = seq => ({ type: 'user/message', seq, data: { source: { kind: 'agent-message' }, content: [{ type: 'text', text: 'go on' }] } });
@@ -40,7 +41,7 @@ test('the subagent files the user’s words and the parent reads them as an inte
   assert.equal(h.childTold(), '', 'the parent’s first prompt is not the user');
   h.emit(typed('只检查 CSV，别动数据库'));
   assert.match(h.childTold(), /action=report/u);
-  const tool = briefToolDefinition({ api: { enabled: () => true, read: () => assert.fail('the child has no brief of its own') } });
+  const tool = briefToolDefinition({ api: { enabled: () => true, read: () => blankTask(), append: async () => {} } });
   const result = await tool.execute({ action: 'report', title: '收窄范围', items: [{ section: 'constraint', text: '不动数据库' }], summary: '改为只读检查' }, { agent: { session: h.child } });
   assert.equal(result.reported, 1);
   assert.equal(h.childTold(), '');
@@ -128,4 +129,40 @@ test('a subagent may put cards to the user from their message until the parent�
     assert.equal(pre(), 'deny');
     assert.equal(cardDecisions(state, 'en').length, 1, 'a card already posted can still be answered');
   } finally { directRuntime.read = before; }
+});
+
+test('flushing queued internal cards defers out of session/event and keeps cards queued if an append fails', async () => {
+  const events = new EventEmitter();
+  const parent = { id: 'main', header: { agentPreset: 'deep-ptc-stack' } };
+  const child = { id: 'kid', header: { agentPreset: 'deep-ptc-stack', parentSession: 'main', label: '导入检查' } };
+  const states = new Map();
+  let definition;
+  const contexts = new Map();
+  const agents = new Map([['kid', { session: child }]]);
+  let inEvent = false;
+  let failOnce = true;
+  let seq = 100;
+  const ctx = { logger: { warn() {} }, effect: fn => fn(), get: name => name === 'agents' ? { get: id => agents.get(id) } : undefined,
+    on: (name, listener) => { events.on(name, listener); return () => events.off(name, listener); },
+    sessionProjections: { async register(def) { definition = def; return { dispose() {}, stateOf: session => states.get(session) }; } },
+    systemPrompt: { context: row => { contexts.set(row.name, row.text); } } };
+  await install(ctx, async () => async (session, type, data) => {
+    assert.equal(inEvent, false, 'append never runs synchronously inside session/event');
+    if (session === parent && failOnce) { failOnce = false; throw new Error('transient append failure'); }
+    states.set(session, definition.apply(states.get(session) ?? definition.init({}, 0), { type, seq: ++seq, data: JSON.parse(JSON.stringify(data)) }));
+  });
+  const emit = (session, event) => { inEvent = true; try { events.emit('session/event', session, event); } finally { inEvent = false; } };
+  emit(child, typed('记得备份'));
+  emit(child, { type: 'turn/end', seq: 9, data: {} });
+  await wait(5);
+  assert.equal(contexts.get('deep-ptc:interventions')({ agent: { session: parent } }), '');
+  agents.set('main', { session: parent });
+  // First parent event triggers a failing flush; the card must stay queued.
+  emit(parent, { type: 'turn/start', seq: 10, data: { turn: 1 } });
+  await wait(5);
+  assert.equal(contexts.get('deep-ptc:interventions')({ agent: { session: parent } }), '');
+  // Next parent event retries and succeeds.
+  emit(parent, { type: 'turn/end', seq: 11, data: {} });
+  await wait(5);
+  assert.match(contexts.get('deep-ptc:interventions')({ agent: { session: parent } }), /记得备份/u);
 });

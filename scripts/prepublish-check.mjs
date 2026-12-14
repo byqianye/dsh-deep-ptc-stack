@@ -12,7 +12,7 @@
  *   node scripts/prepublish-check.mjs          # 本地检查
  *   node scripts/prepublish-check.mjs --registry  # 额外查 npm 上的已发布版本
  */
-import { readFileSync, existsSync, readdirSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
@@ -70,6 +70,12 @@ if (existsSync(join(root, 'LICENSE'))) ok('LICENSE 存在（npm 自动打包，�
 else bad('LICENSE 不存在 —— MIT 要求随分发附带');
 if (files.includes('NOTICE.md')) ok('files 含 NOTICE.md（三方版权声明）');
 else warn('files 缺 NOTICE.md —— MIT 要求保留上游版权声明');
+const tuiManifest = JSON.parse(readFileSync(join(root, 'tui/package.json'), 'utf8'));
+if (tuiManifest.dependencies?.['dsh-deep-ptc-stack'] === manifest.version) {
+  ok(`TUI ${tuiManifest.version} 依赖匹配内核 ${manifest.version}`);
+} else {
+  bad(`TUI 依赖 ${tuiManifest.dependencies?.['dsh-deep-ptc-stack'] ?? '(missing)'} 与主包 ${manifest.version} 不一致`);
+}
 
 // ── 3. exports 覆盖派生产物 ────────────────────────────────────────────────
 section('③ exports 覆盖派生产物的每个自引用');
@@ -78,8 +84,8 @@ const exportsMap = manifest.exports ?? {};
 const selfRefs = new Set(['dsh-deep-ptc-stack']);   // 包根
 // Read the REAL derived composition: the self-referencing rows are produced by
 // deriveDeepPtc() in code, so the bundled snapshot alone would miss them.
-const { deriveDeepPtc } = await import(new URL('../lib/model.mjs', import.meta.url));
-const snapshot = JSON.parse(readFileSync(join(root, 'lib/preset.json'), 'utf8'));
+const { deriveDeepPtc } = await import(new URL('../lib/preset/model.mjs', import.meta.url));
+const snapshot = JSON.parse(readFileSync(join(root, 'lib/preset/preset.json'), 'utf8'));
 const walk = rows => {
   for (const row of rows ?? []) {
     if (row?.group === true) { walk(row.config); continue; }
@@ -111,27 +117,31 @@ const privatePaths = [
   'merge-research/dsh-deep',
 ];
 let leaked = 0;
-const SELF = fileURLToPath(import.meta.url);
-const scan = dir => {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
-    const full = join(dir, entry.name);
-    // This file names the needles it searches for, so it always matches itself.
-    if (full === SELF) continue;
-    if (entry.isDirectory()) { scan(full); continue; }
-    if (!/\.(mjs|cjs|js|json|yml|md)$/.test(entry.name)) continue;
-    const text = readFileSync(full, 'utf8');
-    for (const needle of privatePaths) {
-      if (text.includes(needle)) {
-        leaked += 1;
-        bad(`${full.slice(root.length)} 含本地绝对路径 "${needle}"`);
-        break;
-      }
+const scan = full => {
+  if (!existsSync(full)) return;
+  const stat = statSync(full);
+  if (stat.isDirectory()) {
+    for (const entry of readdirSync(full, { withFileTypes: true })) {
+      if (entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
+      scan(join(full, entry.name));
+    }
+    return;
+  }
+  if (!/\.(mjs|cjs|js|json|yml|md)$/.test(full)) return;
+  const text = readFileSync(full, 'utf8');
+  for (const needle of privatePaths) {
+    if (text.includes(needle)) {
+      leaked += 1;
+      bad(`${full.slice(root.length)} 含本地绝对路径 "${needle}"`);
+      break;
     }
   }
 };
-scan(root);
-if (leaked === 0) ok('源码与文档里没有本地绝对路径');
+// Local planning/ledger notes are deliberately kept in the working tree and are not part
+// of npm's files allowlist. Scan exactly what can ship, plus package metadata, rather than
+// rejecting a harmless local note that npm will never include.
+for (const entry of new Set(['package.json', ...manifest.files])) scan(join(root, entry));
+if (leaked === 0) ok('npm files allowlist 中没有本地绝对路径');
 
 for (const leftover of ['package-lock.json']) {
   if (existsSync(join(root, leftover))) warn(`${leftover} 会被 npm 忽略，但建议删除以免误提交`);
@@ -142,11 +152,17 @@ section('⑤ 技能目录形状');
 
 const skillsDir = join(root, 'skills');
 const dirs = existsSync(skillsDir) ? readdirSync(skillsDir, { withFileTypes: true }) : [];
-const skillCount = dirs.filter(entry => entry.isDirectory()).length;
-if (skillCount === 29) ok('29 个 st-* 技能目录');
-else bad(`技能目录数 ${skillCount}，期望 29`);
+const skillDirs = dirs.filter(entry => entry.isDirectory());
+const stackSkills = skillDirs.filter(entry => entry.name.startsWith('st-'));
+const extraSkills = skillDirs.filter(entry => !entry.name.startsWith('st-') && entry.name !== 'deep-group-member');
+if (stackSkills.length === 29) ok('29 个 st-* 技能目录');
+else bad(`st-* 技能目录数 ${stackSkills.length}，期望 29`);
+if (existsSync(join(skillsDir, 'deep-group-member', 'SKILL.md')) && files.includes('skills')) ok('外部成员 deep-group-member 技能已随 skills 发布');
+else bad('外部成员 deep-group-member 技能缺失或未包含在 files 中');
+if (extraSkills.length === 0) ok('没有未声明的额外技能目录');
+else bad(`发现未声明的技能目录：${extraSkills.map(e => e.name).join(', ')}`);
 
-const withoutBody = dirs.filter(entry => entry.isDirectory() && !existsSync(join(skillsDir, entry.name, 'SKILL.md')));
+const withoutBody = skillDirs.filter(entry => !existsSync(join(skillsDir, entry.name, 'SKILL.md')));
 if (withoutBody.length === 0) ok('每个技能目录都有 SKILL.md');
 else bad(`缺 SKILL.md：${withoutBody.map(e => e.name).join(', ')}`);
 

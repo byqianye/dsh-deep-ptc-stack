@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import template from '../lib/preset.json' with { type: 'json' };
+import template from '../lib/preset/preset.json' with { type: 'json' };
 import {
   availableEnvironments, assertExecutionPolicy, configuredPreset, deriveDeepPtc, normalizeDistribution,
   PRESET_META, resolveEnvironment, shellArgv, SHELL_ROWS,
-} from '../lib/model.mjs';
-import { presetLifecycle } from '../lib/lifecycle.mjs';
+} from '../lib/preset/model.mjs';
+import { presetLifecycle } from '../lib/core/lifecycle.mjs';
 import { assertDerivation, check } from '../scripts/check.mjs';
-import { loadOfficialPreset, parseOfficialPreset } from '../lib/upstream.mjs';
+import { loadOfficialPreset, parseOfficialPreset } from '../lib/preset/upstream.mjs';
 
 test('auto selects the host native shell without guessing the existing root provider', () => {
   assert.equal(resolveEnvironment('auto', 'win32'), 'powershell');
@@ -158,7 +158,6 @@ test('a rejected registration restores the last usable preset', async () => {
 
 test('package and verified fixture checks pass', () => {
   const { version } = check();
-  const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
-  assert.equal(lock.version, version);
-  assert.equal(lock.packages[''].version, version);
+  const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(packageJson.version, version);
 });

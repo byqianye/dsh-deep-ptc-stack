@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { briefView, cardMarkdown, cardView, proposalView, toolCardView, VIEW_KEY } from '../lib/card-text.mjs';
-import { installMobileView, noteMobileView } from '../lib/mobile-view.mjs';
-import { readCardInput } from '../lib/cards.mjs';
+import { briefView, cardMarkdown, cardView, proposalView, toolCardView, VIEW_KEY } from '../lib/cards/card-text.mjs';
+import { installMobileView, noteMobileView } from '../lib/notify/mobile-view.mjs';
+import { readCardInput } from '../lib/cards/cards.mjs';
 
 export const everyBlock = readCardInput({ title: '仪表盘', subtitle: '本周', note: '备注', blocks: [
   { type: 'stats', items: [{ label: '成功率', value: '96', delta: '+2', tone: 'success' }, { label: '耗时', value: '3 s' }] },
@@ -41,11 +41,10 @@ test('a tool card stays inside the DSH Go budget and says what it left out', () 
 test('the root run_code result carries the view; other results and failures stay as the host made them', async () => {
   let hook;
   const definition = { output: { render: () => [] } };
-  const ctx = { logger: { warn: message => assert.fail(message) }, on: (_name, listener) => { hook = listener; },
-    get: () => ({ selectExecutor: () => ({ requirePtcTransport: () => definition }) }) };
+  const ctx = { logger: { warn: message => assert.fail(message) }, on: (_name, listener) => { hook = listener; } };
   installMobileView(ctx, { language: 'zh' });
   const agent = {};
-  const root = { name: 'run_code', agent, callId: 'r', arguments: { code: '' } };
+  const root = { name: 'run_code', definition, agent, callId: 'r', arguments: { code: '' } };
   const result = { isError: false, value: { logs: [] }, content: [{ type: 'text', text: 'ok' }] };
   const accept = () => Promise.resolve({ kind: 'accept' });
   assert.deepEqual(await hook(root, result, accept), { kind: 'accept' }, 'a call without cards is untouched');

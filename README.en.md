@@ -7,16 +7,17 @@ Fuses the **runtime derivation engine** of
 
 - Preset id: `deep-ptc-stack`
 - Display name: `深度PTC模式 (Stack)` — the `(Stack)` suffix is a co-existence marker, see below
-- Skeleton: deep-ptc's **derived-at-runtime** engine, currently aligned with upstream **2.8.1**;
+- Skeleton: deep-ptc's **derived-at-runtime** engine, currently aligned with upstream **2.9.1**;
   the host upgrades, the preset follows
 - Skills: 29 st-* shipped verbatim, **loaded on demand through a router**, never preloaded
 - Side panel: subagents, background jobs, output files and SSH connections, opened from the
   capsule under the composer
 
-> Current version **2.8.1**, verified against **DSH Desktop 0.2.2-rc.5**.
-> This round merged deep-ptc-mode **2.6.9 → 2.8.1** (125 upstream commits, plus the separate
-> `tui/` sub-package) and kept dsh-stack **0.3.4**; the skill bodies are unchanged this round.
-> The four fusion extensions were re-applied on the new base. Details in NOTICE.md and CHANGELOG.md.
+> Current version **2.9.1**, aligned with **DSH 0.3.0-rc.1 or later RCs** and Node.js
+> `^24.22.3 || >=26.13.1`. The 29 `st-*` skills remain verbatim; the separate
+> `deep-group-member` skill is shipped for external members. dsh-stack 0.3.5 contributed no
+> runtime or skill-body changes beyond its host-verification scripts, which are not copied into
+> this fusion package. Details in NOTICE.md and CHANGELOG.md.
 
 ## Upstream
 
@@ -25,17 +26,17 @@ preset id and can be installed alongside `deep-ptc` and `dsh-stack`.
 
 | Upstream | Version adopted here | Newest upstream | Copyright | Role in this package |
 |---|---|---|---|---|
-| [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) | **2.6.9** | 2.6.9 | Copyright (c) 2026 lishize20040802-rgb | **Skeleton**: most of `lib/` — derivation engine, execution environment, tool collaboration layer, reachability guard, conversation cards, project cards, side panel |
-| [58fly/dsh-stack](https://github.com/58fly/dsh-stack) | **0.3.4** | 0.3.4 | Copyright (c) 2026 sunjingzhi | The 29 st-* skill bodies under `skills/`, `lib/stack-loop.mjs`, `lib/guard-lifecycle.mjs`, the uninstall guard |
+| [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) | **2.9.1** | 2.9.1 | Copyright (c) 2026 lishize20040802-rgb | **Skeleton**: most of `lib/` — derivation engine, execution environment, tool collaboration layer, reachability guard, conversation cards, project cards, side panel |
+| [58fly/dsh-stack](https://github.com/58fly/dsh-stack) | **0.3.5** | 0.3.5 | Copyright (c) 2026 sunjingzhi | The 29 st-* skill bodies under `skills/`, `lib/stack-loop.mjs`, `lib/guard-lifecycle.mjs`, the uninstall guard |
 | [aicodeking/deepseek-stack](https://github.com/aicodeking/deepseek-stack) | original source | — | Copyright (c) 2026 AICodeKing | Where those 29 skill bodies first came from (relayed through dsh-stack) |
 
 All three are MIT. This package's own changes ship under the same license. The per-file change
 list, the verbatim parts, why this is not a GitHub fork, and how to sync a new upstream version
 live in **[NOTICE.md](NOTICE.md)**.
 
-### Version status (at 2.6.9)
+### Version status (at 2.9.1)
 
-The skeleton and `skills/` match dsh-deep-ptc-mode **2.6.9** and dsh-stack **0.3.4**;
+The skeleton and `st-*` skills match dsh-deep-ptc-mode **2.9.1** and dsh-stack **0.3.5**;
 **nothing is behind**. Everything upstream shipped after 2.6.5 is merged:
 
 | Upstream | What it adds | Status |
@@ -44,10 +45,10 @@ The skeleton and `skills/` match dsh-deep-ptc-mode **2.6.9** and dsh-stack **0.3
 | deep-ptc-mode 2.6.7 | Project-card scope as a line tree; deep sleep and the virtual DSH stop narrating progress | merged |
 | deep-ptc-mode 2.6.8 | File the card before acting; hardened rare missing cards; caps checked | merged |
 | deep-ptc-mode 2.6.9 | Per-conversation creative mode, project cards per workspace, runtime-state audit | merged |
-| dsh-stack 0.3.4 | Specifier snapshot rebuilt for host rc.5; `st-help` description restored to source | merged |
+| dsh-stack 0.3.5 | Host verification scripts were updated for asar-based DSH 0.3.0; the 29 shipped skill bodies and stack loop remain unchanged | reviewed |
 
 How to run the next sync: [NOTICE.md](NOTICE.md#上游跟进). Per-item changes and measured results:
-[CHANGELOG.md](CHANGELOG.md), entry 2.6.9.
+[CHANGELOG.md](CHANGELOG.md), entries 2.9.0 and 2.9.1.
 
 ## Why the skeleton is deep-ptc
 
@@ -65,18 +66,18 @@ capability that is hardest to replace.
 
 ## Install
 
-This package is **not published to the public npm registry**: `registry.npmjs.org/dsh-deep-ptc-stack`
-returns 404 and the GitHub releases and tags are empty. These are the two paths that work:
+As of this source snapshot, this package is **not published to the public npm registry**:
+`dsh-deep-ptc-stack@2.9.1` is not yet resolvable there. These are the two local testing paths:
 
 ```bash
 # A. from a local directory (clone or unpack anywhere)
 plugin_manager({ action: "install_bundle", target: "/path/to/dsh-deep-ptc-stack" })
 
 # B. from a packed tarball (npm pack)
-plugin_manager({ action: "install_bundle", target: "/path/to/dsh-deep-ptc-stack-2.6.9.tgz" })
+plugin_manager({ action: "install_bundle", target: "/path/to/dsh-deep-ptc-stack-2.9.1.tgz" })
 ```
 
-Run `npm run prepack` when packing: it runs `check`, the full suite and `prepublish:check`.
+Before packing, run `npm run prepublish:check` explicitly. `npm pack` runs the `prepack` lifecycle (`npm run check` and the full test suite); the publishing audit is a separate check.
 
 After installing, **create a new empty session** and pick “深度PTC模式 (Stack)” in the selector.
 Sessions already running keep the composition they started with; they do not switch.
@@ -84,7 +85,7 @@ Sessions already running keep the composition they started with; they do not swi
 **Co-existence naming**: the display name carries the `(Stack)` suffix because the old
 `dsh-deep-ptc-mode` is already named “深度PTC模式”, so during co-existence the selector would
 show two identically named entries. Once the old package is removed, change
-`PRESET_META.name` in `lib/model.mjs` back to “深度PTC模式” and publish.
+`PRESET_META.name` in `lib/preset/model.mjs` back to “深度PTC模式” and publish.
 
 ## The four fusion extensions
 
@@ -98,7 +99,7 @@ show two identically named entries. Once the old package is removed, change
    host's default `bundledSkillDir`, mounting a deployment default root out of nowhere.
 2. **Catalog description cap** — the official `tool-skill` row carries
    `catalogDescriptionMaxLength = 400`, but this package **disables that row**: the catalog the
-   model sees is produced by `lib/skill-manager.mjs`, so the cap that applies is
+   model sees is produced by `lib/skill/skill-manager.mjs`, so the cap that applies is
    `MAX_DESCRIPTION = 500` in `lib/skill-catalog.mjs`. The st-* “Use when …” clause sits at the
    **end** of the description (349 characters at most), so a tighter cap would cut off the routing
    signal. `MAX_ENTRIES = 500` in the same file caps the entry count: past it the catalog still
@@ -147,7 +148,7 @@ whether they take over compaction, whether they light up interface controls). Th
 registers `deep-ptc-stack`, an id none of them has heard of, so such a plugin stays inert even
 though it is looking at a PTC composition.
 
-`lib/preset-compat.mjs` wraps the host's `agentPresets.composedPreset` and answers in two
+`lib/preset/preset-compat.mjs` wraps the host's `agentPresets.composedPreset` and answers in two
 layers, **per caller**:
 
 | Layer | Who receives it | Which id |
@@ -210,14 +211,14 @@ On a normal exit all three are present and it does not change a single byte.
 npm install                # runtime: js-yaml; dev: react / react-test-renderer / schemastery
 
 npm run link:host          # link the installed host's @deepseek-ai/* into this repo
-npm test                   # 530 cases (529 pass, 1 skipped)
+npm test                   # full automated suite
 npm run check              # derivation self-check + source shape
 npm run audit:conflicts    # conflict list against installed plugins
 npm run prepublish:check   # files / exports / private-path checks before packing
 ```
 
 **Why `link:host` exists**: the tests import the host's `@deepseek-ai/*` packages directly,
-while the plugin itself resolves them through the host's module graph (`lib/upstream.mjs`), so
+while the plugin itself resolves them through the host's module graph (`lib/preset/upstream.mjs`), so
 the repository needs the links first. They cannot be committed, and after a host upgrade every
 old link dangles; the suite then dies with `ERR_MODULE_NOT_FOUND` before running a single case
 — which looks like dozens of broken tests but is one broken environment. The script discovers
@@ -252,28 +253,18 @@ in the same script.
 
 ## Layout
 
-| File | Role |
+| Path | Role |
 |---|---|
-| `cordis.patch.yml` | Two rows only: the settings row and the uninstall guard, both at the profile root |
-| `lib/index.mjs` | Reads settings and the official declaration, derives and registers the preset; upstream changes are confirmed on settings change and before a session starts |
-| `lib/model.mjs` | `deriveDeepPtc()` — all four fusion extensions live here |
-| `lib/persona.mjs` | The **single source** of the merged persona; the C1–C5 conflicts are rewritten one by one |
-| `lib/stack-loop.mjs` | Turn-ending guard, adapted to PTC's inner dispatch events |
-| `lib/preset-compat.mjs` | Session-scoped preset identity: when an external plugin gates on a preset id, answer with the id it recognises |
-| `lib/freshness.mjs` | Confirms the upstream declaration once before a session is created or resumed, instead of polling |
-| `lib/preset-health.mjs` | Splits the host diagnosis into "failed" and "still waiting for a service"; only the former enters safe mode |
-| `lib/session-activity.mjs` | Session projection of output files and SSH connections, including files written inside `run_code` |
-| `lib/skill-context.mjs` + `lib/skill-card.mjs` | Skill context card: per-skill switches; a closed skill leaves the model context before the next turn |
-| `lib/tool-state.mjs` | Tool state and its reset command registered at the plugin root, so idle sessions can read it too |
-| `lib/mapped-shell.mjs` | WSL/Zsh/Bash executors; host executor interface probing is unified here |
-| `lib/ssh.mjs` | Reads host names, addresses, users and ports from `~/.ssh/config`; never keys |
-| `lib/uninstall-guard/index.mjs` + `lib/guard-lifecycle.mjs` | Collects dangling preset pointers (the guard sits in its own subdirectory so the client package has one source) |
-| `locale/{zh,en}.json` | Bilingual plugin-page title and summary |
-| `scripts/link-host.mjs` | Discovers the installed host and rebuilds the test links |
-| `lib/creative-state.mjs` / `lib/creative-tool.mjs` | Per-conversation deep creative mode (upstream 2.6.9) |
-| `lib/project-access.mjs` | Which related workspaces' project cards this conversation reads (upstream 2.6.6-2.6.9) |
-| `lib/brief-work.mjs` | Work-request detection for the task-brief reminder (upstream 2.6.8) |
-| `skills/` | 29 st-*, byte-for-byte |
+| `cordis.patch.yml` | Host entry for the fused preset and uninstall guard |
+| `lib/index.mjs` | Plugin entry point and feature wiring |
+| `lib/preset/` | Reads the official PTC declaration, derives the fused preset and holds compatibility snapshots |
+| `lib/core/`, `lib/environment/`, `lib/tools/` | Host integration, execution environments and tool policy |
+| `lib/cards/`, `lib/tasks/`, `lib/context/`, `lib/project/`, `lib/skill/` | Interactive cards, task system, context, project cards and skills |
+| `lib/creative/`, `lib/sleep/`, `lib/team/`, `lib/group/`, `lib/notify/` | Creative mode, deep sleep, team collaboration and notifications |
+| `lib/client.js` / `src/client/` | Generated client bundle and its source modules |
+| `skills/` | 29 `st-*` loop skills plus the external-member skill |
+| `tui/` | Companion TUI package, pinned to this matching core |
+| `test/`, `tui/test/`, `scripts/` | Regression tests, TUI checks and maintenance tools |
 
 ## Known limits
 

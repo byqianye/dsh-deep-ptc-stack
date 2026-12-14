@@ -1,4 +1,4 @@
-export function createConversationCards({ React, h, tf, commandText, commandCode, useFormValue, Boundary, useCardReceipts }) {
+export function createConversationCards({ lifecycle, React, h, tf, commandError, Boundary, useCardReceipts, useFeatures, FEATURE_OF_KIND, TaskConfirmCard, TaskAdjustCard, SleepConfirmCard }) {
   const CARD_PHASES = { stopping: 'cardStopping', stopped: 'cardStopped', failed: 'cardFailed', dismissed: 'cardDismissed' };
   // Built-in card layout. The model chooses blocks (lib/card-blocks.mjs); each block has one renderer
   // here, so every card shares one typography, spacing and colour system. Charts carry one series in
@@ -57,8 +57,8 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
     }));
   }
 
-  function BarsBlock({ block }) {
-    const peak = Math.max(...block.items.map(item => item.value), 0) || 1;
+  function BarsBlock({ block, sharedPeak }) {
+    const peak = sharedPeak || Math.max(...block.items.map(item => item.value), 0) || 1;
     return h('figure', { style: { margin: 0 } }, caption(block.title, block.unit),
       h('ul', { className: 'dpt-cc-bars' }, ...block.items.map((item, index) => h('li', { key: index, title: `${item.label}: ${withUnit(item.value, block.unit)}` },
         h('span', { className: 'dpt-cc-bar-label' }, item.label),
@@ -149,10 +149,51 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
         item.value ? h('span', { className: 'dpt-cc-step-value' }, item.value) : null))));
   }
 
-  function TableBlock({ block }) {
-    return h('div', { className: 'dpt-cc-table-wrap' }, h('table', { className: 'dpt-cc-table' },
-      h('thead', null, h('tr', null, ...block.columns.map((column, index) => h('th', { key: index, scope: 'col' }, column)))),
-      h('tbody', null, ...block.rows.map((row, index) => h('tr', { key: index }, ...row.map((cell, column) => h('td', { key: column }, cell)))))));
+  function TableBlock({ block, explore, t }) {
+    const [filter, setFilter] = React.useState('');
+    const [sort, setSort] = React.useState(null);
+    const rows = block.rows.filter(row => row.some(cell => cell.toLowerCase().includes(filter.trim().toLowerCase())));
+    if (sort) rows.sort((a, b) => sort.direction * a[sort.index].localeCompare(b[sort.index], undefined, { numeric: true }));
+    const heading = (column, index) => {
+      const direction = sort?.index === index ? sort.direction : 0;
+      return h('th', { key: index, scope: 'col', 'aria-sort': direction ? (direction > 0 ? 'ascending' : 'descending') : undefined },
+        explore ? h('button', { type: 'button', onClick: () => setSort({ index, direction: direction === 1 ? -1 : 1 }) },
+          column, direction > 0 ? ' ↑' : direction < 0 ? ' ↓' : ' ↕') : column);
+    };
+    return h('div', { className: 'dpt-cc-table-wrap' },
+      explore ? h('input', { className: 'dpt-cc-input', type: 'search', value: filter, placeholder: t('exploreFilter'),
+        'aria-label': t('exploreFilter'), onChange: event => setFilter(event.target.value) }) : null,
+      h('table', { className: 'dpt-cc-table' },
+        h('thead', null, h('tr', null, ...block.columns.map(heading))),
+        h('tbody', null, ...rows.map((row, index) => h('tr', { key: index }, ...row.map((cell, column) => h('td', { key: column }, cell)))))),
+      !rows.length ? h('p', { role: 'status' }, t('exploreEmpty')) : null);
+  }
+
+  // A presentation has no seat in the decision ledger. Only a separate,
+  // explicit card action can send information or execute anything.
+  function ExplorerBlock({ block, t }) {
+    const [index, select] = React.useState(0);
+    const view = block.views[index] ?? block.views[0];
+    const label = block.title || t('explorePosition');
+    const viewBlock = (child, i) => {
+      // Corresponding bars keep one scale, even when the largest reading is on another page.
+      const sharedPeak = child.type === 'bars' ? Math.max(...block.views.flatMap(row => {
+        const peer = row.blocks[i];
+        return peer?.type === 'bars' && peer.unit === child.unit ? peer.items.map(item => item.value) : [];
+      })) : undefined;
+      return h(BLOCK_VIEWS[child.type], { key: i, block: child, t, explore: true, sharedPeak });
+    };
+    return h('section', { className: 'dpt-explorer', 'aria-label': label },
+      block.title ? h('div', { className: 'dpt-cc-cap' }, block.title) : null,
+      block.mode === 'slider'
+        ? h('label', { className: 'dpt-explore-range' }, h('span', null, view.label),
+          h('input', { type: 'range', min: 0, max: block.views.length - 1, step: 1, value: index,
+            'aria-label': label, 'aria-valuetext': view.label, onChange: event => select(Number(event.target.value)) }),
+          h('span', null, (index + 1) + ' / ' + block.views.length))
+        : h('div', { className: 'dpt-explore-tabs', role: 'group', 'aria-label': label },
+          ...block.views.map((row, i) => h('button', { type: 'button', key: i, 'aria-pressed': index === i, onClick: () => select(i) }, row.label))),
+      h('div', { key: index, className: 'dpt-explore-view', 'aria-live': 'polite' },
+        ...view.blocks.map(viewBlock)));
   }
 
   const TagsBlock = ({ block }) => h('div', { className: 'dpt-cc-tags' }, ...block.items.map((item, index) =>
@@ -186,7 +227,9 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
           onClick: () => toggle(option.value) },
           h('span', { className: 'dpt-cc-option-mark', 'aria-hidden': 'true' }),
           h('span', { className: 'dpt-cc-option-text' },
-            h('span', { className: 'dpt-cc-option-label' }, option.label),
+            option.effect === 'pause'
+              ? h('span', { className: 'dpt-cc-option-label' }, option.label, h('span', { className: 'dpt-tag', 'data-effect': 'pause' }, t('cardEffectPause')))
+              : h('span', { className: 'dpt-cc-option-label' }, option.label),
             option.hint ? h('span', { className: 'dpt-cc-option-hint' }, option.hint) : null));
       }), allowCustom === true ? h('button', { key: ':written answer', type: 'button', className: 'dpt-cc-option', disabled,
         role: 'radio', 'aria-checked': open, onClick: () => { setWriting(true); setValue(''); } },
@@ -210,7 +253,7 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
 
   const BLOCK_VIEWS = { stats: StatsBlock, rows: RowsBlock, progress: ProgressBlock, bars: BarsBlock, line: LineBlock,
     donut: DonutBlock, steps: StepsBlock, table: TableBlock, tags: TagsBlock, text: TextBlock, callout: CalloutBlock,
-    choice: ChoiceBlock, field: FieldBlock };
+    choice: ChoiceBlock, field: FieldBlock, explorer: ExplorerBlock };
   const INTERACTIVE = new Set(['choice', 'field']);
 
   // A block the client does not know (a newer server) is skipped rather than breaking the card.
@@ -239,7 +282,6 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
   const commandBound = (actions, name) => (actions ?? []).some(action =>
     typeof action.run?.command === 'string' && action.run.command.includes('{' + name + '}'));
   const present = value => value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0);
-  const flat = value => Array.isArray(value) ? value.join(' ') : String(value);
 
   // Names a button needs before it can be pressed: every {name} its command or reply uses.
   function missingFor(action, values) {
@@ -248,52 +290,7 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
       .filter(name => !present(values[name]));
   }
 
-  // The message a reply button sends: the card's template, or a readable summary of the choice.
-  function replyText(card, action, values) {
-    if (typeof action.reply === 'string') return action.reply.replace(PLACEHOLDERS, (whole, name) => present(values[name]) ? flat(values[name]) : whole);
-    const parts = [];
-    for (const block of card.blocks ?? []) {
-      if (!INTERACTIVE.has(block?.type) || !present(values[block.name])) continue;
-      const shown = block.type === 'choice'
-        ? (Array.isArray(values[block.name]) ? values[block.name] : [values[block.name]])
-          .map(value => block.options.find(option => option.value === value)?.label ?? value).join('、')
-        : flat(values[block.name]);
-      parts.push(`${block.label ?? block.name}：${shown}`);
-    }
-    return `【${card.title}】${action.label ?? ''}${parts.length > 0 ? `（${parts.join('；')}）` : ''}`;
-  }
-
-  // The server delivers the model's view of an answer or reply itself (lib/model-view.mjs) and says
-  // so with the original 2.1.0 receipt or a coded receipt; otherwise the client sends its text reply.
-  const legacyReceipts = new Set([
-    'Answer sent to the model. / 已把回答发给模型。',
-    'Choice sent to the model. / 已把选择发给模型。',
-    'Card action completed and reported to the model. / 卡片操作已完成并告知模型。',
-  ]);
-  function deliveredByServer(result) {
-    const outcome = result?.value?.result ?? result?.value;
-    return outcome?.kind === 'success' && (legacyReceipts.has(outcome.text) || commandCode(outcome.text)?.startsWith('delivered:') === true);
-  }
-
-  // The host command's outcome, reduced to an error text or nothing.
-  function commandError(result, t) {
-    if (result?.ok === false) return result.error?.message ?? 'failed';
-    const outcome = result?.value?.result ?? result?.value;
-    return outcome?.kind === 'error' ? commandText(outcome.text, t) : undefined;
-  }
-
-  const needsDecision = card => card.phase === 'open' && !card.result &&
-    (card.kind === 'question' || !!card.actions?.length);
-
-  // Why a version cannot take clicks, mirroring archivedReason() in lib/card-state.mjs.
-  function archivedReason(state, version, latest) {
-    if (latest.get(version.id)?.rev !== version.rev) return 'superseded';
-    if (version.phase === 'dismissed') return 'dismissed';
-    if (version.phase === 'unanswered') return 'unanswered';
-    if (version.turn !== state.turn && !needsDecision(version)) return 'earlier-turn';
-    if (version.phase !== 'open') return 'settled';
-    return undefined;
-  }
+  const { isWaiting: needsDecision, latestVersions, archivedReason, waiting } = lifecycle;
   const ARCHIVE_LABEL = { superseded: 'cardSuperseded', 'earlier-turn': 'cardArchived', unanswered: 'cardUnanswered' };
   const closeButton = (t, disabled, onClick) => h('button', { type: 'button', className: 'dpt-cc-close', disabled, 'aria-label': t('cardDismiss'), title: t('cardDismiss'), onClick },
     svg(14, [h('path', { key: 1, d: 'm4.5 4.5 7 7m0-7-7 7', ...stroke })]));
@@ -317,7 +314,7 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
     return h('button', { type: 'button', className: 'dpt-cc-stub', 'aria-expanded': false, onClick: () => setOpen(true) }, tf(t, 'cardClosedStub', { title: card.title }));
   }
 
-  function CardView({ card, size = card.size, archived, run, reply, pending, t }) {
+  function CardView({ card, size = card.size, archived, run, pending, t }) {
     const blocks = Array.isArray(card.blocks) ? card.blocks
       : Array.isArray(card.lines) && card.lines.length > 0 ? [{ type: 'rows', items: card.lines }] : [];
     const actions = Array.isArray(card.actions) ? card.actions : [];
@@ -330,11 +327,7 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
       setMessage(undefined);
       const result = await run('act', { key: action.id, values });
       const error = commandError(result, t);
-      if (error !== undefined) { setMessage(error); return; }
-      if (action.reply && !deliveredByServer(result)) {
-        const sent = await reply(replyText(card, action, values));
-        if (sent === false) setMessage(t('cardReplyFailed'));
-      }
+      if (error !== undefined) setMessage(error);
     }
     // Settled or archived: say what happened, quietly, in the corner.
     const badge = card.phase === 'stopping' ? { phase: 'stopping', text: t('cardStopping') }
@@ -357,7 +350,9 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
             'data-primary': action.style === 'primary' ? '' : undefined, 'data-danger': action.style === 'danger' ? '' : undefined,
             disabled: pending || missing.length > 0, 'aria-busy': pending,
             title: missing.length > 0 ? tf(t, 'cardNeeds', { names: missing.join(', ') }) : undefined,
-            onClick: () => { void press(action); } }, action.label ?? t('cardStopDefault'));
+            onClick: () => { void press(action); } }, ...(action.effect === 'pause'
+              ? [action.label ?? t('cardStopDefault'), h('span', { className: 'dpt-tag', 'data-effect': 'pause' }, t('cardEffectPause'))]
+              : [action.label ?? t('cardStopDefault')]));
         })) : null) : null);
   }
 
@@ -371,18 +366,6 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
     if (card.review) return answers;
     for (const question of card.questions ?? []) if (question.recommended !== undefined) answers[question.id] = question.recommended;
     return answers;
-  }
-
-  // The message an answer sends: every question with the answer, the same shape answerMessage() builds.
-  function answerText(card, answers, t) {
-    const lines = (card.questions ?? []).map((question, index) => {
-      const answer = answers[question.id];
-      const shown = answer === undefined || answer === '' || (Array.isArray(answer) && answer.length === 0) ? t('questionSkipped')
-        : answer?.custom ?? (question.type === 'text' ? answer
-          : (Array.isArray(answer) ? answer : [answer]).map(value => question.options.find(option => option.value === value)?.label ?? value).join('、'));
-      return `${index + 1}. ${question.prompt}\n   → ${shown}`;
-    });
-    return `${tf(t, 'questionReplyHead', { title: card.title })}\n${lines.join('\n')}`;
   }
 
   const CUSTOM = Symbol('custom answer');
@@ -415,7 +398,7 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
         onChange: e => setValue({ custom: e.target.value }) }) : null);
   }
 
-  function QuestionCard({ card, archived, run, reply, pending, t, onAnswer, kicker, children }) {
+  function QuestionCard({ card, archived, run, pending, t, onAnswer, kicker, children }) {
     const [draft, setAnswers] = React.useState(() => initialAnswers(card));
     const answers = card.result?.answers ?? draft;
     const [message, setMessage] = React.useState();
@@ -431,12 +414,8 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
         try { setMessage(await onAnswer(answers.decision)); } catch (error) { setMessage(String(error?.message ?? error)); }
         return;
       }
-      const result = await run('answer', { answers });
-      const error = commandError(result, t);
-      if (error !== undefined) { setMessage(error); return; }
-      if (deliveredByServer(result)) return;
-      const sent = await reply(answerText(card, answers, t));
-      if (sent === false) setMessage(t('cardReplyFailed'));
+      const error = commandError(await run('answer', { answers }), t);
+      if (error !== undefined) setMessage(error);
     }
     // A briefing card's answer is recorded at once but reaches the model only when the whole batch is
     // answered, so it says "recorded" rather than "sent".
@@ -445,14 +424,14 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
     // A briefing card names the batch and its place in it, so the user knows how many are still open.
     const heading = card.briefing && Number.isSafeInteger(card.seriesIndex) && Number.isSafeInteger(card.seriesTotal)
       ? tf(t, 'questionBatch', { index: card.seriesIndex, total: card.seriesTotal })
-      : t(kicker ?? (card.review === 'brief' ? 'briefClarify' : card.review === 'project' ? 'projectClarify' : 'questionKicker'));
+      : t(kicker ?? (card.kind === 'task-ask' ? 'taskAskKicker' : card.review === 'brief' ? 'briefClarify' : card.review === 'project' ? 'projectClarify' : 'questionKicker'));
     // The confirmation card of an unattended run shows the settings it will follow as a short table.
     const summary = Array.isArray(card.summary) && card.summary.length > 0
       ? h('dl', { className: 'dpt-cc-rows dpt-cq-summary' }, ...card.summary.flatMap((row, index) => [
         h('dt', { key: `k${index}` }, row.label), h('dd', { key: `v${index}` }, row.value ?? '')]))
       : null;
     return h('form', { className: 'dpt-cc dpt-cq', 'data-answered': answered ? '' : undefined, 'data-archived': live ? undefined : archived,
-      'data-family': card.review === 'project' ? 'project' : card.review === 'brief' ? 'task' : undefined,
+      'data-family': card.review === 'project' ? 'project' : card.review === 'brief' || card.kind === 'task-ask' ? 'task' : undefined,
       'aria-label': card.title, onSubmit: event => { void submit(event); } },
       h('header', { className: 'dpt-cc-head' },
         h('span', { className: 'dpt-cc-icon dpt-cq-icon' }, h(QuestionIcon)),
@@ -464,6 +443,7 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
       summary,
       h('ol', { className: 'dpt-cq-list' }, ...questions.map((question, index) => h('li', { key: question.id, className: 'dpt-cq-item' },
         card.title === question.prompt && onAnswer ? null : h('p', { className: 'dpt-cq-prompt' }, h('span', { className: 'dpt-cq-num' }, index + 1), question.prompt,
+          question.group ? h('span', { className: 'dpt-cq-group' }, t('taskGroup_' + question.group)) : null,
           question.optional ? h('span', { className: 'dpt-cq-optional' }, t('questionOptional')) : null),
         children,
         h(QuestionField, { question, value: answers[question.id], answered, disabled: pending || !live, review: card.review, t,
@@ -498,68 +478,59 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
   const versionKey = version => `${version.id}:${version.rev}`;
 
   // ---- Layout -----------------------------------------------------------------------------------
-  // How much room a card's content needs: 'wide' content keeps the full width, 'compact' content
-  // can share a row with one neighbour, 'tiny' content with two.
-  function cardFootprint(card) {
-    if (card.kind === 'question') return 'wide';
-    const blocks = Array.isArray(card.blocks) ? card.blocks : [];
-    const count = block => Array.isArray(block.items) ? block.items.length : 0;
-    const wide = blocks.some(block => block.type === 'table' || (block.type === 'line' && (block.points?.length ?? 0) > 12)
-      || (block.type === 'choice' && (block.options?.length ?? 0) > 4) || (block.type === 'bars' && count(block) > 6)
-      || (block.type === 'steps' && count(block) > 6) || (block.type === 'stats' && count(block) > 4) || (block.type === 'rows' && count(block) > 6)
-      || (block.type === 'donut' && count(block) > 6) || ((block.type === 'text' || block.type === 'callout') && (block.text?.length ?? 0) > 280));
-    if (wide || blocks.length > 3 || (card.actions?.length ?? 0) > 3) return 'wide';
-    const tiny = blocks.length <= 1 && (card.actions?.length ?? 0) <= 1
-      && blocks.every(block => (block.type === 'stats' && count(block) <= 2) || (block.type === 'progress' && count(block) <= 1)
-        || (block.type === 'rows' && count(block) <= 2) || block.type === 'tags');
-    return tiny ? 'tiny' : 'compact';
+  // Pair consecutive displays in order. Decisions and explicit full widths
+  // break a row. A trailing unpaired card spans it. Width is handled by CSS.
+  function canPair(card) {
+    if ((card.kind ?? 'card') !== 'card' || card.actions?.length || card.size === 'full') return false;
+    if (card.size) return true;
+    const blocks = card.blocks ?? [];
+    return blocks.length <= 3 && !blocks.some(block =>
+      (block.type === 'table' && block.columns.length > 3) ||
+      (block.type === 'line' && block.points.length > 12) ||
+      (block.items?.length ?? 0) > 6 || (block.text?.length ?? 0) > 280);
   }
 
-  /**
-   * Widths for the cards of one turn, in order. Consecutive narrow cards share rows (two halves, or
-   * three thirds when all three are tiny); a narrow card with no partner takes the full width rather
-   * than leaving a gap. An explicit size is kept unless it would stand alone.
-   */
   function layoutSizes(cards) {
     const sizes = new Map();
-    let run = [];
-    const flush = () => {
-      if (run.length === 1) sizes.set(run[0], 'full');
-      else if (run.length === 3 && run.every(card => (card.size ?? (cardFootprint(card) === 'tiny' ? 'third' : 'half')) === 'third')) {
-        for (const card of run) sizes.set(card, 'third');
-      } else {
-        run.forEach((card, index) => sizes.set(card, index === run.length - 1 && run.length % 2 === 1 ? 'full' : 'half'));
+    for (let i = 0; i < cards.length;) {
+      const card = cards[i];
+      if (!canPair(card) || !cards[i + 1] || !canPair(cards[i + 1])) {
+        sizes.set(card, 'full');
+        i++;
+        continue;
       }
-      run = [];
-    };
-    for (const card of cards) {
-      const narrow = card.size === 'half' || card.size === 'third' || (card.size === undefined && cardFootprint(card) !== 'wide');
-      if (!narrow) { flush(); sizes.set(card, 'full'); continue; }
-      run.push(card);
-      if (run.length === 3) flush();
+      // Preserve intentionally authored legacy three-card groups.
+      const trio = cards[i + 2] && cards.slice(i, i + 3).every(row => row.size === 'third' && canPair(row));
+      const count = trio ? 3 : 2;
+      for (let n = 0; n < count; n++) sizes.set(cards[i++], trio ? 'third' : 'half');
     }
-    flush();
     return sizes;
   }
 
   // Each turn draws the card versions posted in it; only the newest version in the latest turn is live.
   // Every pending card shows where it was posted, at once: no card waits hidden behind another, so a
   // decision left open further up (or by an interrupted turn) never holds the next one back.
-  function ConversationCards({ anchor, sessionId, useProjection, run, reply, form, t }) {
+  const KIND_VIEWS = { question: QuestionCard, 'task-ask': QuestionCard, 'task-confirm': TaskConfirmCard, 'task-adjust': TaskAdjustCard, 'sleep-confirm': SleepConfirmCard };
+  const viewOf = version => KIND_VIEWS[version.kind] ?? CardView;
+
+  /** Whether a version shows now: its feature takes effect. Question cards from older releases name their review. */
+  function shown(features, version) {
+    if (version.review === 'project') return features.effective('projectCards');
+    if (version.review === 'brief') return true;
+    return features.effective(FEATURE_OF_KIND[version.kind ?? 'card'] ?? 'conversationCards');
+  }
+
+  function ConversationCards({ anchor, sessionId, useProjection, run, form, t }) {
     const state = useProjection('deepPtcCards');
-    const cardsOn = useFormValue(form, 'conversationCards') !== false;
-    const briefOn = useFormValue(form, 'taskBrief') !== false;
-    const projectOn = useFormValue(form, 'projectCards') !== false;
+    const features = useFeatures(form);
     const [busy, setBusy] = React.useState();
     const versions = state?.versions ?? [];
-    const latest = new Map(versions.map(version => [version.id, version]));
-    const here = versions.filter(version => String(version.anchor ?? version.rev) === anchor &&
-      (version.review === 'brief' ? briefOn : version.review === 'project' ? projectOn : cardsOn));
+    const latest = latestVersions(state);
+    const here = versions.filter(version => String(version.anchor ?? version.rev) === anchor && shown(features, version));
     // A card shown again in the same group keeps its place in the grid with its newest state.
     const newest = new Map(here.map(version => [version.id, version]));
     const mine = here.filter(version => newest.get(version.id) === version);
-    const archivedFor = version => state.delegated && !(version.posted >= (state.own ?? Infinity))
-      ? 'subagent' : archivedReason(state, version, latest);
+    const archivedFor = version => archivedReason(state, version, latest);
     const keys = mine.filter(version => needsDecision(version) && !archivedFor(version))
       .map(version => 'card:' + version.id + ':' + version.rev);
     const ref = useCardReceipts(sessionId, typeof run === 'function' ? keys : []);
@@ -568,15 +539,25 @@ export function createConversationCards({ React, h, tf, commandText, commandCode
       setBusy(versionKey(version));
       try { return await run(version.id, action, { rev: version.rev, ...extra }); } catch (error) { return { ok: false, error }; } finally { setBusy(undefined); }
     };
-    const send = async text => typeof reply === 'function' ? reply(text) : false;
     const sizes = layoutSizes(mine.filter(version => version.phase !== 'dismissed'));
     return h('section', { ref, className: 'dpt-cards', 'aria-label': t('cardLabel') },
       ...mine.map(version => {
         const archived = archivedFor(version);
         if (version.phase === 'dismissed') return h(ClosedStub, { key: versionKey(version), card: version, t });
-        const props = { key: versionKey(version), card: version, size: sizes.get(version), archived, pending: busy === versionKey(version), t, run: guarded(version), reply: send };
-        return h(version.kind === 'question' ? QuestionCard : CardView, props);
+        const props = { key: versionKey(version), card: version, size: sizes.get(version), archived, pending: busy === versionKey(version), t, run: guarded(version) };
+        return h(viewOf(version), props);
       }));
   }
-  return { ConversationCards, DecisionCard, commandError, layoutSizes };
+
+  /** The cards that wait for the user now, newest versions only, oldest first (waiting() on the server). */
+  function waitingVersions(state, features) {
+    return waiting(state).filter(version => shown(features, version));
+  }
+
+  /** One version, live, outside its place in the chat (the waiting dock). */
+  function CardVersion({ version, run, pending, t }) {
+    return h(viewOf(version), { card: version, size: 'full', archived: undefined, pending, t, run });
+  }
+
+  return { ConversationCards, DecisionCard, layoutSizes, waitingVersions, CardVersion };
 }

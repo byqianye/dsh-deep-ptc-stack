@@ -3,14 +3,14 @@ import test from 'node:test';
 import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { setTimeout as wait } from 'node:timers/promises';
-import { installAttention } from '../lib/attention.mjs';
-import { cardsRuntime } from '../lib/cards-context.mjs';
-import { CARDS_EVENT, blankCards, foldCardsState, records } from '../lib/card-state.mjs';
-import { readCardInput } from '../lib/cards.mjs';
-import { readQuestionInput } from '../lib/card-questions.mjs';
-import { briefDecisions, cardDecisions, commandFor, dismissLine, projectDecisions } from '../lib/decisions.mjs';
-import { installMobileMirror, mirrorRequest, MIRROR_PREFIX } from '../lib/mobile-mirror.mjs';
-import { createPopup, installNotices, nativeNotices, noticeBlocks, noticeFor } from '../lib/notify.mjs';
+import { installAttention } from '../lib/notify/attention.mjs';
+import { act, ledgerRuntime as cardsRuntime } from '../lib/interaction/ledger.mjs';
+import { LEDGER_EVENT as CARDS_EVENT, blankLedger as blankCards, foldLedger as foldCardsState, records } from '../lib/interaction/ledger-state.mjs';
+import { readCardInput } from '../lib/cards/cards.mjs';
+import { readQuestionInput } from '../lib/cards/card-questions.mjs';
+import { cardDecisions, commandFor, dismissLine, projectDecisions } from '../lib/cards/decisions.mjs';
+import { installMobileMirror, mirrorRequest, MIRROR_PREFIX } from '../lib/notify/mobile-mirror.mjs';
+import { createPopup, installNotices, nativeNotices, noticeBlocks, noticeFor } from '../lib/notify/notify.mjs';
 
 const question = readQuestionInput({ title: '选择部署方案', subtitle: '决定脚本', questions: [
   { id: 'plan', prompt: '部署到哪里？', options: [{ value: 'vps', label: 'VPS', hint: '自己维护' }, { value: 'fn', label: '云函数' }], recommended: 'vps' },
@@ -51,17 +51,7 @@ test('a written answer never stands in for a value a card command reads', () => 
   assert.deepEqual(payloadOf(commandFor(decision, 'set', { at: '08:00', why: { custom: '开会' } })).values, { at: '08:00', why: '开会' });
 });
 
-test('brief and project decisions map every choice to its host operation', () => {
-  const item = (id, extra = {}) => ({ id, section: 'goal', text: 'T' + id, status: 'open', basis: 'user', ...extra });
-  const brief = { rev: 4, items: [item('G1'), item('G2')], versions: [{ round: true, anchor: 3, askedSeq: 20 }] };
-  const [decision] = briefDecisions(brief, 'zh');
-  const op = (button, value) => payloadOf(commandFor(decision, button, value === undefined ? {} : { decision: value }));
-  assert.deepEqual(op('submit', 'yes'), { op: 'confirm', ids: ['G1'], rev: 4 });
-  assert.deepEqual(op('submit', 'no'), { op: 'remove', id: 'G1', rev: 4 });
-  assert.deepEqual(op('submit', { custom: '改一下' }), { op: 'rethink', id: 'G1', feedback: '改一下', rev: 4 });
-  assert.deepEqual(op('rest'), { op: 'confirm-rest', rev: 4 });
-  assert.deepEqual(op('submit', ':rest'), { op: 'confirm-rest', rev: 4 });
-  assert.deepEqual(briefDecisions({ ...brief, revising: { item: item('G1') } }), [], 'nothing waits while the model redrafts');
+test('project decisions map every choice to its host operation', () => {
   const project = { cards: [{ id: 'K1', title: '规范', items: [{ id: 'R1', text: '旧' }] }], proposals: [
     { id: 'P1', chat: 's', card: 'K1', title: '规范', preview: [{ id: 'R1', text: '新' }], anchor: 9 }, { id: 'P2', chat: 'other', title: 'x', items: [] }] };
   const rows = projectDecisions(project, 's', 'zh');
@@ -117,6 +107,27 @@ function host() {
     show: (id, card) => apply({ type: CARDS_EVENT, data: records.show(state.current, id, card) }),
     settle: id => apply({ type: CARDS_EVENT, data: records.phase(state.current.versions.findLast(row => row.id === id), 'answered', { answers: { plan: 'fn' } }) }) };
 }
+
+test('typing closes the mobile mirror; a new revision never inherits the old notification', async () => {
+  const h = host();
+  const attention = installAttention(h.ctx, { language: 'zh' });
+  installMobileMirror(h.ctx, attention, { language: 'zh' });
+  h.show('q', question);
+  await wait(80);
+  const first = attention.list()[0];
+  h.apply({ type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: 'VPS' }] } });
+  await wait(80);
+  assert.equal(h.asked[0].request.signal.aborted, true);
+  assert.equal(attention.list().length, 0);
+  h.show('q', question);
+  await wait(80);
+  assert.equal(attention.list().length, 1);
+  assert.notEqual(attention.list()[0].id, first.id);
+  assert.equal(h.lines.length, 0);
+  h.settle('q');
+  await wait(80);
+  assert.equal(attention.list().length, 0);
+});
 
 test('a new card opens one entry; answering it closes the entry and the native question', async () => {
   const h = host();
@@ -270,4 +281,43 @@ test('a card folded after the first look still opens its decision', async () => 
   h.state.current = folded;
   await wait(900);
   assert.equal(opened.length, 1, 'the second look finds it');
+});
+
+test('a subagent question to its parent never becomes a user decision or triggers desktop/phone notices', async () => {
+  let state = foldCardsState(blankCards(), { type: 'turn/start', data: { turn: 1 }, seq: 1 });
+  state = foldCardsState(state, { type: CARDS_EVENT, seq: 10, data: records.show(state, 'p1', question, { to: 'parent' }) });
+  assert.deepEqual(cardDecisions(state, 'zh'), [], 'to:parent cards stay out of cardDecisions');
+  const h = host();
+  const attention = installAttention(h.ctx, { language: 'zh' });
+  const opened = [];
+  attention.onOpen(entry => opened.push(entry.key));
+  h.apply({ type: CARDS_EVENT, data: records.show(h.state.current, 'p1', question, { to: 'parent' }) });
+  await wait(80);
+  assert.deepEqual(opened, [], 'attention does not open notices for subagent-to-parent cards');
+});
+
+test('dismissing a card with written words sends one decision message without a contradictory close notice', async () => {
+  const h = host();
+  const delivered = [];
+  h.agent.steer = message => { delivered.push(message); return true; };
+  const store = {
+    enabled: () => true,
+    read: () => h.state.current,
+    async append(_session, record) { h.apply({ type: CARDS_EVENT, data: record }); },
+  };
+  cardsRuntime.store = store;
+  const origGet = h.ctx.get;
+  h.ctx.get = name => name === 'commands' ? {
+    execute: async (agent, line) => ({ result: await act(h.ctx, { agent, rawInput: line.slice(line.indexOf(' ') + 1) }, store) }),
+  } : origGet(name);
+  const attention = installAttention(h.ctx, { language: 'zh' });
+  h.show('q', question);
+  await wait(80);
+  const [entry] = attention.list();
+  assert.ok(entry);
+  const result = await attention.dismiss(entry.id, '改为本地运行', 'mobile');
+  assert.deepEqual(result, {});
+  assert.equal(delivered.length, 1, 'only one decision message reaches the model');
+  assert.match(delivered[0].content[0].text, /改为本地运行/u);
+  assert.doesNotMatch(delivered[0].content[0].text, /without answering/u);
 });

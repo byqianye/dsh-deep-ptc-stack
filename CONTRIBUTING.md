@@ -37,13 +37,13 @@ git config core.hooksPath hooks     # 本仓库已设；clone 后需自己执行
 ## 发版
 
 ```bash
+npm run prepublish:check   # files / exports / 本地路径发布自检
 npm version patch          # 或 minor / major
-npm publish                # prepack 会跑 check + 509 项测试 + 发布自检
+npm publish                # npm 的 prepack 会跑 check + 完整测试
 git push                   # 只推 main
 ```
 
-`prepack` 里的三道闸（`scripts/check.mjs`、`node --test`、
-`scripts/prepublish-check.mjs`）任何一道不过，发布就中断。
+`prepublish:check` 是显式执行的发布前检查，不是 npm 自动触发的 lifecycle hook；发布前应单独运行。`npm publish` 会触发 `prepack`，其中执行 `scripts/build-client.mjs --check`、合约/源代码检查和 `node --test`。
 
 ## 开发环境
 
@@ -51,7 +51,7 @@ git push                   # 只推 main
 
 ```bash
 npm run link:host          # 自动探测已安装宿主并重建 node_modules/@deepseek-ai 链接
-npm test                   # NODE_ENV=development，509 项
+npm test                   # NODE_ENV=development，运行当前完整测试套件
 ```
 
 宿主升级后旧链接会悬空，重新跑一次 `link:host` 即可。

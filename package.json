@@ -1,6 +1,6 @@
 {
   "name": "dsh-deep-ptc-stack",
-  "version": "2.8.1",
+  "version": "2.9.1",
   "description": "深度PTC模式：自适应深度 PTC（对话卡片、项目卡片、可排序侧栏、随时插话、运行环境选择）+ DeepSeek Stack 的 st-* 循环技能与轮次收尾守卫。一个预设、一个包。",
   "type": "module",
   "keywords": [
@@ -8,7 +8,7 @@
     "deepseek-harness",
     "agent-preset",
     "ptc",
-    "deep-ptc",
+    "deep-ptc-stack",
     "deepseek-stack",
     "agent-team",
     "subagent",
@@ -27,7 +27,7 @@
       "name": "lishize20040802-rgb",
       "email": "lishize20040802@gmail.com",
       "url": "https://github.com/lishize20040802-rgb",
-      "role": "upstream dsh-deep-ptc-mode: derivation engine, execution environment, guard"
+      "role": "upstream dsh-deep-ptc-stack: derivation engine, execution environment, guard"
     },
     {
       "name": "sunjingzhi",
@@ -55,17 +55,21 @@
     "locale",
     "compatibility.json",
     "README.md",
-    "README.en.md",
+    "README.zh.md",
     "CHANGELOG.md",
     "assets/icon.png",
     "TEST_REPORT.md",
     "COMPATIBILITY.md",
+    "skills/deep-group-member",
+    "docs/deep-group-team.zh.md",
+    "docs/deep-group-team.md",
+    "README.en.md",
     "skills",
     "NOTICE.md"
   ],
   "engines": {
-    "node": ">=24",
-    "dsh": ">=0.2.2-rc.1"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": ">=0.3.0-rc.1"
   },
   "dsh": {
     "manifestVersion": 1,
@@ -78,39 +82,40 @@
         "@deepseek-ai/dsh-client-locale",
         "@deepseek-ai/dsh-client-ui-settings",
         "@deepseek-ai/dsh-client-ui-plugin-manager",
-        "@deepseek-ai/dsh-client-ui-commands"
+        "@deepseek-ai/dsh-client-ui-commands",
+        "@deepseek-ai/dsh-client-ui-session-status"
       ]
     }
   },
   "main": "lib/index.mjs",
   "exports": {
     ".": "./lib/index.mjs",
-    "./executor": "./lib/executor.mjs",
-    "./terminal": "./lib/terminal.mjs",
-    "./jobs-tool": "./lib/jobs-tool.mjs",
-    "./ask-user": "./lib/ask-user.mjs",
-    "./guard": "./lib/guard.mjs",
-    "./tool-compatibility": "./lib/tool-compatibility.mjs",
-    "./tool-overrides": "./lib/tool-overrides.mjs",
-    "./preset-compat": "./lib/preset-compat.mjs",
-    "./skill-context": "./lib/skill-context.mjs",
-    "./environment": "./lib/environment.mjs",
-    "./lab": "./lib/lab.mjs",
-    "./bundled-skills": "./lib/bundled-skills.mjs",
-    "./skill-manager": "./lib/skill-manager.mjs",
-    "./project-tool": "./lib/project-tool.mjs",
-    "./question-tool": "./lib/question-tool.mjs",
-    "./deep-sleep-tool": "./lib/deep-sleep-tool.mjs",
-    "./brief-tool": "./lib/brief-tool.mjs",
-    "./card-wait": "./lib/card-wait.mjs",
-    "./virtual-dsh-tool": "./lib/virtual-dsh-tool.mjs",
+    "./executor": "./lib/environment/executor.mjs",
+    "./terminal": "./lib/environment/terminal.mjs",
+    "./jobs-tool": "./lib/environment/jobs-tool.mjs",
+    "./ask-user": "./lib/cards/ask-user.mjs",
+    "./guard": "./lib/environment/guard.mjs",
+    "./tool-compatibility": "./lib/tools/tool-compatibility.mjs",
+    "./tool-overrides": "./lib/tools/tool-overrides.mjs",
+    "./preset-compat": "./lib/preset/preset-compat.mjs",
+    "./skill-context": "./lib/skill/skill-context.mjs",
+    "./environment": "./lib/environment/environment.mjs",
+    "./lab": "./lib/creative/lab.mjs",
+    "./bundled-skills": "./lib/skill/bundled-skills.mjs",
+    "./skill-manager": "./lib/skill/skill-manager.mjs",
+    "./project-tool": "./lib/project/project-tool.mjs",
+    "./question-tool": "./lib/cards/question-tool.mjs",
+    "./task-tool": "./lib/tasks/task-tool-row.mjs",
+    "./presence": "./lib/interaction/presence.mjs",
+    "./virtual-dsh-tool": "./lib/creative/virtual-dsh-tool.mjs",
     "./client": "./lib/client.js",
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json",
+    "./creative-tool": "./lib/creative/creative-tool.mjs",
+    "./ptc-root": "./lib/tools/ptc-root.mjs",
     "./stack-loop": "./lib/stack-loop.mjs",
     "./uninstall-guard": "./lib/uninstall-guard/index.mjs",
-    "./guard-lifecycle": "./lib/guard-lifecycle.mjs",
-    "./creative-tool": "./lib/creative-tool.mjs"
+    "./guard-lifecycle": "./lib/guard-lifecycle.mjs"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
@@ -119,25 +124,33 @@
     "record:contract": "node scripts/contract.mjs --record",
     "check:upstream": "node scripts/check.mjs --upstream",
     "check:parity": "node scripts/check-parity.mjs",
-    "link:host": "node scripts/link-host.mjs",
-    "prepack": "npm run check && npm run test && npm run prepublish:check",
+    "prepack": "npm run check && npm test",
     "sync:snapshot": "node scripts/sync-snapshot.mjs",
-    "prepublish:check": "node scripts/prepublish-check.mjs",
-    "prepublish:check:registry": "node scripts/prepublish-check.mjs --registry",
+    "test:tui": "node --import ./scripts/tui-local.mjs --test tui/test/*.test.mjs",
+    "check:tui": "node tui/scripts/check-manifest.mjs",
+    "smoke:group": "node scripts/smoke-deep-group.mjs",
+    "check:team-e2e": "node scripts/check-team-e2e.mjs",
     "audit:conflicts": "node scripts/audit-conflicts.mjs",
-    "test:tui": "node --test tui/test/*.test.mjs",
-    "check:tui": "node tui/scripts/check-manifest.mjs"
+    "link:host": "node scripts/link-host.mjs",
+    "prepublish:check": "node scripts/prepublish-check.mjs",
+    "prepublish:check:registry": "node scripts/prepublish-check.mjs --registry"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-base": ">=0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-locale": ">=0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-commands": ">=0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-renderer": ">=0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-settings": ">=0.2.2-rc.1",
-    "@deepseek-ai/dsh-client-ui-slots": ">=0.2.2-rc.1",
-    "@deepseek-ai/dsh-tools": ">=0.2.2-rc.1",
-    "@deepseek-ai/dsh-web-app": ">=0.2.2-rc.1",
-    "@deepseek-ai/schemastery": "^3.18.4"
+    "@deepseek-ai/dsh-base": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-locale": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-commands": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-renderer": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-settings": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-slots": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-tools": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-web-app": ">=0.3.0-rc.1",
+    "@deepseek-ai/schemastery": "^3.18.4",
+    "@deepseek-ai/dsh-llm": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-scope": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-session-store": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-skill": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-tool-registry-ptc": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-client-ui-session-status": ">=0.3.0-rc.1"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/schemastery": {
@@ -165,6 +178,24 @@
       "optional": true
     },
     "@deepseek-ai/dsh-client-ui-commands": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-llm": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-scope": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-session-store": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-skill": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-tool-registry-ptc": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-session-status": {
       "optional": true
     }
   },

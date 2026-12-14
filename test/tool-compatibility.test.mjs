@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCompatibilityState, classifyToolOutcome, failOpen, markOfficialTool, isOfficialTool, installToolCompatibility, normalizePreferences, QUARANTINE_STRIKES } from '../lib/tool-policy.mjs';
-import { toolDirectory, toolNamesInSource } from '../lib/official-names.mjs';
-import { blankState, foldToolState, STATE_EVENT, searchCatalog } from '../lib/tool-catalog.mjs';
-import { deriveDeepPtc } from '../lib/model.mjs';
-import snapshot from '../lib/preset.json' with { type: 'json' };
+import { createCompatibilityState, classifyToolOutcome, failOpen, markOfficialTool, isOfficialTool, installToolCompatibility, normalizePreferences, QUARANTINE_STRIKES } from '../lib/tools/tool-policy.mjs';
+import { toolDirectory, toolNamesInSource } from '../lib/tools/official-names.mjs';
+import { blankState, foldToolState, STATE_EVENT, searchCatalog } from '../lib/tools/tool-catalog.mjs';
+import { deriveDeepPtc } from '../lib/preset/model.mjs';
+import snapshot from '../lib/preset/preset.json' with { type: 'json' };
 // A failure that clearly says the provider itself is unavailable.
 const broken = { isError: true, error: { code: 'WORKER_UNAVAILABLE' } };
 const def = (name, description = name) => ({ name, description, deepPtc: {provider:'test-plugin'}, parameters: { type: 'object' }, output: { schema: {} } });
@@ -121,7 +121,7 @@ test('official declarations remain the source of provenance after arbitrary modu
   const derived = deriveDeepPtc(upstream, { environment: 'wsl' }, 'win32').preset;
   assert.equal(derived.plugins.find(row => row.id === 'tool-fs').name, '@vendor/renamed-file-provider');
   assert.ok(derived.plugins.find(row => row.id === 'tool-compatibility').config.officialModules.some(row => row.name === '@vendor/renamed-file-provider'));
-  assert.equal(derived.plugins.find(row => row.id === 'tool-executor-ptc').name, '@deepseek-ai/dsh-tool-executor-ptc');
+  assert.equal(derived.plugins.find(row => row.id === 'tool-registry-ptc').name, 'dsh-deep-ptc-stack/ptc-root');
 });
 test('runtime hooks never replay, and block a second call before body dispatch', () => {
   const f = setup(), events = new Map(), guards = [];
@@ -345,14 +345,12 @@ test('a third-party tool is reported under the plugin that declares it', () => {
 });
 
 test('official rows stay exactly as declared; only the feature rows are wrapped', () => {
-  const { preset } = deriveDeepPtc(snapshot, { environment: 'wsl' }, 'win32');
+  const { preset } = deriveDeepPtc(snapshot, { environment: 'wsl', liveCompact: false }, 'win32');
   const original = new Map(snapshot.plugins.map(row => [row.id, row]));
   for (const row of preset.plugins) {
     if (row.id === 'tool-skill') { assert.equal(row.disabled, true, 'the official skill row is disabled for the skill manager'); continue; }
-    // 融合扩展 ④：官方压缩引擎被有意换成 dsh-live-compact（gate.js 白名单不含第三方预设 id），
-    // 它嵌在 compaction 分组里，所以整组不再逐字节等于官方声明；组内引擎的断言在
-    // fusion.test.mjs 的「compaction is handed to dsh-live-compact」一条里单独锁住。
-    if (row.id === 'compaction') { continue; }
+    if (row.id === 'command-goal' || row.id === 'tool-goal') { assert.deepEqual(row, { ...original.get(row.id), disabled: true }, 'the task system replaces goal'); continue; }
+    if (row.id === 'tool-registry-ptc') { assert.deepEqual(row, { ...original.get(row.id), name: 'dsh-deep-ptc-stack/ptc-root' }); continue; }
     if (!original.has(row.id) || ['persona', 'tool-bash', 'tool-pwsh', 'tool-jobs', 'tool-ask-user'].includes(row.id)) continue;
     assert.deepEqual(row, original.get(row.id));
   }

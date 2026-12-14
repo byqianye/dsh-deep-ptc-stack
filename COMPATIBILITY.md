@@ -1,5 +1,85 @@
 # 插件协作与验证范围 / Plugin workflows and verification
 
+## 2.9.1 · 2026-12-12
+
+- 主包与终端包均要求 DSH 0.3.0-rc.1 起的 RC 版本以及 Node.js `^24.22.3 || >=26.13.1`。终端包精确依赖同版主包。桌面与网页 profile 安装主包，dsh-TUI profile 只安装终端包。
+- 从 2.9.0 升级时保留原会话记录。卡片投影更新到 9，睡眠投影更新到 5。宿主按日志重建当前状态。旧卡片保留历史展示，聊天插话不授权，旧版休眠授权不能跨任务版本沿用。
+- 桌面与网页通过 `conversation.session.panel.section` 注册分区。仅在当前会话有官方 App Cast 画面且支持挂载时使用预览区，保留浮窗入口。实际投屏取决于宿主、权限和应用支持。旧面板仍可作为备用入口。
+- 动态展示块 `explorer` 在 Web 客户端提供本地交互。DSH Go 使用静态内容。终端版保留原生对话框与任务控制。升级后建议重新打开界面，确保前端和内核使用同一版本。
+- The RC and Node requirements carry over from 2.9.0. Upgrading rebuilds the card and deep sleep projections from existing logs. Reload the client after upgrading. Native screen capture depends on the desktop host. The Web explorer and the terminal UI have different capabilities.
+
+## 2.9.0 · 团队进度
+
+- 宿主：沿用 2.9.0 的 RC 范围。冷会话通过 `sessionController.resolveAgent` 恢复，不运行模型回合。RC 的工作树服务会移动调用方会话，因此团队进度只绑定已有检出目录，不自行创建工作树。
+- 接入：桥接只监听回环地址；外部客户端需要能加载 stdio MCP 服务或执行本机命令。Claude Code、Codex 等真实商业客户端未在本轮实测，演练使用真实进程与协议、脚本化决策。
+- Git：只读调用（`GIT_OPTIONAL_LOCKS=0`，不 fetch）。测过 Git 2.55 / Windows / 中文路径；远程执行主机上的工作区不支持绑定成员工作树，进度共享不受影响。
+- 新增契约：投影 `deepPtcTeam`、上下文 `deep-ptc:team-state`、`deep_group` 工具描述变化、路由 `/deep-ptc/group/team`、运行时桥 `teamRuntime`。
+
+## 2.9.0 · 2026-12-12
+
+- 仅支持 DSH 0.3.0-rc.1 起的 RC 通道。安装时用 engines.dsh 限定下界，加载主包时复核宿主版本后缀。安装成功不能代表通道合规。旧版样本用于派生回归。
+- 以 2.8.9 为升级来源，保留 task、deepPtcTask、taskSystem、旧任务书和卡片事件。RC 通过 session-store 写入，任务和卡片投影采用新版本重新折叠历史。旧会话中的未标记选项不会仅凭标题触发自动暂停。
+- 主预设通过 PtcToolRegistry.bindings 读取程序内工具。每个步骤沿用宿主固定的工具集合。新控制命令按会话、修订号和来源字段校验；宿主命令接口未提供可验证的客户端身份，受信任的其他插件仍可调用命令。
+- Timeline 与会话续跑由宿主管理，不主动启用。任务树与验收独立。深睡恢复不会授予新权限。外部 CLI 已发出的操作需单独核实。测试范围见 TEST_REPORT.md。
+
+## 2.8.9 · 2026-12-12
+
+追加消息要求本机 Codex app-server 支持 turn/steer。请求绑定当前回合 ID。旧版拒收时保留输入内容，不自动开启新回合。DSH 与 Node.js 版本要求沿用 2.8.8。
+
+## 2.8.8 · 2026-12-12
+
+- 当前回退预设与宿主验证基准为 DSH `0.2.2-rc.5`。主包保留 `0.2.2-rc.1` 的最低版本声明。两个版本的官方预设样本都参与派生测试，实际宿主组合验证使用 rc.5。
+- rc.5 提供 Office 工具，并为子代理控制工具设置 `interrupt: false`。运行中优先使用宿主声明，无法读取时才使用内置快照。
+- 主包与 TUI 的 Node 要求均为 `>=24`。TUI 依赖主包，本次将其原先单独声明的 Node 22.19 支持范围与主包对齐。
+- Deep Group 的工具仅向 Deep PTC 主会话开放。普通 PTC 保留原来的提问方式。Deep PTC 的 `ask_user` 承担卡片提问，`skill` 支持检查历史结果。
+- 保留原会话事件类型、配置键和 CLI 入口。新版在设置中显示当前 CLI 支持的模型和权限。检测到无匹配权限时暂停发送，可在更新配置后刷新选项。
+
+## 2.8.2 · 2026-12-09
+
+### 不适配的插件
+
+- **改变上下文顺序的插件**（例如 billion-context、其他会重排、替换或删减上下文的压缩插件）：不适配。Deep PTC 的提示词、任务卡和卡片状态只在末尾追加变化，只在压缩后的第一次请求里重排；别的插件改动顺序会让模型读到过期或重复的状态。Deep PTC 不抵抗压缩：压缩生成什么上下文，就在它后面追加需要保留的部分（硬性提示词和最新任务卡）。只读取、展示上下文的插件（例如 dsh-context）不受影响，支持。
+- **dsh-claude-style**：不适配。早期版本为它做的胶囊位置处理还在，但不再维护，也不保证显示正确。
+
+### 测过的插件
+
+在隔离的 DSH 0.2.2-rc.5 实例里（独立 DSH_HOME 与 HOME，不碰本机 DSH），把下面 13 个插件和 Deep PTC 2.8.2 装进同一个 profile，用脚本模型跑完整流程：
+
+| 类别 | 插件与版本 |
+| --- | --- |
+| 手机与远程 | dsh-mobile-plugin 0.5.175 |
+| 上下文辅助 | dsh-context 0.91.1 |
+| 作图 | @tt-a1i/archify-dsh 1.2.0、@next-ai-drawio/dsh 0.1.1、dsh-image-gen 0.12.7 |
+| 办公文档 | dsh-univer-office 0.6.3、dsh-ppt 1.2.1、dsh-mineru 0.1.21 |
+| 金融 | @hithink-tech/dsh-finance 0.1.3 |
+| 搜索与浏览器 | dsh-free-search 1.0.2、dsh-union-search 0.41.3、@liustack/modsearch 5.10.17、@wxg-prc-cpg/browser-skill-dsh-plugin 0.6.0 |
+
+结果：
+
+- 启动日志没有错误；程序里能调用的 72 个工具没有重名，Deep PTC 自己的 task、ui_card、ask_user、answer_subagent、project_cards 都在。
+- 任务流程走通：提问并建任务卡 → 确认卡在网页上等你、这一轮停住 → 点「确认任务卡」后放行 → 交工验收 → 归档。
+- 子代理流程走通：主代理用 task assign 派任务 → 子代理的内部问题卡送到主代理 → 主代理用 answer_subagent 作答 → 子代理继续并完成 → 主代理收到结果。
+- 网页界面：桌面宽度和 375 像素手机宽度下，等待中的任务卡、两个按钮、输入框上方的等待栏、已确认卡都不变形、不错位。
+- 装完插件后第一次启动时，dsh-mobile-plugin 在后台自我更新（0.5.172 → 0.5.175）。那次启动里有一个会话的程序找不到 `tools.task`；重启后没有再出现，没能复现。如果遇到「tools.task is not a function」，重启 DSH 即可。
+
+没测：各插件自己的功能（没有实际作图、开文档、查行情、搜索或开浏览器）；dsh-mobile-plugin 的手机 App 没有连真机，只看了网页的手机宽度；@hithink-tech/dsh-finance 依赖的 CLI 安装脚本按 pnpm 默认没有运行；dsh-tui 没在真终端里跑，TUI 版由 10 项单元测试和 manifest 检查覆盖。
+
+### 没测过的插件
+
+Deep PTC 不改其他插件的工具注册和执行方式。只提供工具的插件（作图、办公、金融、搜索、浏览器、数据库、MCP 连接器等）一般不会有问题。会改预设、提示词或上下文顺序的插件，以及重做整个界面的插件，可能和 Deep PTC 冲突，请先在新会话里试用。
+
+### English
+
+**Not supported.** Plugins that reorder, replace or trim the context (for example billion-context and other compaction plugins that rearrange it) are not supported: Deep PTC changes its prompts, task card and card state only by appending, and rearranges them only in the first request after a compaction. Deep PTC does not resist compaction; whatever context a compaction produces, it appends what must stay (the fixed prompts and the latest task card) after it. Plugins that only read or show the context, such as dsh-context, are supported. dsh-claude-style is not supported either: the capsule placement made for it earlier remains but is no longer maintained.
+
+**Tested.** On an isolated DSH 0.2.2-rc.5 (own DSH_HOME and HOME), the 13 plugins in the table above shared one profile with Deep PTC 2.8.2 under a scripted model. The boot log had no errors; the 72 tools reachable from a program had no name clashes and included every Deep PTC tool. The task flow (questions, task card, a confirmation card that holds the turn, release on confirm, verified completion, archive) and the subagent flow (assign, the child's internal question reaching the parent, answer_subagent, the child finishing) both passed. The web cards and waiting dock kept their shape at desktop width and at 375 px. On the first boot after installing, dsh-mobile-plugin updated itself (0.5.172 → 0.5.175) and one session's program could not find `tools.task`; it did not recur after a restart. If you see "tools.task is not a function", restart DSH.
+
+Not tested: each plugin's own features, the dsh-mobile-plugin phone app (only the web layout at phone width), the finance CLI's install script (pnpm skipped it), and dsh-tui in a real terminal (the TUI package is covered by 10 unit tests and the manifest check).
+
+**Untested plugins.** Deep PTC does not change how other plugins register or run their tools, so tool-only plugins (drawing, office, finance, search, browser, databases, MCP connectors) are generally fine. Plugins that change presets, prompts or context order, or redraw the whole interface, may conflict; try them in a new conversation first.
+
+## 1.9.5 – 1.9.9
+
 Deep PTC **1.9.9** 的卡片、宿主执行和预设兼容回归见 [测试报告](TEST_REPORT.md)。下方界面插件和第三方工具协作结果保留当时的验证版本。
 
 For the **1.9.9** card, host execution and preset checks, see the [test report](TEST_REPORT.md). The UI plugin and third-party tool results below retain their original tested versions.

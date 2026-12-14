@@ -1,5 +1,203 @@
 # Deep PTC 测试报告 / Test report
 
+## 接管复核 · 2026-12-14
+
+在本机 Linux x86_64、Node.js 26.15.0 上对迁移候选重新运行，结果如下：
+
+| 检查 | 结果 |
+| --- | --- |
+| 主包单元测试 | `npm test`：702 项，701 通过、1 跳过、0 失败。 |
+| 生成与契约 | `npm run check`：通过；契约快照已按 2.9.1/DSH 0.3.0-rc.1 迁移结果复核并记录。 |
+| TUI | `npm run test:tui`：14/14 通过；`npm run check:tui`：通过。 |
+| 宿主 parity | `PTC_RUNTIME_MODULES=<DSH 0.3.0-rc.1 隔离运行树>/node_modules node scripts/check-parity.mjs`：默认 PTC 对照通过；未调用模型。 |
+| 团队端到端 | `PTC_RUNTIME_MODULES=<DSH 0.3.0-rc.1 隔离运行树>/node_modules npm run check:team-e2e`：17/17 步通过；脚本化成员决策、临时 Git 仓库，无模型回合。 |
+| 冲突审计 | `npm run audit:conflicts`：通过；preset、根 row 和 30 个包内 skill 名称无冲突。 |
+| 发布前检查 | `npm run prepublish:check`：通过；`npm pack --dry-run --json --ignore-scripts`：273 个文件，未包含本地计划/台账；未执行 `npm publish`。截至 2026-12-14，registry 查询 `dsh-deep-ptc-stack@2.9.1` 返回 404。 |
+
+本地未做真实桌面安装、真实模型请求、商业 CLI 全链路、跨机器协作，以及 macOS/Linux GUI 人工验收；这些边界不由单元测试替代。
+
+## 2.9.1 · 2026-12-12
+
+在 Windows x64 上使用隔离的 Node.js 24.22.3、npm 11.16.0 与 DSH 0.3.0-rc.1。所有计数均来自实际运行。
+
+| 检查 | 结果 |
+| --- | --- |
+| 主包与终端版 | 主包 640/640，终端 14/14，均无跳过。构建一致性、热更新导出、契约、上游预设和 TUI 清单检查通过。 |
+| 卡片与任务 | 覆盖未建草稿时的执行拦截、聊天插话、同题重发、旧通知与并发操作、暂停和恢复、取消回执、验收证据、睡眠授权换版失效。 |
+| 上下文与宿主 | 六次 AgentLoop 请求保留前缀，压缩后重建当前模块并验证回放。RC Web 默认、Timeline、自动续跑及两者同时启用四种配置均通过。 |
+| 界面 | 开发期间在隔离 RC Web 中验证官方侧栏、虚拟 DSH 入口、特点卡片范围、任务取消、动态展示卡与宽窄布局。点击标签、筛选和移动滑块未生成待答请求。卡内为示例数据。 |
+| 技能 | 核对 20 个内置技能的注册。覆盖功能依赖和手动隐藏，验证新增的两份可选技能按需加载。六秒镜头示例检查了 144 帧相机参数，未渲染视频。 |
+| 团队协作 | 17/17 步通过。使用真实 RC 宿主、独立进程、临时 Git 仓库和脚本化成员决策。未调用商业模型。 |
+
+**验证边界**　尚未实测桌面原生 Computer Use 视频流、真实模型发卡频率、跨机器协作、商业 CLI 全链路，以及 macOS 和 Linux 真机。取消任务不会回滚文件，也不保证已启动的外部进程退出。
+
+**English** — Windows x64 with Node.js 24.22.3 and DSH 0.3.0-rc.1. All 640 core tests, 14 TUI tests, four RC Web configurations and 17 scripted team checks passed. Browser checks used isolated sessions with sample data. Native desktop capture, real-model behavior, commercial CLI sessions, cross-machine workflows, macOS and Linux remain unverified.
+
+## 2.9.0 · 2026-12-12
+
+Windows x64，隔离 Node 24.22.3，npm 版 DSH 0.3.0-rc.1，Git 2.55。普通版 v2.8.9 为共同基线。下表为发布提交的复跑结果；团队进度先在独立开发分支完成验证，再合入发布分支后整体复跑。
+
+| 项目 | 结果与边界 |
+| --- | --- |
+| 主包 | 624 项通过，0 跳过（含 #93 与 RC 迁移、Deep Group 桥接身份修复、团队进度与 Git 交接）。check、热更新导出、契约与提示词快照通过。 |
+| 终端 | TUI 14 项通过，manifest 结构检查通过。未运行真实交互终端。 |
+| 预设与契约 | 10 组平台配置派生。检查构建产物、热更新导入、声明与提示词快照。旧配置仅作回归样本。 |
+| RC 上下文 | 真实 Agent Loop 配合脚本模型。6 次请求、一次真实压缩、重新构造会话并回放。保持已发送前缀，压缩后只保留一份最新任务和项目状态。卡片等待期间通知未触发模型，用户消息优先。 |
+| RC Web | 隔离临时 profile 分别测试默认、仅 Timeline、仅会话续跑、二者同时启用。对比 Deep PTC 与普通 PTC，新建会话后通过只读观察钩子检查首步工具与 SDK。测试用扩展首步隐藏、按需加载后可见。程序绑定流水线能读项目卡 Skill，目录有全部 14 项。Deep Group 只在 Deep PTC 对照会话出现。 |
+| #93 | 旧版在等待答复后连续注入 3 次 continue，带暂停效果的选项在相同 3 个窗口内为 0 次。普通选项正常继续。真实 RC 命令验证暂停、旧 rev 被拒、仍保持暂停、正确 rev 恢复；暂停期间提交验收结论被拦。历史自由文本仍依赖模型按意图调用 pause。 |
+| 界面 | Playwright 无头 Chromium 在隔离 RC Web 打开有暂停记录的测试会话。1360 和 375 像素视口各有一个完整恢复按钮，窄屏点击只发出一次控制请求，投影更新后恢复按钮消失。测试会话无已确认版本，验证没有 vnull。 |
+| 跨系统协作 | 用模拟成员验证目录与主机变更、暂停、过期事件、投递回执。新增启动中暂停的回归测试，自动发送从 1 次降至 0 次，未产生已接收回执。 |
+| 桥接身份 | 先写 7 个失败用例（在 086a3a5 上 7/7 失败），修复后通过：桥接凭据可冒充其他成员与会话、成员代用户回复审批卡、快照 cwd 与 CLI 实际目录不一致。 |
+| 端到端演练 | `scripts/check-team-e2e.mjs`：真实 DSH Host、按包文件清单安装的插件、浏览器路由、两个独立客户端进程、一个只读 MCP 观察者进程、真实临时 Git 仓库与工作树、Host 重启。成员决策为脚本，不运行模型或商业 CLI。在发布工作树 17 步全部通过：配对、无 Git 进度、问答与回执、暂停中只记录、离线补齐、交付冻结与未提交提示、v1 退回与过期通过被拒、v2 验收、只读试合并、样本仓库内合并后按祖先确认、无 Git 调研任务、撤销与重新配对、重启后历史/暂停/未读请求保留。会话中模型回合记录 0 条。 |
+| Git | 真实临时仓库（中文路径）：分支前移不改交付、未提交改动计数、其他仓库拒绝、对象缺失、基点错误、同文件不同区段/同区段/重命名/删除/二进制试合并、Git 不可用与非仓库目录、工作树被删除后不回退到主目录。试合并前后仓库、索引与工作树不变。 |
+| Git 面板 | 隔离 RC Web 的团队进度页中点击：授权第二个仓库（双击只记录一次）、为尚未加入的 Codex 绑定现有工作树、解除绑定、对已合入的交付试合并并检查合入状态，结果更新到最新目标提交。点击前后样本仓库与两个工作树的 HEAD、状态、引用、索引和工作树列表不变。外部成员视图不含绝对路径。375 像素下控件无横向溢出。 |
+| 外部成员 Skill | `skills/deep-group-member` 的读取、上报、请求（含 `interface_change` 的编号差异与版本）、交付与复核示例与服务端校验一致。真实外部 CLI 加载该 Skill 未测。 |
+| Skill 示例 | Office 示例三行数据含退款、中文和通配符。回读 Excel 与 Word，均为 9.20。科学绘图与资料定位的测试记录见本次协作交接。 |
+
+### 复跑
+
+使用上述 Node 和独立安装的 DSH，把 PTC_RUNTIME_MODULES 指向该安装的 node_modules。Web 检查需要其父目录可写，在临时 profile 的插件副本加入观测代码，退出时删除该测试目录。
+
+```sh
+npm run check
+npm test
+npm run test:tui
+npm run check:tui
+node scripts/check-context-host.cjs
+node scripts/check-rc-web.mjs
+node scripts/check-rc-web.mjs --timeline
+node scripts/check-rc-web.mjs --resume
+node scripts/check-rc-web.mjs --timeline --resume
+npm run check:team-e2e
+```
+
+未验证真实模型或外部 CLI 委派、真实 Claude Code / Codex / Antigravity 作为团队外部成员接入（成员决策为脚本）、跨机器提交传递、远程执行主机上的成员工作树、TUI 中的团队进度、生产账号、真实崩溃后跨进程续跑、真实多机 SSH、桌面专属功能、手机 App、macOS 与 Linux 真机。开关组合检查证明共存及关键接口可用，未覆盖可选插件的全部行为。
+
+## 2.8.9 · 2026-12-12
+
+Windows、Node.js 24.18.0。主包 560 项测试、TUI 10 项测试、主包构建与契约检查、TUI 清单校验均通过。新增覆盖 Codex 回合 ID 匹配、拒收与草稿恢复、输入法选字和启动期间停止。
+
+## 2.8.8 · 2026-12-12
+
+验证环境为 Windows、Node 24.18.0、桌面及 npm 版 DSH 0.2.2-rc.5。
+
+| 项目 | 结果 |
+| --- | --- |
+| 主包回归 | 558 项通过，零跳过 |
+| TUI | 通过 10 项本地源码测试及清单结构检查 |
+| 预设派生 | rc.1 与 rc.5 样本各通过 10 种平台配置，桌面及 CLI 的 rc.5 声明一致 |
+| 宿主集成 | 普通与创意模式、技能目录、工具覆盖、第三方工具按需加载、热更新和降级检查通过 |
+| 上下文 | 测试适配器记录 6 次请求，验证压缩、回放和用户消息优先顺序 |
+| 构建与打包 | 客户端生成一致性、热更新导出、契约通过。npm 模拟打包包含全部 172 个 lib 下的 MJS 文件 |
+
+回归用例覆盖同一卡片并发回答、延迟返回的状态、停止期间 CLI 尚未启动、无响应的 Codex 握手、会话释放、通知正文与队列、权限冲突、项目版本冲突和技能配置损坏。模拟 8 次会话切换并卸载后，8 条推送连接均已关闭。
+
+实机目录探测读到 Codex 9 个模型、Antigravity 8 个模型。在隔离的 DSH rc.5 Web 实例安装 2.8.8 候选包，运行 scripts/smoke-deep-group.mjs，通过 CLI 列表、创建 Deep PTC 会话、唤醒 Codex、经 MCP 调用 deep_group_read_state、返回四个成员标识和休眠。未运行可选的审批写入步骤，未实测 Claude，也未进行桌面视觉验收。平台参数测试不能代替 macOS 和 Linux 真机测试。
+
+## 2.8.7 · 2026-12-11
+
+- **单元测试**：Windows（Node 24）主包 534 项全部通过（0 跳过，新增 7 项，在 `test/deep-group-turns.test.mjs`）：重启残留的"运行中"显示为空闲且不挡停止/发送；并发发送第二条被拒；发送路由对忙碌成员返回 409；探测在 worker 中运行（假 worker 的成功、报错、超时）且 `listClis` 不等待、`loadClis` 等待；Codex 批准请求与答复按 app-server 协议映射（命令、文件、权限、旧版两种）；越出沙箱的命令等待卡片、批准后 Codex 收到 accept；拒绝回 decline、停止回 cancel、重启后的旧卡片标为已失效。另改了 3 项既有测试：MCP 批准改为所有服务放行；两项路由容错测试改为等待异步的 CLI 列表路由，并加上 `loadClis` 报错的降级。
+- **检查**：`npm run check` 通过（记录 2.8.7 热更新导出与契约快照）；`npm run check:tui` 通过；TUI 测试 10 项在临时副本（以 junction 解析主包）中全部通过。
+- **虚拟 DSH 实测**（隔离的 rc.5 Web 实例，不触碰本机 DSH；Codex 为 MSIX 桌面版 `codex.exe`）：
+  - 新增的 `npm run smoke:group <地址> --approval` 在两个构建上各跑一次均为 PASS：CLI 列表、唤醒、经 MCP 调用 `deep_group_read_state`、Codex 请求在工作区外写文件 → 权限卡片 → 批准 → 文件写成、休眠。
+  - 网页界面：权限请求卡片显示命令、原因和三个按钮，头部计入待批准数；点"拒绝"后 Codex 收到 decline 并回复 DECLINED，文件未写出。
+  - 并发：连发两条，第一条 202、第二条 409 "Codex is already running a turn"。
+  - 重启：Codex 执行 90 秒命令期间停掉 DSH（无残留 Codex/MCP 进程），换装新构建后重启：界面显示空闲，直接发送成功，Codex 接上原线程并复述上一轮回复。
+- **未做 / 边界**：Claude 与 Antigravity 未实测（批准卡片只接了 Codex；另两个 CLI 的运行方式没变）；"本会话允许同类请求"只在单元测试里验证了映射，未实跑；未在本机 DSH 桌面版上安装验证（等发布后由用户更新）。
+
+- **Unit tests**: all 534 main tests passed on Windows (Node 24, 0 skipped, 7 new, in `test/deep-group-turns.test.mjs`): a "running" left by a restart shows idle and blocks neither Stop nor send; a second concurrent send is refused; the send route answers 409 for a busy member; detection runs in a worker (a fake worker's success, error and timeout) and `listClis` never waits while `loadClis` does; Codex approval requests and answers map to the app-server protocol (command, file, permissions, both legacy requests); an out-of-sandbox command waits on a card and Codex gets accept once approved; reject answers decline, Stop answers cancel, and an old card after a restart is marked expired. 3 existing tests changed: MCP approval now allows every server, and the two route fault-isolation tests await the async CLI list route and cover a failing `loadClis`.
+- **Checks**: `npm run check` passed (2.8.7 live-update exports and contract snapshots recorded); `npm run check:tui` passed; the 10 TUI tests passed in a scratch copy with the main package junctioned in.
+- **Virtual-DSH live run** (an isolated rc.5 web instance, the local DSH untouched; Codex is the MSIX desktop `codex.exe`):
+  - The new `npm run smoke:group <URL> --approval` passed on both builds: CLI list, wake, `deep_group_read_state` over MCP, Codex asking to write a file outside its workspace → permission card → approved → file written, sleep.
+  - Web view: the permission card showed the command, the reason and three buttons, and the header counted it; after Reject, Codex got decline and replied DECLINED, and no file was written.
+  - Concurrency: two sends in a row answered 202 and then 409 "Codex is already running a turn".
+  - Restart: DSH was stopped while Codex ran a 90-second command (no Codex/MCP process left behind), the new build installed and DSH restarted: the view showed idle, a send went straight through, and Codex resumed its thread and recalled its earlier reply.
+- **Not done / boundaries**: Claude and Antigravity were not real-run (approval cards are wired for Codex only; the other two CLIs run as before); "Allow similar requests this session" is verified as a mapping in unit tests only, not live; not installed on the local DSH desktop app (the user updates after release).
+
+## 2.8.6 · 2026-12-11
+
+- **单元测试**：Windows（Node 24）主包 527 项全部通过（0 跳过，新增 6 项，均先确认在 2.8.5 代码上失败）：
+  - `test/layer.test.mjs`（1 项）：`startLayer` 只把清理函数交给宿主，对象、字符串等返回值被丢弃。
+  - `test/deep-group-codex.test.mjs`（5 项）：Deep Group 核心层 `apply` 不返回对象且 manager 保持绑定；Electron 宿主才给 MCP 传 `ELECTRON_RUN_AS_NODE`；只批准 `deep_group` 的 MCP 工具请求；Codex runner 回应批准请求并按工具名记录 MCP 调用；宿主记录函数同步返回时 Codex 回合正常完成。
+- **检查**：`npm run check` 通过（记录 2.8.6 热更新导出与契约快照）；`npm run check:tui` 通过；TUI 测试 10 项在临时副本（以 junction 解析主包）中全部通过（仓库内 `npm run test:tui` 的 runtime 测试仍因包名自引用无法解析而失败，与 2.8.5 相同的既有环境问题）。
+- **虚拟 DSH 实测**：隔离的 rc.5 Web 实例（独立 DSH_HOME / HOME，不触碰本机 DSH）由真实宿主加载插件；先复现 2.8.5 的 `clis: []`（核心层 apply 后被卸载），修复后：探测到 Codex（MSIX 桌面版 `codex.exe`）、Claude、Antigravity；在深度 PTC 会话中唤醒 Codex，第一轮经 MCP 调用 `deep_group_read_state` 返回四个成员，第二轮在同一线程里经 `deep_group_send_card` 给 DSH 发出提醒卡并复述上一轮内容。另以 DeepSeek Harness.exe（`ELECTRON_RUN_AS_NODE`）运行 runner + 真实桥：修复前 Codex 回复 NO-MCP、桥零调用，修复后桥收到 `readState`。
+- **未做 / 边界**：Claude 与 Antigravity 未实测（本次只改 Codex 路径与公共层）；未在本机 DSH 桌面版上安装验证（等发布后由用户更新）。
+
+- **Unit tests**: all 527 main tests passed on Windows (Node 24, 0 skipped, 6 new, each first confirmed to fail on the 2.8.5 code): 1 in `test/layer.test.mjs` (`startLayer` hands the host only a dispose function and drops objects, strings and other results) and 5 in `test/deep-group-codex.test.mjs` (the Deep Group core layer's apply resolves to nothing and keeps the manager bound; `ELECTRON_RUN_AS_NODE` is passed to MCP only on an Electron host; only `deep_group` MCP tool requests are approved; the Codex runner answers the approval and records MCP calls by tool name; a Codex turn completes when the host record writer returns nothing).
+- **Checks**: `npm run check` passed (2.8.6 live-update exports and contract snapshots recorded); `npm run check:tui` passed; the 10 TUI tests passed in a scratch copy with the main package junctioned in (inside the repo `npm run test:tui` still fails on the runtime test because the package self-reference does not resolve, the same pre-existing environment issue as 2.8.5).
+- **Virtual-DSH live run**: an isolated rc.5 web instance (own DSH_HOME / HOME, the local DSH untouched) loaded the plugin through the real host. It first reproduced 2.8.5's `clis: []` (the core layer unloaded after apply); after the fix it detected Codex (the MSIX desktop `codex.exe`), Claude and Antigravity; in a Deep PTC conversation Codex was woken, its first turn called `deep_group_read_state` over MCP and listed the four members, and its second turn, on the same thread, sent DSH a reminder card via `deep_group_send_card` and recalled the first turn. The runner with a real bridge under DeepSeek Harness.exe (`ELECTRON_RUN_AS_NODE`) answered NO-MCP with zero bridge calls before the fix and reached `readState` after it.
+- **Not done / boundaries**: Claude and Antigravity were not real-run (only the Codex path and the shared layer changed); not installed on the local DSH desktop app (the user updates after release).
+
+## 2.8.5 · 2026-12-11
+
+- **单元测试**：Windows（Node 24）主包 521 项全部通过（0 跳过，新增 11 项）：
+  - `test/deep-group-platform.test.mjs`（10 项）：Codex 桌面版 MSIX 探测、Windows 注册表 PATH 命中自定义目录（D 盘 agy）、agy 官方默认目录、env > config > 自动探测优先级、macOS `path_helper`/Homebrew 与 POSIX 自定义 npm prefix、探测抛错时降级为不可用（绝不崩）、`augmentedPath` 去重合并、manager 缺失与探测抛错时路由优雅降级。
+  - `test/deep-group.test.mjs`（新增 1 项）：Antigravity runner 解析 agy 1.5 stream-json（`init`/`step_update.text_delta`/`result.response`）正确提取会话 id 与回复；并锁定 `--print=` 附着、`--mode` 无头、无 `--mcp-config`。
+- **检查**：`npm run check` 通过（客户端构建校验、记录 2.8.5 热更新导出与桥接、contract 快照、预设与 peer 依赖检查）；`npm run check:tui` 通过。
+- **虚拟 DSH 实测**：以虚拟 DSH harness（模拟会话 + 真实探测/桥接/runner，不触碰真实 DSH）驱动真实二进制各跑一轮：Codex 命中 MSIX 桌面版 `codex.exe`、回复 "OK"、建立 thread；Antigravity 经注册表 PATH 命中 `D:\agy\bin\agy.exe`、回复 "OK"、建立 conversation。
+- **未做 / 边界**：Claude 未实机实测（仅注入式单测）；macOS 未实跑（本机 Windows，以注入式单测覆盖 path_helper/Homebrew/posix 路径）。`tui/test/runtime.test.mjs` 在本 checkout 因包名自引用无法解析而失败，stash 掉本次改动后同样失败，属既有环境问题，与本次无关。
+
+- **Unit tests**: all 521 main tests passed on Windows (Node 24, 0 skipped, 11 new): 10 in `test/deep-group-platform.test.mjs` (Codex MSIX discovery, Windows registry PATH hitting a custom D-drive agy dir, the official agy default dir, env > config > auto-detect priority, macOS path_helper/Homebrew and POSIX custom npm prefix, exception-free degradation when probes throw, `augmentedPath` de-duplication, and graceful route degradation when the manager is missing or a probe throws) plus 1 in `test/deep-group.test.mjs` (Antigravity runner parsing agy 1.5 stream-json `init`/`step_update.text_delta`/`result.response`, and locking `--print=` attachment, headless `--mode`, no `--mcp-config`).
+- **Checks**: `npm run check` passed (client bundle check, 2.8.5 live-update exports & bridges, contract snapshots, preset & peer checks) and `npm run check:tui` passed.
+- **Virtual-DSH live run**: a virtual-DSH harness (simulated session + real detection/bridge/runners, no real DSH touched) drove the real binaries for one turn each: Codex hit the MSIX desktop `codex.exe`, replied "OK", established a thread; Antigravity hit `D:\agy\bin\agy.exe` via registry PATH, replied "OK", established a conversation.
+- **Not done / boundaries**: Claude was not real-run (injected unit tests only); macOS was not real-run (this host is Windows; path_helper/Homebrew/posix paths covered by injected unit tests). `tui/test/runtime.test.mjs` fails in this checkout because the package name self-reference does not resolve; it fails identically with these changes stashed, so it is a pre-existing environment issue unrelated to this release.
+
+## 2.8.4 · 2026-12-10
+
+- **单元测试**：Windows（Node 24）主包 510 项全部通过（0 跳过，新增 9 项 `test/deep-group.test.mjs`）：
+  - `cli-detect`：检测本地 Codex（含 DSH profile 内置）、Claude Code、Antigravity `agy`，并正确区分仅桌面端 `Antigravity.exe` 与环境变量覆盖。
+  - `group-state`：验证唤醒/休眠、跨智能体卡片内联写入双方线程、会话授权规则及 `groupContextText` 输出。
+  - `group-bridge` & `mcp-server`：验证 Bearer Token 鉴权（未授权 401）以及全部 6 个 MCP 工具的 JSON-RPC 2.0 端到端转发。
+  - `cli-runners`：验证 Codex `app-server --stdio` 多轮复用 `threadId` 与 MCP 配置注入、Claude Code `stream-json` 捕获 `session_id` 后自动 `--resume`、Antigravity 流式输出与续聊。
+  - `group-manager`：验证普通提醒卡不打断空闲成员、高优 Bug 报告卡自动唤醒空闲成员、任务委派单次授权与会话级自动放行规则以及增量游标防重复注入。
+  - `group-ui` & `lib/client.js`：验证顶栏 Deep Group 按钮、悬浮面板 CLI 列表与授权按钮、独立 CLI 对话页签渲染，以及打包产物插槽注册。
+- **检查**：`npm run check` 通过（客户端构建校验、记录 2.8.4 热更新导出与 `groupRuntime` 桥接、contract 快照、预设与 peer 依赖检查）；`npm run check:tui` 通过。
+- **未做**：隔离 DSH 实机与真实外部 CLI 账号端到端交互复测（本机已实测 `detectClis()` 识别到 `codex.exe` 与 `claude.exe`，Antigravity 识别为桌面端 `appOnly`）。
+
+- **Unit tests**: all 510 main tests passed on Windows (Node 24, 0 skipped, 9 new Deep Group tests covering CLI detection, projection folding, authenticated loopback bridge + 6-tool stdio MCP server, persistent Codex/Claude/Antigravity runners, high-priority card auto-wake, once vs session delegation authorization, incremental context cursors, and client UI rendering).
+- **Checks**: `npm run check` passed (client bundle check, 2.8.4 live-update exports & `groupRuntime` bridge, contract snapshots, preset & peer checks) and `npm run check:tui` passed.
+- **Not done**: live end-to-end run against authenticated external CLI backends inside an isolated DSH instance (`detectClis()` was verified live on this Windows host).
+
+## 2.8.3 · 2026-12-09
+
+- **单元测试**：Windows（Node 24）主包 501 项全部通过（0 跳过，新增 7 项回归）：
+  - `subagent-interaction`：profile 级 `applyInteraction` 绑定 `parentRuntime.ctx`，挂载并销毁多个 `question-tool` 预设行后不清空全局上下文。
+  - `attention`：子代理 `to: 'parent'` 问题卡不进入 `cardDecisions`、不触发桌面/手机通知；带文字 `said` 关闭卡片只发送一条决策消息且不附带矛盾关闭文案。
+  - `intervention`：`flush` 与 `passOn` 不在 `session/event` 回调内同步重入 `append`，首次写入失败后待投递内部卡保留并在下次事件重试成功。
+  - `task-flow`：调整卡删改条目自动将旧原话写入 `skipped`（`unfiledText` 为空）；删光全部目标被拒且卡片保持打开；深睡确认卡等待期间拦截任务卡修改；深睡运行中通过调整卡升版同步推进 `sleep.task` 并归零 `from`；功能树关闭 `deepSleep` 后立即放行提问并隐藏深睡规则与状态；`settingsOf` 随 `creativeMode` 与 `surface` 变化。
+- **检查**：`npm run check` 通过（客户端构建检查、记录 2.8.3 热更新导出与桥接位置、contract 快照、预设与 peer 依赖检查）。
+- **TUI**：2.8.3-tui 的 10 项单元测试（临时本地链接主包运行，测后移除）与 manifest 检查通过。
+- **未做**：隔离 DSH 实机与真实模型复测、dsh-tui 真终端与 DSH Go 真机复测（本次为 2.8.2 内核边界修复，全部改动均由自动化回归覆盖）。
+
+- **Unit tests**: all 501 main tests passed on Windows (Node 24, 0 skipped, 7 new regressions covering profile-level `parentRuntime.ctx` lifetime across `question-tool` disposals, filtering `to: 'parent'` cards from `cardDecisions` and `attention`, single-message written `dismiss`, deferred non-reentrant `intervention` flush with retry on failure, `task-adjust` quote skipping and no-goals refusal, `sleep-confirm` blocking task mutations, mid-run `sleep` version/from sync, `deepSleep` feature-tree disabling, and `settingsOf` reflecting `creativeMode`).
+- **Checks**: `npm run check` passed (client build check, 2.8.3 live-update exports and runtime bridges, contract snapshots, preset and peer checks).
+- **TUI**: all 10 unit tests of 2.8.3-tui (run via a temporary local junction to the main package, removed afterwards) and the manifest check passed.
+- **Not done**: isolated DSH / live model rerun, real TTY dsh-tui and real-device DSH Go reruns (changes are targeted kernel boundary fixes covered by unit regressions).
+
+## 2.8.2 · 2026-12-09
+
+- **单元测试**：Windows（Node 24）主包 494 项全部通过（0 跳过）。被替换模块（旧卡片状态、card-wait、card-hold、card-unanswered、旧深睡、任务书界面）的测试随模块一起删除；新增 interaction-core（账本的 show / phase / dismiss 与来源规则、闸门在卡片等待和任务忙时扣住、有效互动放行、用户消息排在最前、待发通知追加在用户消息之后、卡片等待时拒绝改动类工具、子代理闸门，13 项）、task-flow（提问 → 建条目 → 提案 → 确认 → 调整 → 进度 → 交工验收 → 归档的完整处理链、卡片作答不降级而用户消息降级、续跑及其停止条件、深睡、功能树，7 项）、task-ui（任务停靠栏、等待栏列出问主代理的卡、子代理收到的派任务只读显示）；subagent-interaction 6 项（子代理的提问交给主代理、主代理用 answer_subagent 作答放行且提醒写明子代理名字、用户直接对子代理说话结算问题卡、assign 派已确认任务卡、report 把用户的话记进子代理任务卡）；其余受影响文件按新目录和新接口更新。
+- **检查**：npm run check 通过（客户端构建、热更新导出、contract、预设）；check-live-update 记录 2.8.2 导出；`scripts/check-context-host.cjs` 用真实 rc.5 运行时检查通过：上下文变化只追加、压缩后每个模块只留一份重排后的副本、闸门让用户消息排在最前。
+- **TUI**：2.8.2-tui 的 10 项测试（以本地主包链接运行，测后移除链接）与 manifest 检查通过。
+- **隔离的 DSH 0.2.2-rc.5**（独立 DSH_HOME 与 HOME，不碰本机 DSH；脚本模型按固定剧本出招）：
+  - 任务流程：建条目（带原话）→ 确认卡在网页上等待、这一轮停在闸门上（input-required）、侧栏标「待回答」→ 在网页上点「确认任务卡」放行 → 进度与交工验收 → 归档为 T1。
+  - 子代理流程：task assign 派任务 → 子代理 ask_user 变成发给主代理的内部问题卡（`[Deep PTC · subagent]` 提醒）→ answer_subagent 作答 → 子代理收到 `[Deep PTC · parent answer]`、记进度并交工（「检查完成：全量目录齐全，没有缺文件。」）→ 主代理收到结束通知。子代理结束后再 answer_subagent 被拒（「Choose one of your direct subagents that is running」）。
+  - 插件共存：与 dsh-mobile-plugin、dsh-context、3 个作图、3 个办公文档、1 个金融、4 个搜索与浏览器插件同装，结果见 [COMPATIBILITY.md](COMPATIBILITY.md)。启动日志无错误；72 个工具无重名；任务流程与子代理流程照常；网页在桌面宽度和 375 像素宽度下卡片不变形、不错位。
+- **发现并修正**：主代理收到的子代理提问只写了会话 id，没写子代理名字；现在从宿主的子代理目录读出名字（读不到时退回子代理自己的标签），已加测试。
+- **未复现的一次异常**：装完插件后首次启动、dsh-mobile-plugin 正在后台自我更新时，有一个会话的程序里没有 `tools.task`；重启后没再出现，未复现。
+- **未做**：真实模型下的长流程；用户在网页上直接对子代理说话的实机操作（由单元测试覆盖）；dsh-tui 真终端实机；dsh-mobile-plugin 手机 App 真机；各插件自身功能。
+
+- **Unit tests**: all 494 main tests passed on Windows (Node 24, 0 skipped). Tests of replaced modules (old card state, card-wait, card-hold, card-unanswered, old deep sleep, the task brief UI) went with them. New: interaction-core (ledger show / phase / dismiss and surface rules; the gate holding while a card waits or work is busy; release on a valid interaction; the user's messages first; outbox notices after them; mutating tools refused while a card waits; the subagent gate; 13 tests), task-flow (the whole chain from asking, filing, proposing and confirming through adjusting, progress, verified completion and archiving; a card answer never demoting the task while the user's message does; continuation and what stops it; deep sleep; the feature tree; 7 tests) and task-ui (the task dock, the waiting dock naming a question for the parent, a read-only assignment in the subagent); subagent-interaction has 6 tests (a subagent's questions go to its parent; answer_subagent releases it and the notice names it; the user writing to the subagent settles the question; assign hands over a confirmed card; report files the user's words on the subagent's card). Other affected files were updated for the new layout and interfaces.
+- **Checks**: npm run check passed (client build, live-update exports, contract, preset); check-live-update recorded the 2.8.2 exports; `scripts/check-context-host.cjs` passed against the real rc.5 runtime: context changes are only appended, a compaction leaves one rebased copy of each module, and the gate puts the user's messages first.
+- **TUI**: the 10 tests of 2.8.2-tui (run against the local main package through a temporary link, removed afterwards) and the manifest check passed.
+- **Isolated DSH 0.2.2-rc.5** (own DSH_HOME and HOME, the local DSH untouched; a scripted model plays a fixed script):
+  - Task flow: items filed with quotes → the confirmation card waits in the web UI while the turn stops at the gate (input-required) and the sidebar shows 待回答 → clicking 确认任务卡 releases it → progress and verified completion → archived as T1.
+  - Subagent flow: task assign → the subagent's ask_user becomes an internal question card for its parent (a `[Deep PTC · subagent]` notice) → answer_subagent → the subagent receives `[Deep PTC · parent answer]`, records progress and completes → the parent receives the settled notice. A later answer_subagent to the finished subagent is refused.
+  - Plugin coexistence with dsh-mobile-plugin, dsh-context and 11 drawing, office, finance, search and browser plugins: see [COMPATIBILITY.md](COMPATIBILITY.md). No boot errors, 72 tools without name clashes, both flows unchanged, and cards intact at desktop width and at 375 px.
+- **Found and fixed**: the parent's notice of a subagent question named only the session id; it now reads the subagent's name from the host's catalog (falling back to the subagent's own label), with a test.
+- **One unreproduced failure**: on the first boot after installing the plugins, while dsh-mobile-plugin updated itself in the background, one session's program had no `tools.task`; it did not recur after a restart.
+- **Not done**: a long run under a real model; the user talking to a subagent directly in the web UI (covered by unit tests); dsh-tui in a real terminal; the dsh-mobile-plugin phone app on a device; the plugins' own features.
+
 ## 2.8.1 · 2026-12-07
 
 - 主包新增 8 项回归：哪些消息算用户操作；后台任务唤醒在卡片未答时被挂起且消息保留，由用户消息、卡片回答、中止或关闭放行；用户消息、后续步骤、子代理、其他预设、已答卡片不挂起；展示卡或关闭卡片功能时不挂起；不带来源的卡片命令被拒并记录。
@@ -103,7 +301,7 @@ All 520 tests passed on Windows with Node 24. The table compares copies of the p
 
 ## 2.7.3 · 2026-12-03
 
-[2.7.3 发布记录 / Release archive](https://github.com/lishize20040802-rgb/dsh-deep-ptc-stack/blob/v2.7.3/TEST_REPORT.md)
+[2.7.3 发布记录 / Release archive](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/blob/v2.7.3/TEST_REPORT.md)
 
 ## 2.7.2 · 2026-12-03
 

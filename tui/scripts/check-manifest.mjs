@@ -86,6 +86,20 @@ if (file === join(root, 'dsh-plugin.json')) {
     isObject(pkg) && Array.isArray(pkg.files) && pkg.files.includes('dsh-plugin.json'),
     isObject(pkg) ? JSON.stringify(pkg.files) : 'package.json unreadable',
   )
+  let kernel
+  try {
+    kernel = JSON.parse(readFileSync(join(root, '..', 'package.json'), 'utf8'))
+  } catch {
+    kernel = undefined
+  }
+  check(
+    'TUI package depends on the matching kernel version',
+    isObject(pkg) && isObject(kernel)
+      && pkg.dependencies?.['dsh-deep-ptc-stack'] === kernel.version,
+    isObject(pkg) && isObject(kernel)
+      ? `${String(pkg.dependencies?.['dsh-deep-ptc-stack'])} != ${String(kernel.version)}`
+      : 'package metadata unreadable',
+  )
 }
 
 const facets = manifest.facets

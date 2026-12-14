@@ -7,6 +7,8 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
   const inject = ['slots', 'locale', 'configForms'];
   // @client i18n
   const dictionaries = createDictionaries();
+  // @client cast-panel
+  const CastPanel = createCastPanel({ React, ReactDOM, h, projectionValue });
 
   // Placeholders are filled here, so the text is right whether or not the host locale interpolates.
   const fill = (text, values) => String(text).replace(/\{(\w+)\}/gu, (whole, key) => values[key] === undefined ? whole : String(values[key]));
@@ -19,7 +21,18 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
   // Command texts may start with a stable code, `[dpt:<code>] human text` (lib/model-view.mjs). The
   // client acts on the code, never on the wording.
   const COMMAND_CODE = /^\[dpt:([a-z][a-z0-9-]*(?::[a-z0-9-]+)*)\] ?/u;
-  const commandCodeKeys = new Map([['no-session', 'commandNoSession'], ['wrong-mode', 'commandWrongMode']]);
+  const commandCodeKeys = new Map([
+    ['no-session', 'commandNoSession'],
+    ['wrong-mode', 'commandWrongMode'],
+    ['task-control:invalid', 'taskControlErr_invalid'],
+    ['task-control:wrong-session', 'taskControlErr_wrongSession'],
+    ['task-control:no-surface', 'taskControlErr_noSurface'],
+    ['task-control:unavailable', 'taskControlErr_unavailable'],
+    ['task-control:in-progress', 'taskControlErr_inProgress'],
+    ['task-control:not-paused', 'taskControlErr_notPaused'],
+    ['task-control:stale', 'taskControlErr_stale'],
+    ['task-control:not-applied', 'taskControlErr_notApplied'],
+  ]);
   function commandCode(text) { return COMMAND_CODE.exec(typeof text === 'string' ? text : '')?.[1]; }
   function stripCode(text) { return typeof text === 'string' ? text.replace(COMMAND_CODE, '') : ''; }
   function commandText(text, t) {
@@ -105,7 +118,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
   const { appearancePlugin, getEffects, getEffectsChoice, subscribeEffects, toggleEffects, watchActiveSession, diagnostics } = createEffects({ PLUGIN, COMPOSER, BUBBLE, SESSIONS });
 
   // @client skill-card
-  const { SkillDock, SkillCommandRow, SKILL_COMMAND_NAME, runSkillCommand } = createSkillCard({ React, h, tf, commandText, SkillSwitch, projectionValue, useCardReceipts });
+  const { SkillDock, SkillCommandRow, SKILL_COMMAND_NAME, runSkillCommand, skillSummary } = createSkillCard({ React, h, tf, commandText, SkillSwitch, projectionValue, useCardReceipts });
 
   function SkillSwitch({ on, disabled, label, onChange }) {
     return h('button', { type: 'button', role: 'switch', className: 'dpt-switch', 'aria-checked': on, 'aria-label': label, title: label, disabled,
@@ -165,10 +178,11 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
     return execute(sessionId, '/deep-ptc-virtual-dsh ' + JSON.stringify(payload), []);
   }
 
-  function runCardCommand(child, sessionId, payload) {
+  // `via` names the surface the user acted on (the chat or the waiting bar): the ledger records it.
+  function runCardCommand(child, sessionId, payload, via = 'chat') {
     const execute = child.remote?.commands?.execute;
     if (typeof execute !== 'function') return Promise.resolve({ ok: false, error: { message: 'unavailable' } });
-    return execute(sessionId, `/${CARD_COMMAND_NAME} ` + JSON.stringify({ ...payload, sessionId, via: 'chat', codedReceipt: true }), []);
+    return execute(sessionId, `/${CARD_COMMAND_NAME} ` + JSON.stringify({ ...payload, sessionId, via, codedReceipt: true }), []);
   }
 
   // @client notices
@@ -180,8 +194,26 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
   // @client sound-settings
   const { SoundSettings } = createSoundSettings({ React, h, tf, useFormValue });
 
+  // @client features
+  const { FEATURE_OF_KIND, featureTree, useFeatures } = createFeatures({ React });
+
+  // The host command's outcome, reduced to an error text or nothing.
+  function commandError(result, t) {
+    if (result?.ok === false) return result.error?.message ?? 'failed';
+    const outcome = result?.value?.result ?? result?.value;
+    return outcome?.kind === 'error' ? commandText(outcome.text, t) : undefined;
+  }
+
+  // @client task-cards
+  const { TaskConfirmCard, TaskAdjustCard, SleepConfirmCard, ItemGroups } = createTaskCards({ React, h, tf, commandError });
+
+  // @shared interaction/card-lifecycle
   // @client conversation-cards
-  const { ConversationCards, DecisionCard, commandError } = createConversationCards({ React, h, tf, commandText, commandCode, useFormValue, Boundary, useCardReceipts });
+  const { ConversationCards, DecisionCard, waitingVersions, CardVersion } = createConversationCards({ lifecycle: createCardLifecycle(), React, h, tf, commandError, Boundary, useCardReceipts,
+    useFeatures, FEATURE_OF_KIND, TaskConfirmCard, TaskAdjustCard, SleepConfirmCard });
+
+  // @client waiting-dock
+  const { WaitingDock } = createWaitingDock({ React, h, tf, projectionValue, useFeatures, waitingVersions, CardVersion });
 
   // ---------------------------------------------------------------------------------------------
   // Settings switches for the two card features, and the 特点卡片 (project cards) view.
@@ -196,10 +228,24 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
   }
 
   // @client project-cards
-  const { PROJECT_COMMAND_NAME, runProjectCommand, ProjectView, ProjectInline } = createProjectCards({ React, h, tf, DecisionCard, commandError, commandCode, stripCode, projectionValue, useFormValue, useCardReceipts, openTab: openConversationTab, TaskSection: props => h(BriefProjectSection, props) });
+  const { PROJECT_COMMAND_NAME, runProjectCommand, ProjectView, ProjectInline } = createProjectCards({ React, h, tf, DecisionCard, commandError, commandCode, stripCode, projectionValue, useFormValue, useCardReceipts, openTab: openConversationTab, TaskSection: props => h(TaskProjectSection, props) });
 
-  // @client task-brief
-  const { BRIEF_COMMAND_NAME, runBriefCommand, BriefInline, BriefProjectSection, TaskDock, briefNodePayload } = createTaskBrief({ React, h, tf, commandError, projectionValue, useFormValue, useCardReceipts, openTab: openConversationTab });
+  // @client group-store
+  // @client group-cards
+  // @client group-header
+  // @client team-view
+  // @client group-ui
+  const { GROUP_COMMAND, CLI_IDS: GROUP_CLI_IDS, MEMBER_TAB_KEY: GROUP_TAB_KEY, GROUP_STORE, DeepGroupHeaderButton, GroupChatView, TeamProgressView } = createGroupUi({ React, h, ReactDOM, tf, projectionValue, useFeatures, openTab: openConversationTab });
+
+  // @client task-panel
+  const { TASK_CONTROL_COMMAND_NAME, TaskDock, TaskControlBanner, TaskProjectSection, LegacyBriefInline } = createTaskPanel({ React, h, tf, projectionValue, useFeatures, ItemGroups, commandError, waitingVersions });
+  function runTaskControlCommand(child, sessionId, payload) {
+    const execute = child.remote?.commands?.execute;
+    if (typeof execute !== 'function') return Promise.resolve({ ok: false, error: { message: 'unavailable' } });
+    return execute(sessionId, `/${TASK_CONTROL_COMMAND_NAME} ` + JSON.stringify({ ...payload, sessionId, via: payload?.via ?? 'panel' }), []);
+  }
+  // The task brief's command (2.8.1 and earlier) leaves rows in older logs; they stay hidden.
+  const BRIEF_COMMAND_NAME = 'deep-ptc-brief';
 
   // The execution environment for Deep PTC sessions created from now on. It writes the same host
   // settings form as the plugin settings page; a session keeps the environment it was created with.
@@ -265,12 +311,12 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
   const readStored = key => { try { return localStorage.getItem(key); } catch { return null; } };
   const writeStored = (key, value) => { try { localStorage.setItem(key, value); } catch { /* kept in memory */ } };
   // @client side-panel
-  const { subagentRows, DeepPtcPanel } = createSidePanel({ React, h, tf, HOST, PLUGIN, formValue, ToolStateControls, EnvironmentSection, BackgroundJobs, LiveBackgroundJobs, OutputsSection, SshSection, CreativeSection, ProjectSection, DeepSleepSection, projectionValue, readStored, writeStored });
+  const { subagentRows, DeepPtcPanel } = createSidePanel({ React, h, tf, HOST, PLUGIN, useFeatures, ToolStateControls, EnvironmentSection, BackgroundJobs, LiveBackgroundJobs, OutputsSection, SshSection, CreativeSection, ProjectSection, DeepSleepSection, TaskControlBanner, projectionValue, readStored, writeStored });
   // @client panel-host
-  const { PLACEMENTS, LOCATIONS, PANEL, usePanel, useCompactComposer, resolvePlacement, DockHost, ToolbarHost, SidebarPanel, TabHost, TabTitle } = createPanelHost({ React, h, ReactDOM, HOST, PLUGIN, Boundary, SESSIONS, appearancePlugin, envLabel, useSettingsForm, projectionValue, BETTER_TAB, BETTER, TAB_KIND, readStored, writeStored, subagentRows, DeepPtcPanel });
+  const { PLACEMENTS, LOCATIONS, PANEL, usePanel, useCompactComposer, resolvePlacement, DockHost, ToolbarHost, SessionPanelSection, SidebarPanel, TabHost, TabTitle } = createPanelHost({ React, h, ReactDOM, HOST, PLUGIN, Boundary, SESSIONS, appearancePlugin, envLabel, useSettingsForm, projectionValue, BETTER_TAB, BETTER, TAB_KIND, readStored, writeStored, subagentRows, DeepPtcPanel });
 
   // @client settings-page
-  const { Card, SettingsPage, SettingsIcon } = createSettingsPage({ React, h, tf, appearancePlugin, getEffects, getEffectsChoice, subscribeEffects, toggleEffects, diagnostics, SkillSwitch, SoundSettings, useFormValue, allowedEnvironments, shellLabel, PLACEMENTS, LOCATIONS, BETTER, PANEL, usePanel, useCompactComposer, resolvePlacement });
+  const { Card, SettingsPage, SettingsIcon } = createSettingsPage({ React, h, tf, appearancePlugin, getEffects, getEffectsChoice, subscribeEffects, toggleEffects, diagnostics, SkillSwitch, skillSummary, SoundSettings, useFormValue, useFeatures, allowedEnvironments, shellLabel, PLACEMENTS, LOCATIONS, BETTER, PANEL, usePanel, useCompactComposer, resolvePlacement });
 
   // When this conversation's model starts the virtual DSH, the user gets to see it: it opens in the right
   // sidebar once, when it runs, if the conversation is on screen.
@@ -325,6 +371,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
           if (typeof execute !== 'function') return Promise.resolve({ ok: false, error: { message: 'unavailable' } });
           return execute(sessionId, '/deep-ptc-creative ' + JSON.stringify(payload), []);
         },
+        runTaskControl: payload => runTaskControlCommand(child, sessionId, payload),
       };
       if (jobs?.state && typeof jobs.watchRows === 'function') {
         props.hooks = { jobs: jobs.state };
@@ -436,7 +483,6 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
           return r?.op === 'show' ? start(r.group ?? r.rev) : r?.v === 1 ? start(event.seq) : null;
         } }, ConversationCards, sessionId => ({
           sessionId, run: (id, action, extra) => runCardCommand(child, sessionId, { id, action, ...extra }),
-          reply: text => sendReply(child, sessionId, text),
         }));
         const assignment = event => {
           const message = event.data?.message ?? event.data;
@@ -449,17 +495,22 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
         };
         inline('deep-ptc-assignment', { 'user/message': event => assignment(event) ? start(event.seq) : null },
           AssignmentCard, undefined, assignment);
+        // A task brief from 2.8.1 or earlier: a read-only marker where it was; the task view shows its items.
         inline('deep-ptc-task-brief', { [prefix + 'brief']: event => event.data?.rev ? start(event.data.anchor ?? event.data.rev) : null },
-          BriefInline, sessionId => ({ sessionId, run: payload => runBriefCommand(child, sessionId, payload) }),
-          (first, matches) => briefNodePayload((matches?.at(-1)?.event ?? first).data));
+          LegacyBriefInline, undefined);
         inline('deep-ptc-project-proposals', {
           [prefix + 'project']: event => event.data?.inlineNew !== false && event.data?.proposals?.length ? start(event.seq) : null,
           [prefix + 'project-proposal']: event => start(event.data?.anchor ?? event.seq),
         }, ProjectInline, sessionId => ({ sessionId, run: payload => runProjectCommand(child, sessionId, payload), reply: text => sendReply(child, sessionId, text) }));
-        // The confirmed task sits in the composer dock beside the host's plan (todo order 0, goal 10).
+        // Cards that wait for the user, answerable here even when the chat did not draw them (#69).
+        child.slots.inject('conversation.input.dock', () => child.slots.register({
+          name: 'conversation.input.dock', id: 'deep-ptc-waiting', order: 4, locale: 'deep-ptc-stack',
+          inject: sessionId => ({ sessionId, run: (id, action, extra) => runCardCommand(child, sessionId, { id, action, ...extra }, 'dock') }),
+        }, props => h(LocalizedSlot, { ...props, form, component: WaitingDock })));
+        // The confirmed task sits in the composer dock beside the host's plan (todo order 0).
         child.slots.inject('conversation.input.dock', () => child.slots.register({
           name: 'conversation.input.dock', id: 'deep-ptc-task', order: 5, locale: 'deep-ptc-stack',
-          inject: sessionId => ({ sessionId, run: payload => runBriefCommand(child, sessionId, payload) }),
+          inject: sessionId => ({ sessionId, runTaskControl: payload => runTaskControlCommand(child, sessionId, payload) }),
         }, props => h(LocalizedSlot, { ...props, form, component: TaskDock })));
         // A compaction asks which loaded skills stay; the question sits in the dock while the turn waits.
         child.slots.inject('conversation.input.dock', () => child.slots.register({
@@ -483,6 +534,69 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
       () => h('span', { hidden: true, 'data-dpt-hidden-command': 'deep-ptc-virtual-dsh' }));
     optional(ctx.slots, { name: 'conversation.chat.commandview', key: BRIEF_COMMAND_NAME, locale: 'deep-ptc-stack' }, quietCommand(BRIEF_COMMAND_NAME));
     optional(ctx.slots, { name: 'conversation.chat.commandview', key: PROJECT_COMMAND_NAME, locale: 'deep-ptc-stack' }, quietCommand(PROJECT_COMMAND_NAME));
+    optional(ctx.slots, { name: 'conversation.chat.commandview', key: TASK_CONTROL_COMMAND_NAME, locale: 'deep-ptc-stack' }, quietCommand(TASK_CONTROL_COMMAND_NAME));
+    for (const key of ['deep-ptc-creative', 'deep-ptc-sleep']) {
+      optional(ctx.slots, { name: 'conversation.chat.commandview', key, locale: 'deep-ptc-stack' }, quietCommand(key));
+    }
+    optional(ctx.slots, { name: 'conversation.chat.commandview', key: GROUP_COMMAND, locale: 'deep-ptc-stack' }, quietCommand(GROUP_COMMAND));
+    // Deep Group header button (beside official Agent Team controls): wake local CLIs and review cards.
+    optional(ctx.slots, { name: 'conversation.session.header.actions', id: 'deep-ptc-group', order: 30, locale: 'deep-ptc-stack' },
+      props => h(Boundary, null, h(LocalizedSlot, { ...props, form, component: DeepGroupHeaderButton })));
+    try {
+      // Dynamic CLI chat tabs (Codex 对话 / Claude 对话 / Antigravity 对话) next to 对话 / 轨迹 / 统计 / 特点卡片.
+      ctx.inject?.(['remote', 'remote.commands'], child => {
+        child.effect(() => {
+          const tabDisposers = new Map();
+          const syncGroupTabs = () => {
+            const current = SESSIONS.current();
+            const deepOn = current?.preset === 'deep-ptc-stack' && formValue(form, 'deepGroup') !== false;
+            const awake = deepOn ? GROUP_STORE.awakeOf(current.id) : [];
+            GROUP_CLI_IDS.forEach((member, idx) => {
+              const wanted = awake.includes(member);
+              const existing = tabDisposers.get(member);
+              if (wanted && existing === undefined) {
+                const dispose = child.slots.inject('conversation.view', () => child.slots.register({
+                  name: 'conversation.view',
+                  id: `deep-ptc-group-${member}`,
+                  order: 52 + idx,
+                  locale: 'deep-ptc-stack',
+                  label: () => t(GROUP_TAB_KEY[member]),
+                }, props => h(Boundary, null, h(LocalizedSlot, { ...props, member, component: GroupChatView }))));
+                tabDisposers.set(member, dispose);
+              } else if (!wanted && existing !== undefined) {
+                tabDisposers.delete(member);
+                existing?.();
+              }
+            });
+          };
+          // Team progress is there whenever Deep Group is on, with or without an awake CLI.
+          let teamTab;
+          const syncTeamTab = () => {
+            const current = SESSIONS.current();
+            const wanted = current?.preset === 'deep-ptc-stack' && formValue(form, 'deepGroup') !== false;
+            if (wanted && teamTab === undefined) {
+              teamTab = child.slots.inject('conversation.view', () => child.slots.register({
+                name: 'conversation.view', id: 'deep-ptc-team', order: 51, locale: 'deep-ptc-stack', label: () => t('teamTab'),
+              }, props => h(Boundary, null, h(LocalizedSlot, { ...props, component: TeamProgressView }))));
+            } else if (!wanted && teamTab !== undefined) { const stop = teamTab; teamTab = undefined; stop?.(); }
+          };
+          const syncAll = () => { syncGroupTabs(); syncTeamTab(); };
+          syncAll();
+          SESSIONS.subs.add(syncAll);
+          GROUP_STORE.awakeSubs.add(syncGroupTabs);
+          const unsubscribe = form?.subscribe?.(syncAll);
+          return () => {
+            SESSIONS.subs.delete(syncAll);
+            teamTab?.();
+            teamTab = undefined;
+            GROUP_STORE.awakeSubs.delete(syncGroupTabs);
+            unsubscribe?.();
+            for (const dispose of tabDisposers.values()) dispose?.();
+            tabDisposers.clear();
+          };
+        }, `${PLUGIN}: Deep Group chat tabs`);
+      });
+    } catch { /* conversations keep their other views */ }
     try {
       // The 特点卡片 view joins 对话 / 轨迹 / 统计 only while a Deep PTC conversation is on screen and
       // project cards are on; other conversations still read the cards in their prompt.
@@ -494,8 +608,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
             if (wanted && dispose === undefined) {
               dispose = child.slots.inject('conversation.view', () => child.slots.register({
                 name: 'conversation.view', id: 'deep-ptc-project', order: 50, locale: 'deep-ptc-stack', label: () => t('projectTab'),
-                inject: sessionId => ({ sessionId, run: payload => runProjectCommand(child, sessionId, payload), reply: text => sendReply(child, sessionId, text),
-                  runBrief: formValue(form, 'taskBrief') !== false ? payload => runBriefCommand(child, sessionId, payload) : undefined }),
+                inject: sessionId => ({ sessionId, run: payload => runProjectCommand(child, sessionId, payload), reply: text => sendReply(child, sessionId, text) }),
               }, props => h(LocalizedSlot, { ...props, component: ProjectView })));
             } else if (!wanted && dispose !== undefined) { const stop = dispose; dispose = undefined; stop?.(); }
           };
@@ -509,8 +622,20 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
     // Each conversation header reports which session is on screen and whether it works.
     optional(ctx.slots, { name: 'conversation.session.header.actions', id: 'deep-ptc-session', order: 31 },
       props => h(Boundary, null, h(SessionBridge, props)));
+    ctx.inject?.(['sidebarRight'], child => {
+      const mounted = child.sidebarRight?.mounted;
+      const slots = child.slots;
+      if (!mounted || !slots?.entries || !slots.subscribe) return;
+      optional(slots, { name: 'conversation.session.panel.section', id: 'deep-ptc-cast', order: 4,
+        locale: 'deep-ptc-stack', label: () => t('castTitle') },
+        props => h(Boundary, null, h(LocalizedSlot, { ...props, mounted, slots, component: CastPanel })));
+    });
     try {
       ctx.inject?.(['remote', 'remote.commands'], child => {
+        // RC's Session panel supplies its own session hooks, including in the narrow overlay.
+        optional(child.slots, { name: 'conversation.session.panel.section', id: 'deep-ptc-stack', order: 5,
+          locale: 'deep-ptc-stack', label: () => t('sideTitle'), inject: sessionTools(child) },
+          props => h(Boundary, null, h(LocalizedSlot, { ...props, form, component: SessionPanelSection })));
         // The capsule renders in the composer's own dock, in the page flow.
         optional(child.slots, { name: 'conversation.composer.dock', id: 'deep-ptc-side', order: 89, locale: 'deep-ptc-stack', inject: sessionTools(child) },
           props => h(LocalizedSlot, { ...props, form, component: DockHost }));

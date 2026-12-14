@@ -10,8 +10,11 @@ export function installStatus(ctx, config, runtime) {
   let last = '';
   const update = () => {
     const view = runtime.view;
-    const brief = view?.brief;
-    const text = !brief?.available ? '' : 'PTC ' + brief.acceptance.done + '/' + brief.acceptance.total + (view.waiting ? ' · 待处理 ' + view.waiting : '');
+    const task = view?.task;
+    const shown = task?.available && task.status !== 'none';
+    const execTag = task?.hold ? ' · 已暂停' : task?.stopped ? ' · 已停止' : '';
+    const text = !shown && !view?.waiting ? '' : 'PTC' + (shown ? ' ' + task.label + (task.checks.total ? ' ' + task.checks.done + '/' + task.checks.total : '') + execTag : '')
+      + (view.waiting ? ' · 待处理 ' + view.waiting : '');
     if (text === last) return;
     last = text;
     try { dispose?.(); } catch { /* older key */ }

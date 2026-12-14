@@ -2,14 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import snapshot from '../lib/preset.json' with { type: 'json' };
-import { deriveDeepPtc, personaFrom, PRESET_META, walkRows } from '../lib/model.mjs';
+import snapshot from '../lib/preset/preset.json' with { type: 'json' };
+import { deriveDeepPtc, personaFrom, PRESET_META, walkRows } from '../lib/preset/model.mjs';
 import { join } from 'node:path';
-import { loadCreativePreset, loadOfficialPreset, OFFICIAL_PRESET_SPECIFIER, parseCreativeDocument, parseOfficialExecutors, parseOfficialPreset, PRESET_PATH_ENV } from '../lib/upstream.mjs';
-import { assertDerivation, assertPeerCoverage, requiredPeerPackages } from '../scripts/check.mjs';
+import { loadCreativePreset, loadOfficialPreset, OFFICIAL_PRESET_SPECIFIER, parseCreativeDocument, parseOfficialExecutors, parseOfficialPreset, PRESET_PATH_ENV } from '../lib/preset/upstream.mjs';
+import { check, assertDerivation, assertPeerCoverage, requiredPeerPackages } from '../scripts/check.mjs';
 
 const fixtureUrl = name => new URL(`fixtures/${name}`, import.meta.url);
-const current = () => parseOfficialPreset(readFileSync(fixtureUrl('ptc-0.2.2-rc.1.patch.yml'), 'utf8'));
+const current = () => parseOfficialPreset(readFileSync(fixtureUrl('ptc-0.3.0-rc.1.patch.yml'), 'utf8'));
 const older = () => parseOfficialPreset(readFileSync(fixtureUrl('ptc-0.2.1-rc.3.patch.yml'), 'utf8'));
 const derive = (upstream, overrides = {}) => deriveDeepPtc(upstream, { environment: 'wsl', wslDistribution: '', ...overrides }, 'win32');
 
@@ -145,7 +145,7 @@ test('default derivation is unchanged, and plugin lab copies only rows the creat
   assert.ok(lab.plugins.some(row => row.name === 'dsh-deep-ptc-stack/lab'));
   const skillProviders = lab.plugins.filter(row => row.id.startsWith('skill-filesystem'));
   assert.equal(skillProviders.length, 1);
-  assert.deepEqual(skillProviders[0].config.customSkillDirs, [join('C:/presets', 'cordis', 'skills')]);
+  assert.deepEqual(skillProviders[0].config.customSkillDirs, [...upstream.plugins.find(row => row.id === 'skill-filesystem').config.customSkillDirs, join('C:/presets', 'cordis', 'skills')]);
 });
 
 test('the creative row is independent of project cards and absent in safe mode', () => {
@@ -176,9 +176,9 @@ test('rejects unusable declarations instead of publishing a broken preset', () =
 });
 
 test('the bundled fallback snapshot composes like its own pinned declaration', () => {
-  // 融合包固定对齐 rc.5（compatibility.json 的 verifiedUpstream），fixture 也是 rc.5，
-  // 所以拿 rc.5 的声明派生来对比，而不是上游默认的 rc.1。
-  const pinned = parseOfficialPreset(readFileSync(fixtureUrl('ptc-0.2.2-rc.5.patch.yml'), 'utf8'));
+  // The fallback snapshot is pinned to the current verified host declaration.
+  // Keep this comparison on the same RC as compatibility.json, not the historical rc.5 fixture.
+  const pinned = parseOfficialPreset(readFileSync(fixtureUrl('ptc-0.3.0-rc.1.patch.yml'), 'utf8'));
   assert.deepEqual(derive(snapshot).preset.plugins, derive(pinned).preset.plugins);
   assert.equal(derive(snapshot).preset.id, PRESET_META.id);
 });
@@ -258,7 +258,7 @@ test('every host package the plugin imports is peer-declared', () => {
 });
 
 test('running-host registry compositions override filesystem assumptions and are reread',async()=>{
- const {loadCurrentPreset}=await import('../lib/upstream.mjs');
+ const {loadCurrentPreset}=await import('../lib/preset/upstream.mjs');
  const saved=process.env.DSH_DEEP_PTC_PRESET;delete process.env.DSH_DEEP_PTC_PRESET;
  try {
   let name='runtime_a';const registry={readDocument:async id=>({agentPreset:id,name:'Host PTC',content:`- id: dynamic\n  name: ${name}\n`})};
@@ -266,3 +266,12 @@ test('running-host registry compositions override filesystem assumptions and are
   name='runtime_b';assert.equal((await loadCurrentPreset(registry)).preset.plugins[0].name,'runtime_b');
  }finally{if(saved===undefined)delete process.env.DSH_DEEP_PTC_PRESET;else process.env.DSH_DEEP_PTC_PRESET=saved;}
 });
+
+for (const version of ['0.2.2-rc.1', '0.2.2-rc.5', '0.3.0-rc.1']) {
+  test(`live declaration ${version} composes across platform settings`, () => {
+    const result = check(fixtureUrl(`ptc-${version}.patch.yml`));
+    assert.ok(result.environmentsChecked >= 10);
+    const base = parseOfficialExecutors(readFileSync(fixtureUrl(`base-${version}.patch.yml`), 'utf8'));
+    assert.ok(base.bash && base.pwsh);
+  });
+}
