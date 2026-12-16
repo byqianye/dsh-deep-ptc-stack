@@ -1,5 +1,53 @@
 # Changelog
 
+## 2.9.8 · 2026-12-16
+
+- **桌面通知点不开会话**　修复 DSH 0.3 桌面主页面 `dsh-app://app` 未通过本地页面判断、通知桥不连接的问题；只有带桌面主文档运行时能力的页面会订阅，远程浏览器不会跟随通知跳转。点击「去 DSH 处理」不再重复启动 DSH 或因多次聚焦闪动窗口，只对所属实例恢复、显示并聚焦一次。
+- **多题通知翻页崩溃**　补回 WPF 翻页动画；动画属于装饰，失败时跳过而不结束 PowerShell 弹窗进程。「下一题」「上一题」保留已选内容，最后一页一次提交全部答案。
+- **卡片草稿回填**　草稿由权威卡片账本清理，结算后的旧修订不再保留；成功提交后在投影确认前输入保持锁定，不再回退到首次挂载时的旧预填值。2.9.8-tui 同步依赖 2.9.8 内核。
+
+### English
+
+- **Desktop notice did not open the conversation** — the DSH 0.3 desktop main document (`dsh-app://app`) is now recognized by its main-frame desktop capability, not a loopback hostname. Remote browsers still do not subscribe. Continue in DSH no longer launches a second desktop instance or focuses the window repeatedly; the owning window is restored, shown when hidden, and focused once.
+- **Next question dismissed every multi-question notice** — restored the WPF page animation as optional decoration whose failure cannot end the PowerShell notice process. Next and Previous keep the selected answers, and the final page submits all answers together.
+- **Card drafts came back** — the authoritative ledger now clears drafts for every settled revision. After a successful submit the input stays locked until the projection confirms settlement instead of falling back to the old mount-time preset. The 2.9.8-tui companion pins the same core.
+
+## 2.9.7 · 2026-12-15
+
+修复 [#105](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/issues/105)。任务卡的整体意见和逐项意见可以直接作为引文。未处理的修改意见会阻止原草稿直接重发。工具会指出缺失的目标、验收条件和被拒绝的条目，并提示模型在草稿阶段先修改再提交。终端版 2.9.7-tui 同步更新内核。
+
+Task revisions now preserve your overall and per-item feedback as quotable text. The draft cannot be resubmitted with outstanding feedback. The task tool identifies missing goals, acceptance checks and rejected entries before the next submission.
+
+## 2.9.6 · 2026-12-14
+
+桌面和网页端切换会话时保留未发送的卡片输入，包括自定义回答、任务修改意见、项目卡片编辑和团队回复。聊天区与等待栏同步。不同会话和卡片修订版本分别保存，提交失败可以重试。草稿只在当前客户端内存中保留。2.9.6-tui 同步更新内核依赖。
+
+Unsent card drafts now survive conversation switches on desktop and web. Chat and the waiting dock share edits for the same card revision. A failed submission keeps the draft for retry.
+
+## 2.9.5 · 2026-12-14
+
+- **Deep Group 负责人**　从成员对话或团队进度选择已唤醒的负责人，支持自己带队和平级协作。换任时核对任命版本，保留工作记录。休眠成员不能接收新派工。
+- **评级与成本**　在 Deep PTC 设置的 Deep Group 栏目编辑综合分、领域评分、相对成本和备注。负责人可查询适合单独完成或交给一名成员执行的方案。额度未知时如实显示，DeepSeek 人民币余额满 5 元视为充裕。
+- **协作与审批**　查看团队进度无需发送消息。负责人向同伴求助需用户逐次批准。平台记录用户、成员和系统的来源，限制子代理报告归属。
+- **任务与知识**　团队复用 Deep Assignment Block 的任务确认、暂停和验收。成员可读项目卡片，负责人发布的临时团队卡会过期且不写入项目文件。团队写入在回执前等待宿主刷新存储，修复刚保存就重启时丢失最近变更的问题。
+- **终端版**　2.9.5-tui 精确依赖 2.9.5 内核。设置与团队交互界面由桌面和网页端提供。
+
+### English
+
+Appoint an awake leader or keep peer mode. Rate members by domain and cost, compare available capacity, and approve individual consultations. Shared progress, temporary team cards and versioned assignments now use the same task controls. The host flushes team changes before acknowledging them.
+
+## 2.9.2 · 2026-12-13
+
+- **子代理权限**　普通委派的 `run_code` 不再向模型展示提权参数。对子代理已具备的权限，保留宿主校验。需要更高权限时提示子代理请主代理处理，避免原样重试。
+- **宿主保护**　如果模型预计需要关闭或重启当前对话所在的 DSH，任务卡以红字说明风险并请求修改。原卡不能直接确认，已开始的任务回到待确认状态，无人值守运行结束。可改为准备更新、由用户手动重启。独立测试实例不受此限制。
+- **输入框特效（#97）**　运行中的粒子随任务条、等待条和侧栏引起的布局变化同步移动。卡片换版时淡入，避免上下跳动。
+- **卡片接口（#98）**　模型使用 `actions` 声明按钮。移除模型可见的旧 `stop` 和 `actions[].keep` 参数，旧记录仍可读取。
+- **终端版**　`2.9.2-tui` 固定依赖 `2.9.2` 内核。宿主关闭风险通过任务面板和修改对话框提示。
+
+### English
+
+Delegated calls keep their existing sandbox permissions. Requests for wider access go back to the parent. When the model anticipates a shutdown of the active DSH host, the card requests revised scope before work can continue. Composer particles follow layout changes. New cards declare buttons through `actions`, while older saved cards remain readable.
+
 ## 2.9.1 · 2026-12-12
 
 - **任务确认和取消**　修复尚未创建草稿时可以绕过任务确认执行命令的问题。桌面和网页的任务条新增「取消任务」，确认后结束任务，保留历史。正在运行的外部进程可能仍需单独停止。目标和验收项需要证据，任务换版后重新确认深度睡眠。

@@ -15,7 +15,7 @@
 //   PTC_RUNTIME_MODULES=/path/to/dsh/node_modules node scripts/check-preset-identity.mjs
 import { registerHooks, createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
-import { mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -29,6 +29,10 @@ process.env.USERPROFILE = home;
 process.env.DSH_HOME = path.join(home, '.dsh');
 // Diagnostics belong to the throwaway home, never to the developer's real profile.
 process.env.DSH_DEEP_PTC_COMPAT_LOG = path.join(home, 'preset-compat.log');
+// Cordis evaluates `baseUrl` from a temporary no-op module under this isolated home.
+// Mirror the packaged runtime's node_modules there so package-relative CommonJS probes
+// (such as createRequire(baseUrl).resolve(...)) resolve the same host packages.
+symlinkSync(modules, path.join(home, 'node_modules'), 'junction');
 
 // Third-party plugins written before this preset existed. Each exports the code the probe reads
 // and a call() the check drives directly, so the stack frame that matters belongs to the plugin
@@ -69,6 +73,7 @@ const plain = writePlugin('plain-plugin', 'plain-plugin', [
 const parentURL = pathToFileURL(path.join(modules, '__identity__.mjs')).href;
 const hooks = { resolve(specifier, context, next) {
   if (specifier === 'dsh-deep-ptc-stack') return next(pathToFileURL(path.join(stage, 'lib/index.mjs')).href, context);
+  if (specifier === 'dsh-deep-ptc-stack/preset-compat') return next(pathToFileURL(path.join(stage, 'lib/preset/preset-compat.mjs')).href, context);
   if (specifier.startsWith('dsh-deep-ptc-stack/')) return next(pathToFileURL(path.join(stage, 'lib', `${specifier.split('/')[1]}.mjs`)).href, context);
   if (specifier.startsWith('@deepseek-ai/')) return next(specifier, { ...context, parentURL });
   return next(specifier, context);

@@ -1,5 +1,27 @@
 # 插件协作与验证范围 / Plugin workflows and verification
 
+## 2.9.8 · 2026-12-16
+
+- 本轮 Stack fork 移植上游 Deep PTC 2.9.8，并将已验证的宿主兼容基线推进到 DSH 0.3.0-rc.3。最低要求仍为 DSH 0.3.0-rc.1 起的 RC 与 Node.js `^24.22.3 || >=26.13.1`；RC3 实机/隔离宿主验证使用 Node.js 24.22.3。
+- 本地验证：主包 731 项（729 通过、2 跳过、0 失败），TUI 14/14；上游预设派生、26 个共享工具 parity、预设身份真实宿主组合、团队端到端演练、契约、冲突审计和发布前自检通过。
+- `dsh-deep-ptc-stack@2.9.8` 与公共上游 `dsh-deep-ptc-mode@2.9.8` 是不同包；本轮没有发布 npm。活动桌面 profile 的源码入口切换到本地 Stack checkout，需重启 DSH 才会加载新版本。
+
+Existing paired clients should read the board to establish presence before assignment. The desktop and web apps provide the leadership and rating controls. Independent clients control their own local execution.
+
+## 2.9.5 · 2026-12-14
+
+延续 2.9.2 的 DSH 与 Node.js 要求。桌面和网页安装主包，终端安装固定依赖主包的 2.9.5-tui。升级前已配对的外部客户端需要先读取一次团队状态，才能被视为在线。建议更新外部客户端使用的成员技能及 MCP 接入文件。
+
+独立配对客户端的本地工具执行由客户端自身负责。分享项目卡片前请核对成员权限。实际额度取决于宿主登录状态和客户端事件支持。详情见[团队说明](docs/deep-group-team.zh.md)。
+
+Existing paired clients should read the board to establish presence before assignment. The desktop and web apps provide the leadership and rating controls. Independent clients control their own local execution.
+
+## 2.9.2 · 2026-12-13
+
+- 延续 2.9.1 的运行要求。终端包 `2.9.2-tui` 精确依赖主包 `2.9.2`。升级后建议在新会话中验证子代理工具声明。
+- 新发卡统一用 `ui_card.actions`。历史卡片继续解析单按钮和旧按钮字段。任务工具新增可选字段 `requiresHostShutdown`，由模型报告对当前宿主的关闭或重启依赖。此功能只约束任务卡流程，不监控系统进程。
+- The task card now accepts a model-reported dependency on shutting down its own host. Historical card records remain readable. Runtime requirements are unchanged.
+
 ## 2.9.1 · 2026-12-12
 
 - 主包与终端包均要求 DSH 0.3.0-rc.1 起的 RC 版本以及 Node.js `^24.22.3 || >=26.13.1`。终端包精确依赖同版主包。桌面与网页 profile 安装主包，dsh-TUI profile 只安装终端包。

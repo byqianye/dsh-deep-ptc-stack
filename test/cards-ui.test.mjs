@@ -26,7 +26,7 @@ function fixture({ commandResult = { ok: true }, prompt = true, fetch } = {}) {
   };
   ctx.inject = (deps, callback) => callback(ctx);
   plugin.apply(ctx);
-  return { cards: slots.get('deep-ptc-cards'), live: slots.get('deep-ptc-cards'), calls, prompts };
+  return { cards: slots.get('deep-ptc-cards'), live: slots.get('deep-ptc-cards'), dock: slots.get('deep-ptc-waiting'), calls, prompts };
 }
 
 // The built-in samples, as the tool would store them.
@@ -49,6 +49,103 @@ async function render(f, cards, extra = {}) {
 }
 const byClass = (view, className) => view.root.findAll(node => node.props?.className === className);
 const button = (view, label) => view.root.find(node => node.type === 'button' && node.props.children === label);
+
+test('unsent text survives switching conversations, shares with the dock and never crosses a revision', async () => {
+  const f = fixture();
+  const question = { id: 'same', kind: 'question', title: 'Ask', phase: 'open',
+    questions: [{ id: 'q', type: 'text', prompt: 'Why?' }] };
+  const field = view => view.root.findByType('textarea').props;
+  const enter = (view, value) => act(async () => field(view).onChange({ target: { value } }));
+  let view = await render(f, [question]);
+  await enter(view, 'A 的未发送内容\n第二行');
+  await act(async () => view.unmount());
+  view = await render(f, [question], f.live.slot.inject('session-B'));
+  assert.equal(field(view).value, '');
+  await enter(view, 'B only');
+  await act(async () => view.unmount());
+  view = await render(f, [question]);
+  assert.equal(field(view).value, 'A 的未发送内容\n第二行');
+  let dock;
+  await act(async () => { dock = Renderer.create(React.createElement(f.dock.render, {
+    ...f.dock.slot.inject('session-A'), useProjection: key => key === 'deepPtcCards' ? stateOf([question]) : undefined,
+  })); });
+  await act(async () => dock.root.findByProps({ className: 'dpt-wait-row' }).props.onClick());
+  assert.equal(field(dock).value, field(view).value);
+  await enter(dock, '编辑后');
+  assert.equal(field(view).value, '编辑后');
+  assert.equal(f.calls.length, 0);
+  await act(async () => { dock.unmount(); view.unmount(); });
+  view = await render(f, [{ ...question, rev: 2 }]);
+  assert.equal(field(view).value, '');
+  await act(async () => view.unmount());
+  view = await render(f, [question], f.live.slot.inject('session-B'));
+  assert.equal(field(view).value, 'B only');
+  await act(async () => view.unmount());
+});
+
+test('task revision notes and editing mode stay with the right conversation even when React reuses the view', async () => {
+  const f = fixture();
+  const card = { kind: 'task-confirm', id: 'confirm', phase: 'open', title: 'Ship', items: [{ id: 'G1', section: 'goal', text: 'Check' }] };
+  const page = id => React.createElement(f.live.render, { ...f.live.slot.inject(id), node: { data: { anchor: '1' } },
+    useProjection: key => key === 'deepPtcCards' ? stateOf([card]) : undefined });
+  let view;
+  await act(async () => { view = Renderer.create(page('A')); });
+  try {
+    await act(async () => button(view, 'taskRevise').props.onClick());
+    await act(async () => view.root.findByType('input').props.onChange({ target: { value: '先验证' } }));
+    await act(async () => view.root.findByType('textarea').props.onChange({ target: { value: '整体意见' } }));
+    await act(async () => view.update(page('B')));
+    assert.equal(view.root.findAllByType('textarea').length, 0);
+    await act(async () => view.update(page('A')));
+    assert.equal(view.root.findByType('input').props.value, '先验证');
+    assert.equal(view.root.findByType('textarea').props.value, '整体意见');
+    assert.equal(f.calls.length, 0);
+    await act(async () => button(view, 'taskSendRevision').props.onClick());
+    assert.deepEqual(JSON.parse(f.calls[0][1].slice('/deep-ptc-card-act '.length)).answers,
+      { decision: 'revise', note: '整体意见', notes: { G1: '先验证' } });
+  } finally { await act(async () => view.unmount()); }
+});
+
+test('failed submission keeps a custom answer; retry success clears it, including after remount', async () => {
+  const commandResult = { ok: true, value: { result: { kind: 'error', text: 'retry later' } } };
+  const f = fixture({ commandResult });
+  const question = { kind: 'question', id: 'choice', title: 'Choose', phase: 'open',
+    questions: [{ id: 'q', type: 'single', prompt: 'Pick', options: [{ value: 'a', label: 'A' }] }] };
+  let view = await render(f, [question]);
+  const submit = () => act(async () => view.root.findByType('form').props.onSubmit({ preventDefault() {} }));
+  const remount = async () => {
+    await act(async () => view.unmount());
+    view = await render(f, [question]);
+  };
+  try {
+    await act(async () => view.root.findAllByProps({ role: 'radio' }).at(-1).props.onClick());
+    await act(async () => view.root.findByType('textarea').props.onChange({ target: { value: 'other text' } }));
+    await submit();
+    await remount();
+    assert.equal(view.root.findByType('textarea').props.value, 'other text');
+    commandResult.value.result = { kind: 'success', text: 'saved' };
+    await submit();
+    await remount();
+    assert.equal(view.root.findAllByType('textarea').length, 0);
+    assert.equal(f.calls.length, 2);
+  } finally { await act(async () => view.unmount()); }
+});
+
+test('a host shutdown warning is visible and offers only a revision', async () => {
+  const f = fixture();
+  const view = await render(f, [{ kind: 'task-confirm', id: 'risk', title: 'Update', phase: 'open',
+    requiresHostShutdown: true, items: [{ id: 'G1', section: 'goal', text: 'Install the update' }] }]);
+  try {
+    assert.equal(byClass(view, 'dpt-tk-host-warning')[0].props.role, 'alert');
+    const submit = () => button(view, 'taskSendRevision');
+    assert.equal(submit().props.disabled, true);
+    assert.ok(!view.root.findAllByType('button').some(b => ['taskConfirm','taskKeep','taskBack'].includes(b.props.children)));
+    const field = view.root.findByProps({ placeholder: 'taskReviseNote' });
+    await act(async () => field.props.onChange({ target: { value: 'Prepare only' } }));
+    await act(async () => submit().props.onClick());
+    assert.match(JSON.stringify(f.calls), /revise/);
+  } finally { await act(async () => view.unmount()); }
+});
 
 test('an unanswered historical decision keeps its label and has no button after reissue', async () => {
   const f = fixture();
@@ -205,12 +302,15 @@ test('a choice no command reads takes a written answer through 其他', async ()
   const card = { id: 'region', title: '选地域', phase: 'open', blocks: [
     { type: 'choice', name: 'region', label: '地域', options: [{ value: 'cn', label: '国内' }, { value: 'us', label: '海外' }] }],
     actions: [{ id: 'ok', label: '确认', reply: true }] };
-  const view = await render(f, [card]);
+  let view = await render(f, [card]);
   try {
     const radios = view.root.findAll(node => node.props?.role === 'radio');
     assert.equal(radios.length, 3, 'two options plus 其他');
     await act(async () => radios[2].props.onClick());
     await act(async () => view.root.find(node => node.type === 'textarea').props.onChange({ target: { value: '自建机房' } }));
+    await act(async () => view.unmount());
+    view = await render(f, [card]);
+    assert.equal(view.root.findByType('textarea').props.value, '自建机房');
     await act(async () => button(view, '确认').props.onClick());
     const payload = JSON.parse(f.calls.at(-1)[1].slice('/deep-ptc-card-act '.length));
     assert.deepEqual(payload.values, { region: '自建机房' });
@@ -378,4 +478,58 @@ test('a pressed card shows the outcome and no buttons, even when the action aske
     assert.equal(byClass(view, 'dpt-cc-btn').length, 0, 'no button is left after the press');
     assert.match(JSON.stringify(view.toJSON()), /cardChose/u, 'the card says what was chosen');
   } finally { await act(async () => view.unmount()); }
+});
+
+test('a successful card submit stays locked while the ledger projection has not settled', async () => {
+  const f = fixture();
+  const question = { id: 'slow', kind: 'question', title: 'Slow projection', phase: 'open',
+    questions: [{ id: 'q', type: 'text', prompt: 'Why?', recommended: 'preset text' }] };
+  const view = await render(f, [question]);
+  const field = () => view.root.findByType('textarea');
+  try {
+    assert.equal(field().props.value, 'preset text');
+    await act(async () => field().props.onChange({ target: { value: 'sent answer' } }));
+    await act(async () => view.root.findByType('form').props.onSubmit({ preventDefault() {} }));
+    assert.equal(f.calls.length, 1);
+    assert.equal(field().props.disabled, true, 'the accepted card cannot be edited before its ledger projection arrives');
+    assert.notEqual(field().props.value, 'sent answer', 'the sent text does not come back as an editable draft');
+  } finally { await act(async () => view.unmount()); }
+});
+
+test('a settled projection clears drafts outside the rendered anchor', async () => {
+  const f = fixture();
+  const open = { id: 'outside', kind: 'question', title: 'Outside this anchor', phase: 'open',
+    questions: [{ id: 'q', type: 'text', prompt: 'Why?' }] };
+  let view = await render(f, [open]);
+  await act(async () => view.root.findByType('textarea').props.onChange({ target: { value: 'stale text' } }));
+  await act(async () => view.unmount());
+  const settled = { ...open, phase: 'answered', result: { answers: { q: { custom: 'answered elsewhere' } } } };
+  await act(async () => {
+    view = Renderer.create(React.createElement(f.live.render, { ...f.live.slot.inject('session-A'), node: { data: { anchor: '2' } }, turn: { turn: 1 },
+      useProjection: key => key === 'deepPtcCards' ? stateOf([settled]) : undefined }));
+  });
+  await act(async () => view.unmount());
+  view = await render(f, [open]);
+  try {
+    assert.equal(view.root.findByType('textarea').props.value, '', 'opening the old revision again cannot resurrect a settled draft');
+  } finally { await act(async () => view.unmount()); }
+});
+
+test('a successful waiting-dock submit stays locked while the ledger projection has not settled', async () => {
+  const f = fixture();
+  const question = { id: 'dock-slow', kind: 'question', title: 'Dock slow projection', phase: 'open',
+    questions: [{ id: 'q', type: 'text', prompt: 'Why?', recommended: 'dock preset' }] };
+  let dock;
+  await act(async () => {
+    dock = Renderer.create(React.createElement(f.dock.render, { ...f.dock.slot.inject('session-A'),
+      useProjection: key => key === 'deepPtcCards' ? stateOf([question]) : undefined }));
+  });
+  try {
+    await act(async () => dock.root.findByProps({ className: 'dpt-wait-row' }).props.onClick());
+    const field = () => dock.root.findByType('textarea');
+    await act(async () => field().props.onChange({ target: { value: 'dock sent' } }));
+    await act(async () => dock.root.findByType('form').props.onSubmit({ preventDefault() {} }));
+    assert.equal(f.calls.length, 1);
+    assert.equal(field().props.disabled, true);
+  } finally { await act(async () => dock.unmount()); }
 });

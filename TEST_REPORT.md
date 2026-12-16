@@ -1,20 +1,32 @@
 # Deep PTC 测试报告 / Test report
 
-## 接管复核 · 2026-12-14
+## 上游 2.9.8 发布报告（上游 Windows/WSL 验收，不代表本 fork 结果）
 
-在本机 Linux x86_64、Node.js 26.15.0 上对迁移候选重新运行，结果如下：
+Windows x64 与 WSL Ubuntu，Node.js 24.22.3、npm 11.19.1。上游主包 669 项：Windows 669/669 全部通过（设置 `DPT_POPUP_SMOKE=1`，含真实 WPF 弹窗回归）；WSL 667 通过、2 项按平台/开关跳过、0 失败。终端版 14/14，`npm run check`（win32）、`npm run check:tui` 通过。上游以 DSH 0.3.0-rc.2 宿主源码核对桌面主文档与通知接口；未把候选包安装到活动 profile。
 
-| 检查 | 结果 |
-| --- | --- |
-| 主包单元测试 | `npm test`：702 项，701 通过、1 跳过、0 失败。 |
-| 生成与契约 | `npm run check`：通过；契约快照已按 2.9.1/DSH 0.3.0-rc.1 迁移结果复核并记录。 |
-| TUI | `npm run test:tui`：14/14 通过；`npm run check:tui`：通过。 |
-| 宿主 parity | `PTC_RUNTIME_MODULES=<DSH 0.3.0-rc.1 隔离运行树>/node_modules node scripts/check-parity.mjs`：默认 PTC 对照通过；未调用模型。 |
-| 团队端到端 | `PTC_RUNTIME_MODULES=<DSH 0.3.0-rc.1 隔离运行树>/node_modules npm run check:team-e2e`：17/17 步通过；脚本化成员决策、临时 Git 仓库，无模型回合。 |
-| 冲突审计 | `npm run audit:conflicts`：通过；preset、根 row 和 30 个包内 skill 名称无冲突。 |
-| 发布前检查 | `npm run prepublish:check`：通过；`npm pack --dry-run --json --ignore-scripts`：273 个文件，未包含本地计划/台账；未执行 `npm publish`。截至 2026-12-14，registry 查询 `dsh-deep-ptc-stack@2.9.1` 返回 404。 |
+- **桌面通知与打开会话**：回归覆盖真实 origin、旧 localhost、子框架、远程页面和 `notifyHost=client`，只允许可信桌面主文档订阅 SSE 并打开一次会话。
+- **多题弹窗**：Windows PowerShell 5.1 + UIAutomation 驱动隔离假数据，验证前后题导航、进程存活、答案保持与提交。
+- **卡片草稿**：覆盖投影未结算时保持锁定、跨会话隔离、失败重试及结算后清理。
 
-本地未做真实桌面安装、真实模型请求、商业 CLI 全链路、跨机器协作，以及 macOS/Linux GUI 人工验收；这些边界不由单元测试替代。
+这些是上游 tag `v2.9.8` 随附的测试记录；本仓库 Stack fork 的验证结果见本节下方的本地移植记录。
+
+## Stack fork 2.9.8 · DSH 0.3.0-rc.3 本地移植验证 · 2026-12-16
+
+- 宿主：安装构建的 DSH `0.3.0-rc.3`，Node.js `24.22.3`，Linux x86_64。`check:upstream` 对 rc.3 的 24 个官方顶层预设行和 10 组平台/环境组合通过。
+- 主包：`npm test` 731 项，729 通过、2 跳过、0 失败。
+- TUI：`npm run test:tui` 14/14；`npm run check:tui` manifest 校验通过。
+- `npm run check` 构建一致性、热更新导出、契约、主包源码/派生检查通过；`npm run check:parity` 验证 26 个共享工具。
+- `check-preset-identity.mjs` 在隔离真实宿主组合中通过：第三方门控插件看到兼容 ID `ptc`，普通插件和宿主内部保持 `deep-ptc-stack`。测试 harness 将临时 `HOME/node_modules` 链接到明确传入的宿主模块目录，避免在宿主 cwd 下求解 Cordis 临时 `baseUrl`。
+- `check:team-e2e` 全部演练步骤通过，包含配对凭据不落日志、在线状态、交接/验收、重启恢复、撤销和重配；使用脚本化成员决策，不启动商业 CLI 或模型请求。
+- `audit:conflicts` 无冲突；`prepublish:check` 通过，只有 `package-lock.json` 不参与 npm 发布包的提醒。未发布 npm，未完成人工 GUI、真实模型和跨机器商业 CLI 验收。
+
+
+## Stack fork 2.9.1 预移植基线 · 2026-12-14
+
+在本机 Linux x86_64、Node.js 26.15.0 上对 2.9.1 迁移候选复核：`npm test` 702 项（701 通过、1 跳过、0 失败）；TUI 14/14；契约、冲突审计、发布前检查和 RC1 parity 通过；团队端到端 17/17 步通过。registry 对 `dsh-deep-ptc-stack@2.9.1` 返回 404。
+
+该记录描述更新前基线，不代表当前 2.9.8 移植结果。历史边界：未做真实桌面安装、真实模型请求、商业 CLI 全链路、跨机器协作或 macOS/Linux GUI 人工验收。
+
 
 ## 2.9.1 · 2026-12-12
 

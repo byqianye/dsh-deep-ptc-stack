@@ -1,16 +1,20 @@
 # dsh-deep-ptc-stack — Deep PTC Mode (Stack)
 
-[中文](README.zh.md) · MIT · [Upstream core 2.9.1](https://www.npmjs.com/package/dsh-deep-ptc-mode/v/2.9.1) · [TUI guide](tui/README.md)
+[中文](README.zh.md) · MIT · [Upstream core 2.9.8](https://www.npmjs.com/package/dsh-deep-ptc-mode/v/2.9.8) · [TUI guide](tui/README.md)
 
-This repository's desktop/web bundle is **`dsh-deep-ptc-stack@2.9.1`**, with preset id `deep-ptc-stack`. It fuses the upstream Deep PTC runtime with the 29 Stack loop skills; it is not the upstream `dsh-deep-ptc-mode` package. See [README.en.md](README.en.md) for the fusion design and [NOTICE.md](NOTICE.md) for attribution.
+This repository's desktop/web bundle is **`dsh-deep-ptc-stack@2.9.8`**, with preset id `deep-ptc-stack`. It fuses upstream Deep PTC 2.9.8 with the 29 Stack loop skills; it is not the public upstream `dsh-deep-ptc-mode` package. See [README.en.md](README.en.md) for the fusion design and [NOTICE.md](NOTICE.md) for attribution.
 
 Deep PTC extends the official DeepSeek Harness PTC preset with task confirmation, interactive cards and multi-agent collaboration. Review goals, constraints and acceptance checks before work starts. Steer, pause or cancel a task and inspect the evidence for each check. Deep Group supports collaboration with Codex, Claude Code and Antigravity.
 
 [Install or upgrade](#install-or-upgrade) · [Changelog](CHANGELOG.md) · [Test report](TEST_REPORT.md) · [Compatibility](COMPATIBILITY.md) · [TUI guide](tui/README.md)
 
-## Using 2.9.1
+**New in 2.9.5** [Choose a team leader, rate members, approve consultations and share temporary cards](docs/deep-group-team.md). Set ratings and relative costs under Deep PTC settings → Deep Group, then appoint an awake member from chat or Team progress. The leader can work alone on simple tasks.
 
-**Requirements** — Use a DSH RC build starting at `0.3.0-rc.1` with Node.js `^24.22.3 || >=26.13.1`. The desktop/web bundle in this repository is `dsh-deep-ptc-stack@2.9.1`. The separate `dsh-deep-ptc-tui@2.9.1-tui` package depends on that matching core; see the install notes below. Enable only one entry point per profile.
+**Updated in 2.9.8** Upstream fixes keep “Continue in DSH” on the right conversation without repeated-focus flicker, make multi-question desktop notices navigable and submit correctly, and prevent settled card drafts from being restored.
+
+## Using 2.9.8
+
+**Requirements** — Use a DSH RC build starting at `0.3.0-rc.1` with Node.js `^24.22.3 || >=26.13.1`. This repository's desktop/web bundle is `dsh-deep-ptc-stack@2.9.8`; the matching local TUI source is `dsh-deep-ptc-tui@2.9.8-tui` and depends on that Stack package. Enable only one entry point per profile.
 
 - **Confirm decisions.** Typing in chat locks outstanding cards as unanswered. Even if you type “choose B”, submit your choice on the reissued card. Old notifications cannot answer a new revision.
 - **Control work.** Expand the task bar for progress and evidence. Pause until you resume, or select Cancel task and confirm on the adjustment card. Existing changes remain. Stop external jobs separately. A new task version requires fresh approval for unattended work.
@@ -449,7 +453,8 @@ The model posts cards in the chat transcript with the `ui_card` tool. Cards are 
 - **Interactive blocks**: `choice` (single or multiple, with a preselected recommendation) and `field` (time, date or number).
 - **Interactive displays** use an `explorer` with tabs or a discrete slider. Users can filter and sort its tables locally. Browsing does not submit a decision or wake the model.
 - **Layout** pairs consecutive display cards by default. Below 580 px of available card space they stack. A trailing unpaired card, a decision or an explicit full-width card gets its own row. Explicit legacy triples remain supported.
-- **Buttons**: `run` really runs on the host (deletes scheduled tasks, or runs one command in **your selected execution environment**); `reply` sends the user's choice to the model as their next message; a button can do both. Every button settles the card and shows the outcome, so a pressed button cannot be pressed again; when the action is needed again, the model posts a new card (`keep` is deprecated and ignored).
+- **Buttons** use `actions` even for a single choice. A button can use `run` to delete scheduled tasks or run a command in the selected environment, `reply` to send the choice to the model, or both. Each click settles the card. Repeating an action requires a new card.
+- **Host availability**. If the model anticipates having to close or restart the DSH host running this chat, the task card requests changes and disables confirmation. Revise the scope and confirm a fresh card. Independent test hosts are unaffected.
 - **Safety**: `{name}` placeholders in a command are filled only from times, dates, numbers and option values the card declared, so free text never reaches a shell; the server validates them again. Destructive buttons use the `danger` style.
 - **Model input** includes a server-generated `[Deep PTC result]` receipt for submitted decisions. A typed interruption locks pending revisions as unanswered. Confirm on the replacement card. Cancelling an idle task records its result in the next model input without restarting work.
 - **Design**: display, question, task and project cards share one shell (icon, kicker, title, status pill, footer), coloured by family: blue questions, green tasks, orange project cards. It follows the host's light and dark themes; the chart palette is validated for colour-vision deficiency and every value is printed, so colour never carries meaning alone. Interactive cards appear as soon as they are requested and all pending ones can be answered at once.
@@ -677,14 +682,14 @@ A prompt changes the model's working tendency, not the real token limit or billi
 
 ## Install or upgrade
 
-For the supported Node and DSH versions see the 2.9.1 requirements above. As of this source snapshot, `dsh-deep-ptc-stack@2.9.1` is not published to the public npm registry, so the registry package specifier is not yet installable. For local testing, install this checkout or a packed archive:
+For supported Node and DSH versions see the 2.9.8 requirements above. This Stack fork is distinct from the public `dsh-deep-ptc-mode@2.9.8` package. As of 2026-12-16, `dsh-deep-ptc-stack@2.9.8` is not available from the public npm registry; install this fork from a local checkout or archive:
 
 ```js
-plugin_manager({ action: "install_bundle", target: "C:\\path\\to\\dsh-deep-ptc-stack" })
-// Or target: "C:\\path\\to\\dsh-deep-ptc-stack-2.9.1.tgz"
+plugin_manager({ action: "install_bundle", target: "C:\path\to\dsh-deep-ptc-stack" })
+// Or target: "C:\path\to\dsh-deep-ptc-stack-2.9.8.tgz"
 ```
 
-The companion TUI package depends on `dsh-deep-ptc-stack@2.9.1`; registry installation of that package also requires the stack bundle to be published. Registry-based update prompts require installing the package from npm under its own package name.
+The companion TUI package depends on `dsh-deep-ptc-stack@2.9.8`; registry installation of that package also requires the stack bundle to be published. Registry-based update prompts require installing the package from npm under its own package name.
 
 Installing the same bundle updates it. Upgrading from the persona-only release requires a Host plugin reload; reopen the app if the settings card has not appeared. Installation does not change the default mode for unrelated new sessions.
 

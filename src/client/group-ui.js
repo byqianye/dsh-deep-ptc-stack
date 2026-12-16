@@ -1,4 +1,5 @@
 import { createGroupStore } from './group-store.js';
+import { createCardDrafts } from './card-drafts.js';
 import { createGroupCards } from './group-cards.js';
 import { createGroupHeader } from './group-header.js';
 import { createTeamView } from './team-view.js';
@@ -11,7 +12,7 @@ import { createTeamView } from './team-view.js';
 //     next to 对话 / 轨迹 / 统计 / 特点卡片, letting the user chat directly with each awakened CLI
 //     while displaying live streamed replies, tool badges, and inline Deep Group cards.
 
-export function createGroupUi({ React, h, ReactDOM, tf, projectionValue, useFeatures, openTab }) {
+export function createGroupUi({ React, h, ReactDOM, tf, projectionValue, useFeatures, openTab, drafts = createCardDrafts({ React }) }) {
   const GROUP_COMMAND = 'deep-ptc-group';
   const CLI_IDS = ['codex', 'claude', 'antigravity'];
   const DEFAULT_PERMISSION_ID = { codex: 'auto-review', claude: 'auto', antigravity: 'auto' };
@@ -54,7 +55,7 @@ export function createGroupUi({ React, h, ReactDOM, tf, projectionValue, useFeat
     React, projectionValue, CLI_IDS,
   });
   const { GroupCardItem, memberName } = createGroupCards({
-    React, h, tf, MEMBER_NAME, postAction,
+    React, h, tf, MEMBER_NAME, postAction, drafts,
   });
   const { DeepGroupHeaderButton } = createGroupHeader({
     React, h, ReactDOM, tf, projectionValue, useFeatures, openTab, CLI_IDS, MEMBER_NAME, MEMBER_TAB_KEY,
@@ -136,17 +137,19 @@ export function createGroupUi({ React, h, ReactDOM, tf, projectionValue, useFeat
   }
 
   // Dedicated chat view for an awakened CLI (`Codex 对话`, `Claude 对话`, `Antigravity 对话`).
-  function GroupChatView({ member, sessionId, useProjection, t }) {
+  function GroupChatView({ member, sessionId, useProjection, t, taskDock }) {
     const { state } = useGroupState(sessionId, useProjection);
     const [draft, setDraftState] = React.useState(() => STORE.getDraft(sessionId, member));
     const [sending, setSending] = React.useState(false);
+    const [approvedVersion, continueTask] = React.useState(null);
     const [configuring, setConfiguring] = React.useState(false);
     const [error, setError] = React.useState('');
-    const [cardFormOpen, setCardFormOpen] = React.useState(false);
-    const [cardKind, setCardKind] = React.useState('reminder');
-    const [cardTo, setCardTo] = React.useState('dsh');
-    const [cardTitle, setCardTitle] = React.useState('');
-    const [cardSummary, setCardSummary] = React.useState('');
+    const composeKey = drafts.key(sessionId, 'group-compose', member, state.contextEpoch);
+    const [cardFormOpen, setCardFormOpen] = drafts.useField(composeKey, 'open', false);
+    const [cardKind, setCardKind] = drafts.useField(composeKey, 'kind', 'reminder');
+    const [cardTo, setCardTo] = drafts.useField(composeKey, 'to', 'dsh');
+    const [cardTitle, setCardTitle] = drafts.useField(composeKey, 'title', '');
+    const [cardSummary, setCardSummary] = drafts.useField(composeKey, 'summary', '');
     const [openMenu, setOpenMenu] = React.useState(''); // '' | 'perm' | 'model'
     const [menuStyle, setMenuStyle] = React.useState(undefined);
     const listRef = React.useRef(null);
@@ -178,7 +181,9 @@ export function createGroupUi({ React, h, ReactDOM, tf, projectionValue, useFeat
     const stream = state.streams?.[member];
     const running = memberState.status === 'running' || memberState.processRunning === true || Boolean(stream) || sending;
     const steering = member === 'codex' && Boolean(stream?.id);
-    const canSend = !localBlocked && !sending && (steering || (!running && !configuring && !loadingCatalog && !catalog?.permissionBlocked));
+    const activeVersion = state.team?.task?.status === 'confirmed' && state.team?.execution?.state === 'ready' ? state.team.task.version : null;
+    React.useEffect(() => { continueTask(null); }, [sessionId, member, activeVersion]);
+    const canSend = !localBlocked && !sending && !isPaused && (steering || (!running && !configuring && !loadingCatalog && !catalog?.permissionBlocked));
     const uiSettings = resolveUiSettings(member, memberState, catalog, t);
     const workspacePath = typeof state.workspace === 'string' ? state.workspace : '';
     const workspaceName = workspaceFolderName(workspacePath);
@@ -243,6 +248,7 @@ export function createGroupUi({ React, h, ReactDOM, tf, projectionValue, useFeat
       if (!text || !canSend) return;
       setError('');
       setSending(true);
+      continueTask(null);
       setDraft('');
       try {
         await postAction(sessionId, steering ? {
@@ -251,6 +257,7 @@ export function createGroupUi({ React, h, ReactDOM, tf, projectionValue, useFeat
           op: 'send',
           member,
           text,
+          ...(activeVersion && approvedVersion === activeVersion ? { taskVersion: activeVersion } : {}),
           model: uiSettings.model,
           effort: uiSettings.effort,
           permission: uiSettings.permission,
@@ -306,15 +313,13 @@ export function createGroupUi({ React, h, ReactDOM, tf, projectionValue, useFeat
             summary: cardSummary.trim(),
           });
         }
-        setCardTitle('');
-        setCardSummary('');
-        setCardFormOpen(false);
+        drafts.clear(composeKey);
       } catch (err) {
         setError(String(err?.message ?? err));
       }
     }
 
-    const peerTargets = ['dsh', ...CLI_IDS.filter(id => id !== member), 'all'];
+    const peerTargets = ['dsh', ...CLI_IDS.filter(id => id !== member && state.members?.[id]?.awake), 'all'];
     const displayModelLabel = uiSettings.modelLabel || (loadingCatalog ? t('groupModelLoading') : t('groupModelFallback'));
     const portalOrInline = node => (node && typeof document !== 'undefined' && typeof ReactDOM?.createPortal === 'function')
       ? ReactDOM.createPortal(node, document.body)
@@ -435,6 +440,8 @@ export function createGroupUi({ React, h, ReactDOM, tf, projectionValue, useFeat
           h('button', { type: 'button', className: 'dpt-btn', disabled: running, onClick: () => { void clear(); } }, t('groupClear')),
           h('button', { type: 'button', className: 'dpt-btn', onClick: () => { void sleep(); } }, t('groupSleep')))),
 
+      h(Leadership, { key: member + sessionId, team: state?.team, member, sessionId, t }),
+      taskDock?.({ sessionId, useProjection, t }),
       localBlocked ? h('div', { className: 'dpt-dg-banner', role: 'status', 'data-dpt-group-remote-banner': '' },
         wsInfo.kind === 'remote' ? tf(t, 'groupRemoteBlocked', { host: wsInfo.host || 'remote' }) : (wsInfo.reason || t('groupWorkspaceUnknown'))) : null,
       isPaused ? h('div', { className: 'dpt-dg-banner', role: 'status', 'data-dpt-group-paused-banner': '' },
@@ -455,7 +462,7 @@ export function createGroupUi({ React, h, ReactDOM, tf, projectionValue, useFeat
         h('textarea', { className: 'dpt-dg-textarea', rows: 2, value: cardSummary, placeholder: t('groupCardBodyPlaceholder'), onChange: e => setCardSummary(e.target.value) }),
         h('div', { className: 'dpt-dg-actions' },
           h('button', { type: 'submit', className: 'dpt-btn dpt-btn-primary' }, t('projectSend')),
-          h('button', { type: 'button', className: 'dpt-btn', onClick: () => setCardFormOpen(false) }, t('projectCancel')))) : null,
+          h('button', { type: 'button', className: 'dpt-btn', onClick: () => drafts.clear(composeKey) }, t('projectCancel')))) : null,
 
       h('div', { ref: listRef, className: 'dpt-dg-messages' },
         h('div', { className: 'dpt-dg-thread' },
@@ -493,6 +500,10 @@ export function createGroupUi({ React, h, ReactDOM, tf, projectionValue, useFeat
         : null,
 
       h('div', { className: 'dpt-dg-composer-wrap' },
+        activeVersion && !steering ? h('label', { className: 'dpt-lead-row' },
+          h('input', { type: 'checkbox', checked: approvedVersion === activeVersion,
+            onChange: e => continueTask(e.target.checked ? activeVersion : null) }),
+          t('teamContinueTask') + ' v' + activeVersion) : null,
         h('div', { className: 'dpt-dg-composer' },
           h('textarea', {
             className: 'dpt-dg-composer-input',
@@ -554,7 +565,7 @@ export function createGroupUi({ React, h, ReactDOM, tf, projectionValue, useFeat
               (!running || steering) && h('button', { type: 'button', className: 'dpt-btn dpt-btn-primary dpt-dg-send-btn', disabled: !canSend || !draft.trim(), onClick: () => { void send(); } }, t(steering ? 'groupSteer' : 'projectSend')))))));
   }
 
-  const { TeamProgressView } = createTeamView({ React, h, tf, useGroupState, MEMBER_NAME });
+  const { TeamProgressView, Leadership } = createTeamView({ React, h, tf, useGroupState, MEMBER_NAME, drafts });
 
   return {
     TeamProgressView,
