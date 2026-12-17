@@ -3,6 +3,8 @@ export function createNoticeOpen() {
   // ordinary UI navigation. Only the desktop main document listens: a remote browser must not jump.
   function localPage() {
     try {
+      const frame = globalThis.window;
+      if (!frame || frame !== frame.top) return false;
       const page = globalThis.location;
       // Older desktop builds and local web builds use a loopback HTTP page.
       if (page?.hostname === 'localhost' || page?.hostname === '127.0.0.1' || page?.hostname === '::1') return true;

@@ -61,12 +61,15 @@ test('the notice route is exact, GET-only and attaches the stream', () => {
 test('the client bridge opens the requested conversation once and closes with the plugin', () => {
   const originalEventSource = globalThis.EventSource;
   const originalLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   class FakeEventSource {
     static last;
     constructor(url) { this.url = url; this.onmessage = undefined; this.closed = false; FakeEventSource.last = this; }
     close() { this.closed = true; }
   }
   globalThis.EventSource = FakeEventSource;
+  const mainFrame = {}; mainFrame.top = mainFrame;
+  Object.defineProperty(globalThis, 'window', { value: mainFrame, configurable: true });
   Object.defineProperty(globalThis, 'location', { value: { hostname: '127.0.0.1' }, configurable: true });
   try {
     const effects = [];
@@ -93,12 +96,14 @@ test('the client bridge opens the requested conversation once and closes with th
   } finally {
     if (originalEventSource === undefined) delete globalThis.EventSource; else globalThis.EventSource = originalEventSource;
     if (originalLocation === undefined) delete globalThis.location; else Object.defineProperty(globalThis, 'location', originalLocation);
+    if (originalWindow === undefined) delete globalThis.window; else Object.defineProperty(globalThis, 'window', originalWindow);
   }
 });
 
 test('the DSH Desktop main document is allowed by its real product API, not its hostname alone', () => {
   const originalEventSource = globalThis.EventSource;
   const originalLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
   const originalDesktop = Object.getOwnPropertyDescriptor(globalThis, 'dshDesktop');
   class FakeEventSource {
     static last;
@@ -106,9 +111,11 @@ test('the DSH Desktop main document is allowed by its real product API, not its 
     close() { this.closed = true; }
   }
   const productApi = { protocolVersion: 1, fileActions: { save() {} } };
-  function probe({ protocol = 'https:', hostname, desktop, notifyHost = 'native' }) {
+  function probe({ protocol = 'https:', hostname, desktop, notifyHost = 'native', iframe = false }) {
     FakeEventSource.last = undefined;
     globalThis.location = { protocol, hostname };
+    const frame = {}; frame.top = iframe ? {} : frame;
+    Object.defineProperty(globalThis, 'window', { value: frame, configurable: true });
     if (desktop === undefined) delete globalThis.dshDesktop;
     else globalThis.dshDesktop = desktop;
     const opened = [];
@@ -138,9 +145,14 @@ test('the DSH Desktop main document is allowed by its real product API, not its 
       'a remote page cannot copy the desktop hostname and receive navigation');
     assert.equal(probe({ protocol: 'dsh-app:', hostname: 'app', desktop: productApi, notifyHost: 'client' }).source, undefined,
       'a client without native notices does not connect');
+    assert.equal(probe({ protocol: 'http:', hostname: 'localhost', iframe: true }).source, undefined,
+      'a loopback iframe does not inherit the main document listener');
+    assert.ok(probe({ protocol: 'http:', hostname: 'localhost' }).source,
+      'a top-level loopback page remains supported');
   } finally {
     if (originalEventSource === undefined) delete globalThis.EventSource; else globalThis.EventSource = originalEventSource;
     if (originalLocation === undefined) delete globalThis.location; else Object.defineProperty(globalThis, 'location', originalLocation);
+    if (originalWindow === undefined) delete globalThis.window; else Object.defineProperty(globalThis, 'window', originalWindow);
     if (originalDesktop === undefined) delete globalThis.dshDesktop; else Object.defineProperty(globalThis, 'dshDesktop', originalDesktop);
   }
 });
