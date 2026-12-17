@@ -496,6 +496,32 @@ test('a successful card submit stays locked while the ledger projection has not 
   } finally { await act(async () => view.unmount()); }
 });
 
+test('the submit lock survives a conversation switch and remount until the projection confirms it', async () => {
+  const f = fixture();
+  const question = { id: 'remount-slow', kind: 'question', title: 'Remount slow projection', phase: 'open',
+    questions: [{ id: 'q', type: 'text', prompt: 'Why?', recommended: 'preset text' }] };
+  let view = await render(f, [question]);
+  await act(async () => view.root.findByType('textarea').props.onChange({ target: { value: 'sent answer' } }));
+  await act(async () => view.root.findByType('form').props.onSubmit({ preventDefault() {} }));
+  await act(async () => view.unmount());
+
+  view = await render(f, [question], f.live.slot.inject('session-B'));
+  await act(async () => view.unmount());
+  view = await render(f, [question]);
+  assert.equal(view.root.findByType('textarea').props.disabled, true, 'the stale projection remains locked after returning to the conversation');
+  assert.equal(f.calls.length, 1, 'remounting does not resubmit the accepted action');
+
+  const settled = { ...question, phase: 'answered', result: { answers: { q: 'sent answer' } } };
+  await act(async () => view.update(React.createElement(f.live.render, { ...f.live.slot.inject('session-A'), node: { data: { anchor: '1' } },
+    turn: { turn: 1 }, useProjection: key => key === 'deepPtcCards' ? stateOf([settled]) : undefined })));
+  await act(async () => view.unmount());
+  view = await render(f, [question]);
+  try {
+    assert.equal(view.root.findByType('textarea').props.disabled, false, 'the confirmed projection releases the old revision lock');
+    assert.equal(f.calls.length, 1);
+  } finally { await act(async () => view.unmount()); }
+});
+
 test('a settled projection clears drafts outside the rendered anchor', async () => {
   const f = fixture();
   const open = { id: 'outside', kind: 'question', title: 'Outside this anchor', phase: 'open',
@@ -531,5 +557,10 @@ test('a successful waiting-dock submit stays locked while the ledger projection 
     await act(async () => dock.root.findByType('form').props.onSubmit({ preventDefault() {} }));
     assert.equal(f.calls.length, 1);
     assert.equal(field().props.disabled, true);
+    await act(async () => dock.unmount());
+    await act(async () => { dock = Renderer.create(React.createElement(f.dock.render, { ...f.dock.slot.inject('session-A'),
+      useProjection: key => key === 'deepPtcCards' ? stateOf([question]) : undefined })); });
+    assert.equal(dock.root.findByType('textarea').props.disabled, true, 'the dock stays locked after unmount and remount');
+    assert.equal(f.calls.length, 1);
   } finally { await act(async () => dock.unmount()); }
 });

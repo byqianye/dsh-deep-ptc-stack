@@ -182,10 +182,18 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
   async function runCardCommand(child, sessionId, payload, via = 'chat') {
     const execute = child.remote?.commands?.execute;
     if (typeof execute !== 'function') return Promise.resolve({ ok: false, error: { message: 'unavailable' } });
-    const result = await execute(sessionId, `/${CARD_COMMAND_NAME} ` + JSON.stringify({ ...payload, sessionId, via, codedReceipt: true }), []);
-    const outcome = result?.value?.result ?? result?.value;
-    if (result?.ok && outcome?.kind !== 'error') cardDrafts.clear(cardDrafts.ledgerKey(sessionId, payload));
-    return result;
+    const draftKey = cardDrafts.ledgerKey(sessionId, payload);
+    if (!cardDrafts.startPending(draftKey, sessionId)) return { ok: false, error: { message: 'This card action is already in progress.' } };
+    try {
+      const result = await execute(sessionId, `/${CARD_COMMAND_NAME} ` + JSON.stringify({ ...payload, sessionId, via, codedReceipt: true }), []);
+      const outcome = result?.value?.result ?? result?.value;
+      if (result?.ok && outcome?.kind !== 'error') cardDrafts.clear(draftKey);
+      else cardDrafts.finishPending(draftKey);
+      return result;
+    } catch (error) {
+      cardDrafts.finishPending(draftKey);
+      throw error;
+    }
   }
 
   // @client notices
@@ -218,7 +226,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
     useFeatures, FEATURE_OF_KIND, TaskConfirmCard, TaskAdjustCard, SleepConfirmCard, cardDrafts });
 
   // @client waiting-dock
-  const { WaitingDock } = createWaitingDock({ React, h, tf, commandError, projectionValue, useFeatures, waitingVersions, CardVersion, cardDrafts });
+  const { WaitingDock } = createWaitingDock({ h, tf, projectionValue, useFeatures, waitingVersions, CardVersion, cardDrafts });
 
   // ---------------------------------------------------------------------------------------------
   // Settings switches for the two card features, and the 特点卡片 (project cards) view.

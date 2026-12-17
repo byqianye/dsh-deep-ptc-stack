@@ -521,7 +521,6 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
     const versionKey = version => cardDrafts.ledgerKey(sessionId, version) ?? `${version.id}:${version.rev}`;
     const state = useProjection('deepPtcCards');
     const features = useFeatures(form);
-    const [busy, setBusy] = React.useState(() => new Set());
     const versions = state?.versions ?? [];
     const latest = latestVersions(state);
     const here = versions.filter(version => String(version.anchor ?? version.rev) === anchor && shown(features, version));
@@ -532,43 +531,30 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
     const keys = mine.filter(version => needsDecision(version) && !archivedFor(version))
       .map(version => 'card:' + version.id + ':' + version.rev);
     const ref = useCardReceipts(sessionId, typeof run === 'function' ? keys : []);
-    const markPending = (id, pending) => setBusy(current => {
-      if (current.has(id) === pending) return current;
-      const next = new Set(current);
-      if (pending) next.add(id); else next.delete(id);
-      return next;
-    });
     React.useEffect(() => {
+      if (!state) return;
       for (const version of versions) if (archivedFor(version)) cardDrafts.clear(cardDrafts.ledgerKey(sessionId, version));
-    }, [sessionId, state]);
-    React.useEffect(() => {
-      const active = new Set(versions.filter(version => !archivedFor(version)).map(versionKey));
-      setBusy(current => {
-        if (!current.size) return current;
-        const next = new Set([...current].filter(id => active.has(id)));
-        return next.size === current.size ? current : next;
-      });
+      const active = new Set(versions.filter(version => needsDecision(version) && !archivedFor(version)).map(versionKey));
+      cardDrafts.reconcilePending(sessionId, active);
     }, [sessionId, state]);
     if (!mine.length) return null;
     const guarded = version => async (action, extra) => {
-      const pendingKey = versionKey(version);
-      markPending(pendingKey, true);
-      let result;
-      try { result = await run(version.id, action, { rev: version.rev, ...extra }); } catch (error) { result = { ok: false, error }; }
-      // A successful command stays locked until the ledger projection removes this revision.
-      // A rejected command unlocks the inputs so the draft can be corrected and retried.
-      if (commandError(result, t) !== undefined) markPending(pendingKey, false);
-      return result;
+      try { return await run(version.id, action, { rev: version.rev, ...extra }); }
+      catch (error) { return { ok: false, error }; }
     };
     const sizes = layoutSizes(mine.filter(version => version.phase !== 'dismissed'));
     return h('section', { ref, className: 'dpt-cards', 'aria-label': t('cardLabel') },
       ...mine.map(version => {
         const archived = archivedFor(version);
         if (version.phase === 'dismissed') return h(ClosedStub, { key: versionKey(version), card: version, t });
-        const props = { key: versionKey(version), draftKey: archived ? undefined : cardDrafts.ledgerKey(sessionId, version),
-          card: version, size: sizes.get(version), archived, pending: busy.has(versionKey(version)), t, run: guarded(version) };
-        return h(viewOf(version), props);
+        return h(PendingCard, { key: versionKey(version), sessionId, version, size: sizes.get(version), archived, t, run: guarded(version) });
       }));
+  }
+
+  function PendingCard({ sessionId, version, size, archived, t, run }) {
+    const draftKey = cardDrafts.ledgerKey(sessionId, version);
+    const pending = cardDrafts.usePending(draftKey);
+    return h(viewOf(version), { draftKey: archived ? undefined : draftKey, card: version, size, archived, pending, t, run });
   }
 
   /** The cards that wait for the user now, newest versions only, oldest first (waiting() on the server). */
@@ -577,8 +563,8 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
   }
 
   /** One version, live, outside its place in the chat (the waiting dock). */
-  function CardVersion({ version, sessionId, run, pending, t }) {
-    return h(viewOf(version), { draftKey: cardDrafts.ledgerKey(sessionId, version), card: version, size: 'full', archived: undefined, pending, t, run });
+  function CardVersion({ version, sessionId, run, t }) {
+    return h(PendingCard, { version, sessionId, run, t, size: 'full' });
   }
 
   return { ConversationCards, DecisionCard, layoutSizes, waitingVersions, CardVersion };
