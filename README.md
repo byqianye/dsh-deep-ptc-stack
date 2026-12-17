@@ -4,6 +4,8 @@
 
 This repository's desktop/web bundle is **`dsh-deep-ptc-stack@2.9.8`**, with preset id `deep-ptc-stack`. It fuses upstream Deep PTC 2.9.8 with the 29 Stack loop skills; it is not the public upstream `dsh-deep-ptc-mode` package. See [README.en.md](README.en.md) for the fusion design and [NOTICE.md](NOTICE.md) for attribution.
 
+**Upstream check (December 17, 2026).** This checkout matches the latest `dsh-deep-ptc-mode` tag, `2.9.8`, and the latest `dsh-stack` tag, `0.3.5`. The fused `dsh-deep-ptc-stack@2.9.8` is not published on npm. The public `dsh-deep-ptc-tui@2.9.8-tui` package is the upstream TUI build and depends on `dsh-deep-ptc-mode@2.9.8`; use this checkout's `tui/` source for the Stack integration.
+
 Deep PTC extends the official DeepSeek Harness PTC preset with task confirmation, interactive cards and multi-agent collaboration. Review goals, constraints and acceptance checks before work starts. Steer, pause or cancel a task and inspect the evidence for each check. Deep Group supports collaboration with Codex, Claude Code and Antigravity.
 
 [Install or upgrade](#install-or-upgrade) · [Changelog](CHANGELOG.md) · [Test report](TEST_REPORT.md) · [Compatibility](COMPATIBILITY.md) · [TUI guide](tui/README.md)
@@ -682,14 +684,14 @@ A prompt changes the model's working tendency, not the real token limit or billi
 
 ## Install or upgrade
 
-For supported Node and DSH versions see the 2.9.8 requirements above. This Stack fork is distinct from the public `dsh-deep-ptc-mode@2.9.8` package. As of 2026-12-16, `dsh-deep-ptc-stack@2.9.8` is not available from the public npm registry; install this fork from a local checkout or archive:
+For supported Node and DSH versions see the 2.9.8 requirements above. This Stack fork is distinct from the public `dsh-deep-ptc-mode@2.9.8` package. As of 2026-12-17, `dsh-deep-ptc-stack@2.9.8` is not available from the public npm registry; install this fork from a local checkout or archive:
 
 ```js
 plugin_manager({ action: "install_bundle", target: "C:\path\to\dsh-deep-ptc-stack" })
 // Or target: "C:\path\to\dsh-deep-ptc-stack-2.9.8.tgz"
 ```
 
-The companion TUI package depends on `dsh-deep-ptc-stack@2.9.8`; registry installation of that package also requires the stack bundle to be published. Registry-based update prompts require installing the package from npm under its own package name.
+The local companion TUI source in `tui/` depends on `dsh-deep-ptc-stack@2.9.8`. The public `dsh-deep-ptc-tui@2.9.8-tui` package depends on the upstream `dsh-deep-ptc-mode@2.9.8` and does not contain this Stack integration. Registry installation of this fork's TUI requires publishing the Stack bundle under its own package name. Registry-based update prompts require installing the package from npm under its own package name.
 
 Installing the same bundle updates it. Upgrading from the persona-only release requires a Host plugin reload; reopen the app if the settings card has not appeared. Installation does not change the default mode for unrelated new sessions.
 

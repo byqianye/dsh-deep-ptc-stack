@@ -35,9 +35,9 @@ All three are MIT. This package's own changes ship under the same license. The p
 list, the verbatim parts, why this is not a GitHub fork, and how to sync a new upstream version
 live in **[NOTICE.md](NOTICE.md)**.
 
-### Version status (at 2.9.8)
+### Version status (2.9.8, checked December 17, 2026)
 
-The skeleton and `st-*` skills match dsh-deep-ptc-mode **2.9.8** and dsh-stack **0.3.5**;
+The upstream tags were checked on December 17, 2026. The skeleton and `st-*` skills match the latest `dsh-deep-ptc-mode` tag, **2.9.8**, and latest `dsh-stack` tag, **0.3.5**;
 **nothing is behind**. Everything upstream shipped after 2.6.5 is merged:
 
 | Upstream | What it adds | Status |
@@ -68,7 +68,7 @@ capability that is hardest to replace.
 
 ## Install
 
-As of this source snapshot, this package is **not published to the public npm registry**:
+As of December 17, 2026, this package is **not published to the public npm registry**:
 `dsh-deep-ptc-stack@2.9.8` is not yet resolvable there. These are the two local testing paths:
 
 ```bash
@@ -80,6 +80,8 @@ plugin_manager({ action: "install_bundle", target: "/path/to/dsh-deep-ptc-stack-
 ```
 
 Before packing, run `npm run prepublish:check` explicitly. `npm pack` runs the `prepack` lifecycle (`npm run check` and the full test suite); the publishing audit is a separate check.
+
+The public `dsh-deep-ptc-tui@2.9.8-tui` package depends on upstream `dsh-deep-ptc-mode@2.9.8` and does not contain this repository's Stack integration. The matching TUI source in this checkout depends on `dsh-deep-ptc-stack@2.9.8`; build it from this checkout until the Stack bundle is published under its own package name.
 
 After installing, **create a new empty session** and pick “深度PTC模式 (Stack)” in the selector.
 Sessions already running keep the composition they started with; they do not switch.

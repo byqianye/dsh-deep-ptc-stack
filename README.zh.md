@@ -4,6 +4,8 @@
 
 本仓库的桌面/网页 bundle 是 **`dsh-deep-ptc-stack@2.9.8`**，预设 ID 为 `deep-ptc-stack`。它融合了上游 Deep PTC 2.9.8 运行时与 DeepSeek Stack 的 29 个循环技能；它不是公共上游 `dsh-deep-ptc-mode` 包。融合设计见 [README.en.md](README.en.md)，来源与许可见 [NOTICE.md](NOTICE.md)。
 
+**上游核验（2026 年 12 月 17 日）。** 当前代码与 `dsh-deep-ptc-mode` 最新标签 `2.9.8` 及 `dsh-stack` 最新标签 `0.3.5` 一致。融合包 `dsh-deep-ptc-stack@2.9.8` 尚未发布到 npm。公共 `dsh-deep-ptc-tui@2.9.8-tui` 是上游 TUI 构建，依赖 `dsh-deep-ptc-mode@2.9.8`；需要 Stack 融合功能时，应使用本仓库 `tui/` 下的源码。
+
 Deep PTC 在 DeepSeek Harness 官方 PTC 预设上增加任务确认、交互卡片和多代理协作。先核对目标、约束和验收条件，执行中可插话、暂停或取消，交付时逐项查看证据。Deep Group 支持与 Codex、Claude Code 和 Antigravity 协作。
 
 [安装与升级](#安装和升级) · [更新日志](CHANGELOG.md) · [测试报告](TEST_REPORT.md) · [兼容性](COMPATIBILITY.md) · [终端版说明](tui/README.md)
@@ -682,14 +684,14 @@ Deep PTC 可以把其他插件提供的能力接进同一项任务：用 **DrawA
 
 ## 安装和升级
 
-运行环境请遵照本文开头的 2.9.8 版本要求。本 Stack fork 与公共上游 `dsh-deep-ptc-mode@2.9.8` 是不同的包。截至 2026-12-16，`dsh-deep-ptc-stack@2.9.8` 未发布到公共 npm；请从本地 checkout 或归档安装：
+运行环境请遵照本文开头的 2.9.8 版本要求。本 Stack fork 与公共上游 `dsh-deep-ptc-mode@2.9.8` 是不同的包。截至 2026-12-17，`dsh-deep-ptc-stack@2.9.8` 未发布到公共 npm；请从本地 checkout 或归档安装：
 
 ```js
 plugin_manager({ action: "install_bundle", target: "C:\path\to\dsh-deep-ptc-stack" })
 // 或 target: "C:\path\to\dsh-deep-ptc-stack-2.9.8.tgz"
 ```
 
-配套 TUI 包依赖 `dsh-deep-ptc-stack@2.9.1`，因此从 registry 安装 TUI 也要等核心包发布。registry 更新提示只适用于按自身包名从 npm 安装的 bundle。
+本仓库 `tui/` 下的配套 TUI 源码依赖 `dsh-deep-ptc-stack@2.9.8`。公共 `dsh-deep-ptc-tui@2.9.8-tui` 则依赖上游 `dsh-deep-ptc-mode@2.9.8`，不含本 fork 的 Stack 融合改动。要安装本 fork 的 TUI 版本，需从本仓库源码构建；将它发布到 registry 还需要先按自身包名发布 Stack bundle。registry 更新提示只适用于按自身包名从 npm 安装的 bundle。
 
 已有旧版时，安装同一个 bundle 即更新。从旧版升级后，如设置卡片未出现，可重新加载宿主插件或重启应用。安装不会将其他新任务的默认模式改为深度 PTC。
 
