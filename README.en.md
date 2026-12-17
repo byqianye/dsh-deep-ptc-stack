@@ -7,17 +7,18 @@ Fuses the **runtime derivation engine** of
 
 - Preset id: `deep-ptc-stack`
 - Display name: `深度PTC模式 (Stack)` — the `(Stack)` suffix is a co-existence marker, see below
-- Skeleton: deep-ptc's **derived-at-runtime** engine, currently aligned with upstream **2.9.1**;
+- Skeleton: deep-ptc's **derived-at-runtime** engine, currently aligned with upstream **2.9.8**;
   the host upgrades, the preset follows
 - Skills: 29 st-* shipped verbatim, **loaded on demand through a router**, never preloaded
 - Side panel: subagents, background jobs, output files and SSH connections, opened from the
   capsule under the composer
 
-> Current version **2.9.1**, aligned with **DSH 0.3.0-rc.1 or later RCs** and Node.js
+> Current version **2.9.8**, aligned with **DSH 0.3.0-rc.1 or later RCs** and Node.js
 > `^24.22.3 || >=26.13.1`. The 29 `st-*` skills remain verbatim; the separate
 > `deep-group-member` skill is shipped for external members. dsh-stack 0.3.5 contributed no
 > runtime or skill-body changes beyond its host-verification scripts, which are not copied into
-> this fusion package. Details in NOTICE.md and CHANGELOG.md.
+> this fusion package. The 2.9.8 bundle was ported and checked against DSH 0.3.0-rc.3. Details
+> in NOTICE.md and CHANGELOG.md.
 
 ## Upstream
 
@@ -26,7 +27,7 @@ preset id and can be installed alongside `deep-ptc` and `dsh-stack`.
 
 | Upstream | Version adopted here | Newest upstream | Copyright | Role in this package |
 |---|---|---|---|---|
-| [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) | **2.9.1** | 2.9.1 | Copyright (c) 2026 lishize20040802-rgb | **Skeleton**: most of `lib/` — derivation engine, execution environment, tool collaboration layer, reachability guard, conversation cards, project cards, side panel |
+| [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) | **2.9.8** | 2.9.8 | Copyright (c) 2026 lishize20040802-rgb | **Skeleton**: most of `lib/` — derivation engine, execution environment, tool collaboration layer, reachability guard, conversation cards, project cards, side panel |
 | [58fly/dsh-stack](https://github.com/58fly/dsh-stack) | **0.3.5** | 0.3.5 | Copyright (c) 2026 sunjingzhi | The 29 st-* skill bodies under `skills/`, `lib/stack-loop.mjs`, `lib/guard-lifecycle.mjs`, the uninstall guard |
 | [aicodeking/deepseek-stack](https://github.com/aicodeking/deepseek-stack) | original source | — | Copyright (c) 2026 AICodeKing | Where those 29 skill bodies first came from (relayed through dsh-stack) |
 
@@ -34,9 +35,9 @@ All three are MIT. This package's own changes ship under the same license. The p
 list, the verbatim parts, why this is not a GitHub fork, and how to sync a new upstream version
 live in **[NOTICE.md](NOTICE.md)**.
 
-### Version status (at 2.9.1)
+### Version status (at 2.9.8)
 
-The skeleton and `st-*` skills match dsh-deep-ptc-mode **2.9.1** and dsh-stack **0.3.5**;
+The skeleton and `st-*` skills match dsh-deep-ptc-mode **2.9.8** and dsh-stack **0.3.5**;
 **nothing is behind**. Everything upstream shipped after 2.6.5 is merged:
 
 | Upstream | What it adds | Status |
@@ -45,10 +46,11 @@ The skeleton and `st-*` skills match dsh-deep-ptc-mode **2.9.1** and dsh-stack *
 | deep-ptc-mode 2.6.7 | Project-card scope as a line tree; deep sleep and the virtual DSH stop narrating progress | merged |
 | deep-ptc-mode 2.6.8 | File the card before acting; hardened rare missing cards; caps checked | merged |
 | deep-ptc-mode 2.6.9 | Per-conversation creative mode, project cards per workspace, runtime-state audit | merged |
+| deep-ptc-mode 2.9.0–2.9.8 | DSH 0.3 migration, Deep Group, revised task cards, desktop notices and settled-card draft fixes | merged |
 | dsh-stack 0.3.5 | Host verification scripts were updated for asar-based DSH 0.3.0; the 29 shipped skill bodies and stack loop remain unchanged | reviewed |
 
 How to run the next sync: [NOTICE.md](NOTICE.md#上游跟进). Per-item changes and measured results:
-[CHANGELOG.md](CHANGELOG.md), entries 2.9.0 and 2.9.1.
+[CHANGELOG.md](CHANGELOG.md), entries 2.9.0, 2.9.1 and 2.9.8.
 
 ## Why the skeleton is deep-ptc
 
@@ -67,14 +69,14 @@ capability that is hardest to replace.
 ## Install
 
 As of this source snapshot, this package is **not published to the public npm registry**:
-`dsh-deep-ptc-stack@2.9.1` is not yet resolvable there. These are the two local testing paths:
+`dsh-deep-ptc-stack@2.9.8` is not yet resolvable there. These are the two local testing paths:
 
 ```bash
 # A. from a local directory (clone or unpack anywhere)
 plugin_manager({ action: "install_bundle", target: "/path/to/dsh-deep-ptc-stack" })
 
 # B. from a packed tarball (npm pack)
-plugin_manager({ action: "install_bundle", target: "/path/to/dsh-deep-ptc-stack-2.9.1.tgz" })
+plugin_manager({ action: "install_bundle", target: "/path/to/dsh-deep-ptc-stack-2.9.8.tgz" })
 ```
 
 Before packing, run `npm run prepublish:check` explicitly. `npm pack` runs the `prepack` lifecycle (`npm run check` and the full test suite); the publishing audit is a separate check.

@@ -20,6 +20,14 @@ Windows x64 与 WSL Ubuntu，Node.js 24.22.3、npm 11.19.1。上游主包 669 �
 - `check:team-e2e` 全部演练步骤通过，包含配对凭据不落日志、在线状态、交接/验收、重启恢复、撤销和重配；使用脚本化成员决策，不启动商业 CLI 或模型请求。
 - `audit:conflicts` 无冲突；`prepublish:check` 通过，只有 `package-lock.json` 不参与 npm 发布包的提醒。未发布 npm，未完成人工 GUI、真实模型和跨机器商业 CLI 验收。
 
+## 2.9.8 复核后回归验收 · 2026-12-17
+
+Linux x86_64、Node.js 26.15.0，当前安装的 DSH Desktop 为 `0.3.0-rc.3`。`npm run check` 通过；`npm test` 733 项，731 通过、2 跳过、0 失败。新增回归覆盖成功提交后切换会话并重新挂载仍保持锁定，以及通知聚焦只使用提供的所属进程 PID。TUI 14/14、`check:tui`、rc.3 上游预设、26 项 parity、预设身份、冲突审计及 `prepublish:check` 均通过。团队 E2E 全部步骤通过，包含配对成员在线、离线追赶和宿主重启恢复。
+
+本轮在 Linux 上未运行真实 Windows WPF/UIAutomation 弹窗测试或人工桌面 GUI 验收。E2E 使用脚本化成员，不启动商业 CLI 或模型请求；未发布 npm。
+
+**English** — The post-review recheck used Linux x86_64, Node.js 26.15.0 and DSH Desktop 0.3.0-rc.3. `npm run check` passed. `npm test` passed 731 of 733 tests, with two skipped and no failures. The new regressions cover submit-lock persistence across a conversation remount and owner-PID-only notice focus. TUI, rc.3 preset verification, 26-tool parity, preset identity, conflict audit, prepublish check and every team E2E step passed. The Windows WPF/UIAutomation smoke test and manual desktop GUI acceptance were not run on Linux. The E2E used scripted peers and made no model or commercial CLI requests. No npm release was made.
+
 
 ## Stack fork 2.9.1 预移植基线 · 2026-12-14
 
