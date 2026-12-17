@@ -18,7 +18,9 @@ import { connect } from '../lib/creative/virtual-client.mjs';
 
 const src = path.resolve(import.meta.dirname, '..');
 assert.ok(process.env.PTC_RUNTIME_MODULES, 'Set PTC_RUNTIME_MODULES to the isolated RC npm installation');
-const modules = path.resolve(process.env.PTC_RUNTIME_MODULES);
+// Node resolves imported ESM modules through symlinks, while process.argv[1] keeps the typed path.
+// Canonicalizing a `current` DSH install path keeps CLI main-module checks and imports consistent.
+const modules = fs.realpathSync(path.resolve(process.env.PTC_RUNTIME_MODULES));
 const cliBin = path.join(modules, '@deepseek-ai/dsh/lib/bin.js');
 assert.ok(fs.existsSync(cliBin));
 const arg = name => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
@@ -41,6 +43,7 @@ const gitEnv = { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_AUTHOR_NAME: 'Samp
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env: gitEnv }).trim();
 
 let server, output = '';
+let keepAliveA, keepAliveB;
 async function startHost() {
   output = '';
   server = spawn(process.execPath, [cliBin, '--profile', 'web', '--port', '0', '--host', '127.0.0.1', '--no-open'],
@@ -67,7 +70,7 @@ function client(pairing, args, { allowFail = false } = {}) {
     let out = '', err = '';
     child.stdout.on('data', b => { out += b; });
     child.stderr.on('data', b => { err += b; });
-    child.on('exit', code => {
+    child.on('close', code => {
       const lines = out.split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return { raw: l }; } });
       if (code !== 0 && !allowFail) reject(new Error(`team-cli ${args[0]} exited ${code}: ${scrub(err)}`));
       else resolve({ code, lines, value: lines.at(-1), err });
@@ -123,6 +126,17 @@ async function viewAsUser(sessionId, params = {}) {
   const res = await fetch(`${http.origin}/deep-ptc/group/team?${q}`, { headers: { cookie: http.cookie, origin: http.origin } });
   return res.json();
 }
+async function waitForAwake(sessionId, id, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  let row;
+  while (Date.now() < deadline) {
+    const view = await viewAsUser(sessionId);
+    row = view.data?.roster?.find(member => member.id === id);
+    if (row?.awake) return row;
+    await wait(100);
+  }
+  throw new Error(`Paired client ${id} did not become awake: ${JSON.stringify(row)}`);
+}
 async function control(sessionId, op, rev) {
   const line = `/deep-ptc-task-control ${JSON.stringify({ op, sessionId, via: 'panel', ...(rev !== undefined ? { rev } : {}) })}`;
   return http.call('commands/execute', { agentId: sessionId, line, submittedAttachments: [] }, AbortSignal.timeout(30_000));
@@ -171,9 +185,21 @@ try {
   step('token-not-in-log', !logText.includes(JSON.parse(fs.readFileSync(A, 'utf8')).token), `${sessionDir.length} log file(s) scanned`);
 
   await asUser(sessionId, { op: 'repo.add', path: repo, opId: 'repo-1' });
-  const overview = async file => (await client(file, ['overview'])).value;
-  await overview(A);
-  await overview(B);
+  const overview = async file => {
+    const result = await client(file, ['overview']);
+    if (!result.value || typeof result.value !== 'object') throw new Error(`No overview response from paired client: ${JSON.stringify(result)}`);
+    return result.value;
+  };
+  // Short CLI calls only mark a member online for 90 seconds. Keep these simulated independent
+  // clients present throughout the long rehearsal so availability checks reflect a live peer.
+  const heartbeat = pairing => setInterval(() => { void overview(pairing).catch(() => {}); }, 20_000);
+  keepAliveA = heartbeat(A); keepAliveB = heartbeat(B);
+  const presenceA = await overview(A);
+  const presenceB = await overview(B);
+  log('paired overview presence', { a: presenceA.roster?.find(member => member.id === 'x-alpha'), b: presenceB.roster?.find(member => member.id === 'x-beta') });
+  await waitForAwake(sessionId, 'x-alpha');
+  await waitForAwake(sessionId, 'x-beta');
+  step('paired-clients-awake', true, 'both simulated peers remain available for assignment checks');
   const elected = await asUser(sessionId, { op: 'leader.set', leader: 'x-alpha', leaderRev: 0 });
   assert.equal(elected.ok, true);
   const board = await overview(A);
@@ -240,6 +266,7 @@ try {
 
   // ---- 3. 乙 offline; 甲 commits and delivers; the branch moves on; 乙 catches up ---------------
   watchB.stop();
+  clearInterval(keepAliveB); keepAliveB = undefined;
   const cursorBefore = Number(fs.readFileSync(`${B}.cursor`, 'utf8'));
   fs.writeFileSync(path.join(wtA, 'ui.js'), fs.readFileSync(path.join(wtA, 'ui.js'), 'utf8').replace('line3 = 3', 'line3 = 33'));
   git(wtA, 'commit', '-qam', 'fix: keep the resume button visible at 375px');
@@ -295,6 +322,7 @@ try {
   metrics.humanSteps.push('user merges in the sample repository (a real merge stays the user\'s act)');
 
   // a no-Git research task
+  await overview(A); await overview(B);
   await asUser(sessionId, { op: 'item.create', title: '调研：窄屏控件规范', owner: 'x-beta', reviewers: ['x-alpha'], opId: 'item-2' });
   await client(B, ['claim', JSON.stringify({ itemId: 'W2', expectRev: 1, opId: 'b-c2' })]);
   await client(B, ['start', JSON.stringify({ itemId: 'W2', expectRev: 2 })]);
@@ -373,6 +401,7 @@ try {
   }
   if (failed.length) { process.exitCode = 1; log('FAILED', failed.map(s => s.id).join(', ')); }
 } finally {
+  clearInterval(keepAliveA); clearInterval(keepAliveB);
   if (!KEEP) {
     await stopHost();
     try { fs.rmSync(test, { recursive: true, force: true, maxRetries: 6 }); } catch { /* best effort */ }
