@@ -6184,9 +6184,12 @@
         "dsh-deep-ptc-stack/tool-compatibility",
         "dsh-deep-ptc-stack/question-tool",
         "dsh-deep-ptc-stack/project-tool",
+        "dsh-deep-ptc-stack/creative-tool",
         "dsh-deep-ptc-stack/task-tool",
         "dsh-deep-ptc-stack/bundled-skills",
-        "dsh-deep-ptc-stack/skill-manager"
+        "dsh-deep-ptc-stack/skill-manager",
+        "@deepseek-ai/dsh-tool-cordis",
+        "dsh-deep-ptc-stack/lab"
       ]
     }
   ],
