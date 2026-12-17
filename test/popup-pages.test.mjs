@@ -17,6 +17,18 @@ test('the popup page-turn animation has a definition and uses WPF animation', ()
   assert.match(POPUP_SOURCE, /\$element\.BeginAnimation\(/u);
 });
 
+test('FocusApp only falls back by process name when no owner PID was supplied', () => {
+  const start = POPUP_SOURCE.indexOf('function FocusApp(');
+  const end = POPUP_SOURCE.indexOf('\nfunction ForegroundIs(', start);
+  assert.ok(start >= 0 && end > start, 'the FocusApp function is present');
+  const focus = POPUP_SOURCE.slice(start, end);
+  const ownerBranch = focus.match(/if \(\$owner -gt 0\) \{([\s\S]*?)\n    \} else \{/u)?.[1];
+  assert.ok(ownerBranch, 'window lookup branches on the requested owner PID');
+  assert.match(ownerBranch, /Get-Process -Id \$owner/u);
+  assert.doesNotMatch(ownerBranch, /Get-Process -Name/u);
+  assert.match(focus.slice(ownerBranch.length), /else \{[\s\S]*Get-Process -Name \$name/u);
+});
+
 function psQuote(value) { return "'" + value.replaceAll("'", "''") + "'"; }
 function windowsPath(file) {
   if (process.platform === 'win32') return file;

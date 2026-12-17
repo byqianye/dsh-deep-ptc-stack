@@ -416,8 +416,7 @@ function FocusApp([string]$name, [int]$owner = 0) {
       foreach ($process in @(Get-Process -Id $owner -ErrorAction SilentlyContinue)) {
         if ($process.MainWindowHandle -ne [IntPtr]::Zero) { $handle = [IntPtr]$process.MainWindowHandle; break }
       }
-    }
-    if ($handle -eq [IntPtr]::Zero) {
+    } else {
       foreach ($process in @(Get-Process -Name $name -ErrorAction SilentlyContinue)) {
         if ($process.MainWindowHandle -eq [IntPtr]::Zero) { continue }
         $handle = [IntPtr]$process.MainWindowHandle
