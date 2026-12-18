@@ -17,8 +17,9 @@ Fuses the **runtime derivation engine** of
 > `^24.22.3 || >=26.13.1`. The 29 `st-*` skills remain verbatim; the separate
 > `deep-group-member` skill is shipped for external members. dsh-stack 0.3.5 contributed no
 > runtime or skill-body changes beyond its host-verification scripts, which are not copied into
-> this fusion package. The 2.9.9 bundle was ported and checked against DSH 0.3.0-rc.3. Details
-> in NOTICE.md and CHANGELOG.md.
+> this fusion package. The 2.9.9 bundle was tested against an isolated copy of DSH
+> 0.3.0-rc.4's `app/dsh` tree with its bundled Node.js 24.22.3; this is not final-install or
+> GUI/account/model validation. Details in NOTICE.md, CHANGELOG.md and TEST_REPORT.md.
 
 ## Upstream
 

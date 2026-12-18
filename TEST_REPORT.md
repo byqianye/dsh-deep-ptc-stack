@@ -1,6 +1,22 @@
 # Deep PTC 测试报告 / Test report
 
-## Stack fork 2.9.9 · DSH 0.3.0-rc.3 本地复核 · 2026-12-18
+## Stack fork 2.9.9 · DSH 0.3.0-rc.4 隔离集成复核 · 2026-12-18
+
+环境：Linux x86_64；Node.js `v24.22.3` 来自 rc.4 构建载荷。被测 `app/dsh` 从隔离构建目录复制到任务目录，测试使用源码 checkout 的独立副本；没有连接活动 profile 或改动最终安装。
+
+| 检查 | 实测结果 |
+|---|---|
+| `npm test` | 793 项：791 通过、2 跳过、0 失败 |
+| `npm run check` | 通过；构建一致性、live-update 导出、契约和基于固定 rc.3 fixture 的默认派生检查通过 |
+| rc.4 真实预设派生 | `scripts/check.mjs --upstream <rc4 ptc.patch.yml>` 通过：24 个官方顶层行、10 组平台/环境组合 |
+| `npm run check:parity` | 27 个共享工具通过；`ask_user_question` 与 `skill` 为设计差异 |
+| `npm run test:tui` / `npm run check:tui` | 14/14；manifest 全部检查通过 |
+| `scripts/check-group-system.mjs` | 7 个隔离 Web 宿主脚本化场景全部通过；不运行模型或商业 CLI |
+| `test/link-host.test.mjs` | 旧实现 3/4 失败；修复后 4/4 通过，包含 CLI 参数优先于环境变量、环境变量优先于自动发现、无效显式宿主零写入、自动发现按 mtime 选择 |
+
+此次是复制的真实 rc.4 `app/dsh` 模块树上的隔离集成测试，不是最终桌面安装测试。未测试最终 profile 装载、人工 GUI、真实账号、真实模型请求、商业 CLI、Windows WPF/UIAutomation 或 npm 发布。终端完整输出见任务审计资料目录中的 `logs/ptc-rc4-*.log` 与 `logs/link-host-*.log`。
+
+## Stack fork 2.9.9 · DSH 0.3.0-rc.3 首轮本地复核 · 2026-12-18
 
 - Linux x86_64，Node.js 26.15.0。`npm test` 789 项，787 通过、2 跳过、0 失败。
 - `npm run check`、`npm run test:tui`（14/14）和 `npm run check:tui` 通过。

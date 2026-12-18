@@ -1,6 +1,15 @@
 # 插件协作与验证范围 / Plugin workflows and verification
 
-## 2.9.9 · 2026-12-18
+## DSH 0.3.0-rc.4 隔离集成 · 2026-12-18
+
+- 验证目标：维护版 `dsh-deep-ptc-stack@2.9.9` 源码副本，指向隔离构建输出中复制的真实 `0.3.0-rc.4/resources/app/dsh` 模块树；Node.js 使用该构建内置 `v24.22.3`。测试未修改活动安装或用户 profile。
+- `npm test`：793 项（791 通过、2 跳过、0 失败）；`npm run check` 通过；TUI 14/14；`npm run check:tui` manifest 检查通过。
+- 基于 rc.4 的官方 `ptc.patch.yml` 直接派生：24 个官方顶层行、10 组平台/环境组合通过。独立的共享工具 parity 检查通过，27 个共享工具仅有 `ask_user_question`、`skill` 按设计有差异。
+- Group System 隔离 Web 宿主的 7 个脚本化/离线场景全部通过，包含任务授权、独立复核、重启与暂停恢复；没有运行模型或商业 CLI。
+- `link-host.mjs` 显式宿主优先级新增 4 项回归：旧实现 3 项失败、1 项通过；修复后 4/4 通过。完整 red/green 及命令日志留在任务审计目录，不属于仓库发布产物。
+- 这些结果验证的是复制的 rc.4 `app/dsh` 与 PTC 集成模块，不代表最终桌面安装或 GUI 验收；没有测试真实账号、真实模型请求、商业 CLI，也没有发布 npm。
+
+## 2.9.9 · DSH 0.3.0-rc.3 首轮复核 · 2026-12-18
 
 - Stack fork 对齐上游 Deep PTC 2.9.9，TUI 为 2.9.9-tui，宿主兼容基线为 DSH 0.3.0-rc.3。最低要求仍为 DSH 0.3.0-rc.1 起的 RC 和 Node.js ^24.22.3 || >=26.13.1。
 - Linux x86_64、Node.js 26.15.0 本地复核：主包 789 项（787 通过、2 跳过、0 失败），TUI 14/14。构建、上游预设、parity、预设身份、Group System 7 场景、冲突审计和发布前检查通过。

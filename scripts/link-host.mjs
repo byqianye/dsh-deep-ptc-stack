@@ -41,18 +41,17 @@ function candidateRoots() {
 }
 
 const scopeOf = root => HOST_SCOPES.map(parts => join(root, ...parts)).find(dir => existsSync(dir));
+const explicitRoot = process.argv[2] ? resolve(process.argv[2]) : undefined;
+const envRoot = process.env.DSH_HOST_ROOT ? resolve(process.env.DSH_HOST_ROOT) : undefined;
 const roots = candidateRoots();
-const host = roots.find(root => scopeOf(root) !== undefined);
+const requestedRoot = explicitRoot ?? envRoot;
 
-if (host === undefined) {
-  console.error('No installed DSH host found.');
-  console.error('Pass its install root explicitly: npm run link:host -- "/path/to/0.2.2-rc.5-official"');
-  console.error('or set DSH_HOST_ROOT. Looked at:');
-  for (const root of roots) console.error(`  ${root}`);
+if (requestedRoot !== undefined && scopeOf(requestedRoot) === undefined) {
+  console.error(`The explicitly selected DSH host has no ${PACKAGE_SCOPE} package scope: ${requestedRoot}`);
   process.exit(1);
 }
 
-/** Newest install wins: the package scope's mtime is a cheap version proxy. */
+/** Newest discovered install wins only when no host was explicitly selected. */
 function freshness(root) {
   try {
     return statSync(scopeOf(root)).mtimeMs;
@@ -60,8 +59,16 @@ function freshness(root) {
     return 0;
   }
 }
-const ranked = roots.filter(root => scopeOf(root) !== undefined).sort((a, b) => freshness(b) - freshness(a));
-const chosen = ranked[0];
+const discovered = roots.filter(root => root !== explicitRoot && root !== envRoot && scopeOf(root) !== undefined);
+const chosen = requestedRoot ?? discovered.sort((a, b) => freshness(b) - freshness(a))[0];
+
+if (chosen === undefined) {
+  console.error('No installed DSH host found.');
+  console.error('Pass its install root explicitly: npm run link:host -- "/path/to/0.2.2-rc.5-official"');
+  console.error('or set DSH_HOST_ROOT. Looked at:');
+  for (const root of roots) console.error(`  ${root}`);
+  process.exit(1);
+}
 
 /** Package directory for one name: dsh layout first, flat app layout second. */
 function sourceOf(name) {

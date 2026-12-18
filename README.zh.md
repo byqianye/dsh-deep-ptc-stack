@@ -15,7 +15,7 @@ Deep PTC 在 DeepSeek Harness 官方 PTC 预设上增加任务确认、交互卡
 **2.9.8 更新** 上游修复了 Windows 桌面通知「去 DSH 处理」反复聚焦造成的窗口闪动；多题通知现在可以翻页和提交；已结算的卡片草稿不会再恢复。
 **2.9.9 更新** Group System 增加事件驱动的交接、独立复核、有界返工和额度感知调度，计划可以直接在对话中审批。
 
-**2026 年 12 月 18 日验证**　在 Linux x86_64、Node.js 26.15.0 上运行 `npm test`，789 项中 787 项通过、2 项跳过、0 失败。`npm run check`、14 项 TUI 测试、`npm run check:tui` 和 `npm run check:group-system` 均通过。Group System 在隔离的 DSH Desktop `0.3.0-rc.3` Web 宿主中通过 7 个场景。复核保留了 Stack 包名、`deep-ptc-stack` 预设 ID 和事件命名空间。未运行 Windows WPF/UIAutomation、浏览器授权、人工 GUI、商业 CLI、真实模型请求，也未发布 npm。
+**2026 年 12 月 18 日验证**　在 Linux x86_64 上使用构建载荷内置 Node.js 24.22.3，对 2.9.9 源码副本和隔离构建目录中的真实 DSH `0.3.0-rc.4` `app/dsh` 模块树进行了测试。`npm test` 共 793 项：791 通过、2 跳过、0 失败；`npm run check`、TUI 14/14、`npm run check:tui`、基于 rc.4 实际预设的 10 组派生检查、27 工具 parity 和 Group System 7 个场景均通过。修复宿主链接选择优先级后，新增回归 4/4 通过（旧实现先红：4 项中 3 项失败）。这不是最终桌面安装验证：未在最终应用/profile 中安装或人工验收 GUI，未使用真实账号、真实模型请求或商业 CLI，也未发布 npm。此前 rc.3 验证仍见[测试报告](TEST_REPORT.md)。
 
 ## 2.9.9 使用指南
 
