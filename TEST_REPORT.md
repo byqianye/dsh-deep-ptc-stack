@@ -1,5 +1,17 @@
 # Deep PTC 测试报告 / Test report
 
+## Stack fork 2.9.9 · DSH 0.3.0-rc.3 本地复核 · 2026-12-18
+
+- Linux x86_64，Node.js 26.15.0。`npm test` 789 项，787 通过、2 跳过、0 失败。
+- `npm run check`、`npm run test:tui`（14/14）和 `npm run check:tui` 通过。
+- `npm run check:group-system` 在隔离 DSH 0.3.0-rc.3 Web 宿主中通过，共 7 个场景。
+- 客户端回归覆盖提交锁跨聊天与等待栏、会话切换和重新挂载的保持，账本索引在同一快照内只扫描一次，Stack 预设身份检查通过。
+- 未运行真实 Windows WPF/UIAutomation、浏览器授权、人工 GUI、商业 CLI 和真实模型请求。未发布 npm。
+
+## 2.9.9 · 2026-12-17
+
+Windows · Node.js 24.22.3 · DSH 0.3.0-rc.3。使用真实 Web 宿主、会话存储和认证桥接，成员决策由脚本与离线模型模拟。覆盖四成员轮换带队、聊天授权卡、拒绝后重新提案、额度恢复、暂停和重启。未使用商业模型账户，未测量实际账单变化。
+
 ## 上游 2.9.8 发布报告（上游 Windows/WSL 验收，不代表本 fork 结果）
 
 Windows x64 与 WSL Ubuntu，Node.js 24.22.3、npm 11.19.1。上游主包 669 项：Windows 669/669 全部通过（设置 `DPT_POPUP_SMOKE=1`，含真实 WPF 弹窗回归）；WSL 667 通过、2 项按平台/开关跳过、0 失败。终端版 14/14，`npm run check`（win32）、`npm run check:tui` 通过。上游以 DSH 0.3.0-rc.2 宿主源码核对桌面主文档与通知接口；未把候选包安装到活动 profile。

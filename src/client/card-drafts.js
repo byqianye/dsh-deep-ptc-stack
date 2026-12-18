@@ -80,6 +80,7 @@ export function createCardDrafts({ React }) {
     const value = read();
     const write = next => {
       if (!id) return setLocal(next);
+      if (pending.has(id)) return;
       const updated = typeof next === 'function' ? next(read()) : next;
       const entry = entries.get(id);
       entries.delete(id);
@@ -92,5 +93,11 @@ export function createCardDrafts({ React }) {
     };
     return [value, write];
   }
-  return { key, ledgerKey, useField, usePending, startPending, finishPending, reconcilePending, clear };
+  function begin(id) {
+    return startPending(id);
+  }
+  function release(id) {
+    return finishPending(id);
+  }
+  return { key, ledgerKey, useField, usePending, startPending, finishPending, reconcilePending, begin, release, clear };
 }

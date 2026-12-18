@@ -1,10 +1,10 @@
 # dsh-deep-ptc-stack — 深度 PTC 模式（Stack）
 
-[English](README.md) · MIT · [上游核心 2.9.8](https://www.npmjs.com/package/dsh-deep-ptc-mode/v/2.9.8) · [TUI 说明](tui/README.md)
+[English](README.md) · MIT · [上游核心 2.9.9](https://www.npmjs.com/package/dsh-deep-ptc-mode/v/2.9.9) · [TUI 说明](tui/README.md)
 
-本仓库的桌面/网页 bundle 是 **`dsh-deep-ptc-stack@2.9.8`**，预设 ID 为 `deep-ptc-stack`。它融合了上游 Deep PTC 2.9.8 运行时与 DeepSeek Stack 的 29 个循环技能；它不是公共上游 `dsh-deep-ptc-mode` 包。融合设计见 [README.en.md](README.en.md)，来源与许可见 [NOTICE.md](NOTICE.md)。
+本仓库的桌面/网页 bundle 是 **`dsh-deep-ptc-stack@2.9.9`**，预设 ID 为 `deep-ptc-stack`。它融合了上游 Deep PTC 2.9.9 运行时与 DeepSeek Stack 的 29 个循环技能；它不是公共上游 `dsh-deep-ptc-mode` 包。融合设计见 [README.en.md](README.en.md)，来源与许可见 [NOTICE.md](NOTICE.md)。
 
-**上游核验（2026 年 12 月 17 日）。** 当前代码与 `dsh-deep-ptc-mode` 最新标签 `2.9.8` 及 `dsh-stack` 最新标签 `0.3.5` 一致。融合包 `dsh-deep-ptc-stack@2.9.8` 尚未发布到 npm。公共 `dsh-deep-ptc-tui@2.9.8-tui` 是上游 TUI 构建，依赖 `dsh-deep-ptc-mode@2.9.8`；需要 Stack 融合功能时，应使用本仓库 `tui/` 下的源码。
+**上游核验（2026 年 12 月 18 日）。** 当前代码与 `dsh-deep-ptc-mode` 最新标签 `2.9.9` 及 `dsh-stack` 最新标签 `0.3.5` 一致。融合包 `dsh-deep-ptc-stack@2.9.9` 尚未发布到 npm。公共 `dsh-deep-ptc-tui@2.9.9-tui` 是上游 TUI 构建，依赖 `dsh-deep-ptc-mode@2.9.9`；需要 Stack 融合功能时，应使用本仓库 `tui/` 下的源码。
 
 Deep PTC 在 DeepSeek Harness 官方 PTC 预设上增加任务确认、交互卡片和多代理协作。先核对目标、约束和验收条件，执行中可插话、暂停或取消，交付时逐项查看证据。Deep Group 支持与 Codex、Claude Code 和 Antigravity 协作。
 
@@ -13,10 +13,13 @@ Deep PTC 在 DeepSeek Harness 官方 PTC 预设上增加任务确认、交互卡
 **2.9.5 新增** [负责人选择、成员评级、求助审批和临时团队卡](docs/deep-group-team.zh.md)。在「Deep PTC 设置 → Deep Group」填写评级和相对成本，再从成员对话或「团队进度」选择负责人。简单任务可以由负责人独立完成。
 
 **2.9.8 更新** 上游修复了 Windows 桌面通知「去 DSH 处理」反复聚焦造成的窗口闪动；多题通知现在可以翻页和提交；已结算的卡片草稿不会再恢复。
+**2.9.9 更新** Group System 增加事件驱动的交接、独立复核、有界返工和额度感知调度，计划可以直接在对话中审批。
 
-## 2.9.8 使用指南
+**2026 年 12 月 18 日验证**　在 Linux x86_64、Node.js 26.15.0 上运行 `npm test`，789 项中 787 项通过、2 项跳过、0 失败。`npm run check`、14 项 TUI 测试、`npm run check:tui` 和 `npm run check:group-system` 均通过。Group System 在隔离的 DSH Desktop `0.3.0-rc.3` Web 宿主中通过 7 个场景。复核保留了 Stack 包名、`deep-ptc-stack` 预设 ID 和事件命名空间。未运行 Windows WPF/UIAutomation、浏览器授权、人工 GUI、商业 CLI、真实模型请求，也未发布 npm。
 
-**运行要求**　使用 DSH `0.3.0-rc.1` 起的 RC 版本和 Node.js `^24.22.3 || >=26.13.1`。本仓库的桌面/网页包为 `dsh-deep-ptc-stack@2.9.8`；配套本地 TUI 源码为 `dsh-deep-ptc-tui@2.9.8-tui`，依赖同版本 Stack 核心。同一 profile 只启用一个入口。
+## 2.9.9 使用指南
+
+**运行要求**　使用 DSH `0.3.0-rc.1` 起的 RC 版本和 Node.js `^24.22.3 || >=26.13.1`。本仓库的桌面/网页包为 `dsh-deep-ptc-stack@2.9.9`；配套本地 TUI 源码为 `dsh-deep-ptc-tui@2.9.9-tui`，依赖同版本 Stack 核心。同一 profile 只启用一个入口。
 
 - **确认与插话**　直接打字会把等待中的旧卡锁定为「未回复」。即使消息写着“选 B”，也要在重新发出的卡片上提交。旧卡和旧通知不能替新卡作答。
 - **暂停与取消**　任务条可展开查看进度和证据。暂停后由你恢复。点「取消任务」会显示调整卡，点「确认取消」才结束任务。已有改动保留，外部进程需另行停止。任务换版后，深度睡眠需要重新授权。
@@ -684,14 +687,14 @@ Deep PTC 可以把其他插件提供的能力接进同一项任务：用 **DrawA
 
 ## 安装和升级
 
-运行环境请遵照本文开头的 2.9.8 版本要求。本 Stack fork 与公共上游 `dsh-deep-ptc-mode@2.9.8` 是不同的包。截至 2026-12-17，`dsh-deep-ptc-stack@2.9.8` 未发布到公共 npm；请从本地 checkout 或归档安装：
+运行环境请遵照本文开头的 2.9.9 版本要求。本 Stack fork 与公共上游 `dsh-deep-ptc-mode@2.9.9` 是不同的包。截至 2026-12-18，`dsh-deep-ptc-stack@2.9.9` 未发布到公共 npm；请从本地 checkout 或归档安装：
 
 ```js
 plugin_manager({ action: "install_bundle", target: "C:\path\to\dsh-deep-ptc-stack" })
-// 或 target: "C:\path\to\dsh-deep-ptc-stack-2.9.8.tgz"
+// 或 target: "C:\path\to\dsh-deep-ptc-stack-2.9.9.tgz"
 ```
 
-本仓库 `tui/` 下的配套 TUI 源码依赖 `dsh-deep-ptc-stack@2.9.8`。公共 `dsh-deep-ptc-tui@2.9.8-tui` 则依赖上游 `dsh-deep-ptc-mode@2.9.8`，不含本 fork 的 Stack 融合改动。要安装本 fork 的 TUI 版本，需从本仓库源码构建；将它发布到 registry 还需要先按自身包名发布 Stack bundle。registry 更新提示只适用于按自身包名从 npm 安装的 bundle。
+本仓库 `tui/` 下的配套 TUI 源码依赖 `dsh-deep-ptc-stack@2.9.9`。公共 `dsh-deep-ptc-tui@2.9.9-tui` 则依赖上游 `dsh-deep-ptc-mode@2.9.9`，不含本 fork 的 Stack 融合改动。要安装本 fork 的 TUI 版本，需从本仓库源码构建；将它发布到 registry 还需要先按自身包名发布 Stack bundle。registry 更新提示只适用于按自身包名从 npm 安装的 bundle。
 
 已有旧版时，安装同一个 bundle 即更新。从旧版升级后，如设置卡片未出现，可重新加载宿主插件或重启应用。安装不会将其他新任务的默认模式改为深度 PTC。
 

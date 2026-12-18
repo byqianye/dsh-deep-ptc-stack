@@ -1,5 +1,11 @@
 # 插件协作与验证范围 / Plugin workflows and verification
 
+## 2.9.9 · 2026-12-18
+
+- Stack fork 对齐上游 Deep PTC 2.9.9，TUI 为 2.9.9-tui，宿主兼容基线为 DSH 0.3.0-rc.3。最低要求仍为 DSH 0.3.0-rc.1 起的 RC 和 Node.js ^24.22.3 || >=26.13.1。
+- Linux x86_64、Node.js 26.15.0 本地复核：主包 789 项（787 通过、2 跳过、0 失败），TUI 14/14。构建、上游预设、parity、预设身份、Group System 7 场景、冲突审计和发布前检查通过。
+- dsh-deep-ptc-stack@2.9.9 与公共上游 dsh-deep-ptc-mode@2.9.9 是不同包，Stack fork 尚未发布 npm。Group System 验证使用隔离 DSH 0.3.0-rc.3 Web 宿主。
+
 ## 2.9.8 · 2026-12-16
 
 - 本轮 Stack fork 移植上游 Deep PTC 2.9.8，并将已验证的宿主兼容基线推进到 DSH 0.3.0-rc.3。最低要求仍为 DSH 0.3.0-rc.1 起的 RC 与 Node.js `^24.22.3 || >=26.13.1`；RC3 实机/隔离宿主验证使用 Node.js 24.22.3。

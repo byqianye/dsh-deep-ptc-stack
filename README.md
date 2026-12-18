@@ -1,10 +1,10 @@
 # dsh-deep-ptc-stack — Deep PTC Mode (Stack)
 
-[中文](README.zh.md) · MIT · [Upstream core 2.9.8](https://www.npmjs.com/package/dsh-deep-ptc-mode/v/2.9.8) · [TUI guide](tui/README.md)
+[中文](README.zh.md) · MIT · [Upstream core 2.9.9](https://www.npmjs.com/package/dsh-deep-ptc-mode/v/2.9.9) · [TUI guide](tui/README.md)
 
-This repository's desktop/web bundle is **`dsh-deep-ptc-stack@2.9.8`**, with preset id `deep-ptc-stack`. It fuses upstream Deep PTC 2.9.8 with the 29 Stack loop skills; it is not the public upstream `dsh-deep-ptc-mode` package. See [README.en.md](README.en.md) for the fusion design and [NOTICE.md](NOTICE.md) for attribution.
+This repository's desktop/web bundle is **`dsh-deep-ptc-stack@2.9.9`**, with preset id `deep-ptc-stack`. It fuses upstream Deep PTC 2.9.9 with the 29 Stack loop skills; it is not the public upstream `dsh-deep-ptc-mode` package. See [README.en.md](README.en.md) for the fusion design and [NOTICE.md](NOTICE.md) for attribution.
 
-**Upstream check (December 17, 2026).** This checkout matches the latest `dsh-deep-ptc-mode` tag, `2.9.8`, and the latest `dsh-stack` tag, `0.3.5`. The fused `dsh-deep-ptc-stack@2.9.8` is not published on npm. The public `dsh-deep-ptc-tui@2.9.8-tui` package is the upstream TUI build and depends on `dsh-deep-ptc-mode@2.9.8`; use this checkout's `tui/` source for the Stack integration.
+**Upstream check (December 18, 2026).** This checkout matches the latest `dsh-deep-ptc-mode` tag, `2.9.9`, and the latest `dsh-stack` tag, `0.3.5`. The fused `dsh-deep-ptc-stack@2.9.9` is not published on npm. The public `dsh-deep-ptc-tui@2.9.9-tui` package is the upstream TUI build and depends on `dsh-deep-ptc-mode@2.9.9`; use this checkout's `tui/` source for the Stack integration.
 
 Deep PTC extends the official DeepSeek Harness PTC preset with task confirmation, interactive cards and multi-agent collaboration. Review goals, constraints and acceptance checks before work starts. Steer, pause or cancel a task and inspect the evidence for each check. Deep Group supports collaboration with Codex, Claude Code and Antigravity.
 
@@ -13,10 +13,13 @@ Deep PTC extends the official DeepSeek Harness PTC preset with task confirmation
 **New in 2.9.5** [Choose a team leader, rate members, approve consultations and share temporary cards](docs/deep-group-team.md). Set ratings and relative costs under Deep PTC settings → Deep Group, then appoint an awake member from chat or Team progress. The leader can work alone on simple tasks.
 
 **Updated in 2.9.8** Upstream fixes keep “Continue in DSH” on the right conversation without repeated-focus flicker, make multi-question desktop notices navigable and submit correctly, and prevent settled card drafts from being restored.
+**Updated in 2.9.9** Group System adds event-driven handoffs, independent reviews, bounded rework and quota-aware scheduling. Plans can be approved directly in the conversation.
 
-## Using 2.9.8
+**Validation on December 18, 2026.** On Linux x86_64 with Node.js 26.15.0, `npm test` ran 789 tests with 787 passed, 2 skipped and 0 failed. `npm run check`, the 14 TUI tests, `npm run check:tui` and `npm run check:group-system` passed. The Group System check covered seven scenarios in an isolated DSH Desktop `0.3.0-rc.3` Web host. The review preserved the Stack package name, `deep-ptc-stack` preset id and event namespace. Windows WPF/UIAutomation, browser authorization, manual GUI, commercial CLI, real model requests and npm publishing were not run.
 
-**Requirements** — Use a DSH RC build starting at `0.3.0-rc.1` with Node.js `^24.22.3 || >=26.13.1`. This repository's desktop/web bundle is `dsh-deep-ptc-stack@2.9.8`; the matching local TUI source is `dsh-deep-ptc-tui@2.9.8-tui` and depends on that Stack package. Enable only one entry point per profile.
+## Using 2.9.9
+
+**Requirements** — Use a DSH RC build starting at `0.3.0-rc.1` with Node.js `^24.22.3 || >=26.13.1`. This repository's desktop/web bundle is `dsh-deep-ptc-stack@2.9.9`; the matching local TUI source is `dsh-deep-ptc-tui@2.9.9-tui` and depends on that Stack package. Enable only one entry point per profile.
 
 - **Confirm decisions.** Typing in chat locks outstanding cards as unanswered. Even if you type “choose B”, submit your choice on the reissued card. Old notifications cannot answer a new revision.
 - **Control work.** Expand the task bar for progress and evidence. Pause until you resume, or select Cancel task and confirm on the adjustment card. Existing changes remain. Stop external jobs separately. A new task version requires fresh approval for unattended work.
@@ -684,14 +687,14 @@ A prompt changes the model's working tendency, not the real token limit or billi
 
 ## Install or upgrade
 
-For supported Node and DSH versions see the 2.9.8 requirements above. This Stack fork is distinct from the public `dsh-deep-ptc-mode@2.9.8` package. As of 2026-12-17, `dsh-deep-ptc-stack@2.9.8` is not available from the public npm registry; install this fork from a local checkout or archive:
+For supported Node and DSH versions see the 2.9.9 requirements above. This Stack fork is distinct from the public `dsh-deep-ptc-mode@2.9.9` package. As of 2026-12-18, `dsh-deep-ptc-stack@2.9.9` is not available from the public npm registry; install this fork from a local checkout or archive:
 
 ```js
 plugin_manager({ action: "install_bundle", target: "C:\path\to\dsh-deep-ptc-stack" })
-// Or target: "C:\path\to\dsh-deep-ptc-stack-2.9.8.tgz"
+// Or target: "C:\path\to\dsh-deep-ptc-stack-2.9.9.tgz"
 ```
 
-The local companion TUI source in `tui/` depends on `dsh-deep-ptc-stack@2.9.8`. The public `dsh-deep-ptc-tui@2.9.8-tui` package depends on the upstream `dsh-deep-ptc-mode@2.9.8` and does not contain this Stack integration. Registry installation of this fork's TUI requires publishing the Stack bundle under its own package name. Registry-based update prompts require installing the package from npm under its own package name.
+The local companion TUI source in `tui/` depends on `dsh-deep-ptc-stack@2.9.9`. The public `dsh-deep-ptc-tui@2.9.9-tui` package depends on the upstream `dsh-deep-ptc-mode@2.9.9` and does not contain this Stack integration. Registry installation of this fork's TUI requires publishing the Stack bundle under its own package name. Registry-based update prompts require installing the package from npm under its own package name.
 
 Installing the same bundle updates it. Upgrading from the persona-only release requires a Host plugin reload; reopen the app if the settings card has not appeared. Installation does not change the default mode for unrelated new sessions.
 
