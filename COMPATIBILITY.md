@@ -9,6 +9,13 @@
 - `link-host.mjs` 显式宿主优先级新增 4 项回归：旧实现 3 项失败、1 项通过；修复后 4/4 通过。完整 red/green 及命令日志留在任务审计目录，不属于仓库发布产物。
 - 这些结果验证的是复制的 rc.4 `app/dsh` 与 PTC 集成模块，不代表最终桌面安装或 GUI 验收；没有测试真实账号、真实模型请求、商业 CLI，也没有发布 npm。
 
+## 第三方交互与压缩插件协作 · 2026-12-21
+
+- 本机 desktop profile manifest 同时安装 `dsh-live-compact@1.1.23`、`@changfenhuang/dsh-genui@0.20.0`，并链接本 checkout 的 Stack。这里核对的是配置与包接口，不代表桌面 GUI 或真实模型链路验收。
+- **dsh-live-compact**：1.1.23 用 `compaction/start`、`compaction/summary` 或 `compaction/prune`、带 `source.kind=spine-checkpoint` 的替换消息和 `compaction/end` 表示一次切片。Stack 对成功的 `compaction/end` 标记下一次请求重基，重新发送当前 PTC 任务、卡片和技能上下文。`context-modules.test.mjs` 现用这组事件顺序覆盖该路径。
+- **GenUI**：0.20.0 提供 `genui` 技能、`validate_dsh_ui`、`render_ui` 和 `[genui-action]` 回传。Stack 的紧凑工具目录默认隐藏第三方工具，模型可用 `deep_ptc_tools` 搜索并加载所需 schema，再用返回的官方 `skill` loader 加载 `genui`。GenUI 负责可视化和局部探索；任务授权、任务或项目变更以及需要写入 PTC 状态的决定继续通过 Deep PTC 卡片完成。`[genui-action]` 是交互事件，不表示已批准待处理的 PTC 卡片。
+- 回归覆盖第三方工具默认收起、按 `genui` 发现和完整 schema 加载，以及 Live Compact 的 compaction 事件顺序。没有在本轮运行真实模型、浏览器组件交互或模型提交表单的端到端场景。
+
 ## 2.9.9 · DSH 0.3.0-rc.3 首轮复核 · 2026-12-18
 
 - Stack fork 对齐上游 Deep PTC 2.9.9，TUI 为 2.9.9-tui，宿主兼容基线为 DSH 0.3.0-rc.3。最低要求仍为 DSH 0.3.0-rc.1 起的 RC 和 Node.js ^24.22.3 || >=26.13.1。
@@ -75,7 +82,7 @@ Existing paired clients should read the board to establish presence before assig
 
 ### 不适配的插件
 
-- **改变上下文顺序的插件**（例如 billion-context、其他会重排、替换或删减上下文的压缩插件）：不适配。Deep PTC 的提示词、任务卡和卡片状态只在末尾追加变化，只在压缩后的第一次请求里重排；别的插件改动顺序会让模型读到过期或重复的状态。Deep PTC 不抵抗压缩：压缩生成什么上下文，就在它后面追加需要保留的部分（硬性提示词和最新任务卡）。只读取、展示上下文的插件（例如 dsh-context）不受影响，支持。
+- **不发出 DSH `compaction/end` 事件却直接重排、替换或删减模型历史的压缩插件**：不适配。Deep PTC 依靠成功的 compaction 结束事件，在下一次请求中重基提示词和最新任务卡。`dsh-live-compact@1.1.23` 使用该事件生命周期，见上方协议验证。只读取、展示上下文的插件（例如 dsh-context）不受影响，支持。
 - **dsh-claude-style**：不适配。早期版本为它做的胶囊位置处理还在，但不再维护，也不保证显示正确。
 
 ### 测过的插件
@@ -107,7 +114,7 @@ Deep PTC 不改其他插件的工具注册和执行方式。只提供工具的�
 
 ### English
 
-**Not supported.** Plugins that reorder, replace or trim the context (for example billion-context and other compaction plugins that rearrange it) are not supported: Deep PTC changes its prompts, task card and card state only by appending, and rearranges them only in the first request after a compaction. Deep PTC does not resist compaction; whatever context a compaction produces, it appends what must stay (the fixed prompts and the latest task card) after it. Plugins that only read or show the context, such as dsh-context, are supported. dsh-claude-style is not supported either: the capsule placement made for it earlier remains but is no longer maintained.
+**Not supported.** Compaction plugins that reorder, replace or trim model history without emitting DSH's successful `compaction/end` event are not supported. Deep PTC uses that lifecycle signal to rebase its prompt modules and current task state on the next request. `dsh-live-compact@1.1.23` uses the event lifecycle described above. Plugins that only read or show the context, such as dsh-context, are supported. dsh-claude-style is not supported either: the capsule placement made for it earlier remains but is no longer maintained.
 
 **Tested.** On an isolated DSH 0.2.2-rc.5 (own DSH_HOME and HOME), the 13 plugins in the table above shared one profile with Deep PTC 2.8.2 under a scripted model. The boot log had no errors; the 72 tools reachable from a program had no name clashes and included every Deep PTC tool. The task flow (questions, task card, a confirmation card that holds the turn, release on confirm, verified completion, archive) and the subagent flow (assign, the child's internal question reaching the parent, answer_subagent, the child finishing) both passed. The web cards and waiting dock kept their shape at desktop width and at 375 px. On the first boot after installing, dsh-mobile-plugin updated itself (0.5.172 → 0.5.175) and one session's program could not find `tools.task`; it did not recur after a restart. If you see "tools.task is not a function", restart DSH.
 
@@ -196,6 +203,13 @@ DSH Go 的连接资料是额外便利：按远端系统选择托管启动或连�
 - 归藏设计、context 和 Agentero 的推荐来源可追溯到官方 11 月 8 日文章：[原文](https://x.com/DeepSeekHarness/status/2119431663642153128)、[保留原作者与编号的正文镜像](https://threadnavigator.com/thread/2119431663642153128/)。原文在核对时返回 403，正文通过镜像读取。DrawAI 是 fourzkw 的社区项目。本表不代表官方对 Deep PTC 的认证。
 
 ## English
+
+### Companion integrations checked · 2026-12-21
+
+- The local desktop profile manifest installs `dsh-live-compact@1.1.23` and `@changfenhuang/dsh-genui@0.20.0`, and links this Stack checkout. This verifies the configured packages and their interfaces, not the desktop GUI or a real model session.
+- **dsh-live-compact** emits `compaction/start`, `compaction/summary` or `compaction/prune`, a replacement message with `source.kind=spine-checkpoint`, and `compaction/end`. Stack marks the next request for a rebase after a successful end event, resending current task, card and skill context. `test/context-modules.test.mjs` now covers the local-prune event order.
+- **GenUI** provides the `genui` skill, `validate_dsh_ui`, `render_ui` and `[genui-action]` events. Stack's compact tool catalog hides third-party tools initially. The model can find and load the needed schema with `deep_ptc_tools`, then load `genui` through the returned official `skill` loader. GenUI handles visual presentation and local exploration. Deep PTC cards continue to record task approval, task/project changes and other decisions that change PTC state. A `[genui-action]` event does not approve a pending Deep PTC card.
+- Regression coverage checks hidden/discoverable GenUI tools, full-schema loading and the Live Compact lifecycle. No real model, browser component interaction or form-submission end-to-end scenario ran in this update.
 
 Deep PTC 1.9.5 can use DrawAI for diagram editing and SVG delivery, guizang-design for design/writing skills and library tools, and Agentero for paper/note tools. dsh-ops supplies compatible execution environments, DSH Go can combine screen tools with SSH connection assistance, and dsh-context can inspect skills through the current Agent's service.
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCompatibilityState, classifyToolOutcome, failOpen, markOfficialTool, isOfficialTool, installToolCompatibility, normalizePreferences, QUARANTINE_STRIKES } from '../lib/tools/tool-policy.mjs';
+import { compatibilityPolicy, createCompatibilityState, classifyToolOutcome, failOpen, markOfficialTool, isOfficialTool, installToolCompatibility, normalizePreferences, QUARANTINE_STRIKES } from '../lib/tools/tool-policy.mjs';
 import { toolDirectory, toolNamesInSource } from '../lib/tools/official-names.mjs';
 import { blankState, foldToolState, STATE_EVENT, searchCatalog } from '../lib/tools/tool-catalog.mjs';
 import { deriveDeepPtc } from '../lib/preset/model.mjs';
@@ -100,6 +100,30 @@ test('schemas are disclosed only after selection; unavailable capabilities never
   f.live.set('huge', def('huge', 'x'.repeat(20000)));
   assert.equal(f.state.load(f.agent, ['huge']).loaded.length, 0, 'never truncate an executable schema');
   assert.ok(f.state.sdkDefinitions(f.agent).some(def=>def.name==='huge'), 'oversized schema is selected for full SDK disclosure');
+});
+test('GenUI tools remain discoverable through the compact catalog and load with full schemas', () => {
+  const official = markOfficialTool(def('read', 'Read files'), 'installed official module');
+  const validate = { ...def('validate_dsh_ui', 'Validate a dsh-ui fence with the GenUI plugin'),
+    deepPtc: { provider: '@changfenhuang/dsh-genui' } };
+  const render = { ...def('render_ui', 'Render an interactive GenUI card'),
+    deepPtc: { provider: '@changfenhuang/dsh-genui' } };
+  const live = new Map([official, validate, render].map(tool => [tool.name, tool]));
+  const tools = { get: name => live.get(name), definitions: () => [...live.values()] };
+  const agent = { session: {} };
+  const state = createCompatibilityState(tools, [], { read: () => undefined });
+
+  assert.deepEqual(state.sdkDefinitions(agent).map(tool => tool.name), ['read']);
+  const discovered = state.search(agent, { query: 'genui' });
+  assert.deepEqual(discovered.results.map(tool => tool.name), ['render_ui', 'validate_dsh_ui']);
+  const loaded = state.load(agent, discovered.results.map(tool => tool.name));
+  assert.deepEqual(loaded.loaded.map(tool => tool.name), ['render_ui', 'validate_dsh_ui']);
+  assert.deepEqual(state.sdkDefinitions(agent).map(tool => tool.name), ['read', 'validate_dsh_ui', 'render_ui']);
+});
+test('GenUI cooperation preserves PTC decision authority and uses the official skill loader', () => {
+  assert.ok(compatibilityPolicy.includes("find the 'genui' skill with deep_ptc_tools(action=skills)"));
+  assert.match(compatibilityPolicy, /Use Deep PTC's own cards for task approval/u);
+  assert.ok(compatibilityPolicy.includes('[genui-action]') && compatibilityPolicy.includes('does not approve or update'));
+  assert.match(compatibilityPolicy, /After compaction, use the latest re-sent Deep PTC state/u);
 });
 test('local directory pagination is deterministic and descriptions are bounded', () => {
   const rows = Array.from({ length: 25 }, (_, i) => def(`file_${String(i).padStart(2, '0')}`, 'File search '+ 'x'.repeat(400)));

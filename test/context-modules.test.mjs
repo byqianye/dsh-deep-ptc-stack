@@ -153,7 +153,7 @@ test('the summarizer request gets the compaction note on its last message only',
   assert.equal(plain.messages, messages);
 });
 
-test('each request delivers the parts; a compaction runs the rebase steps once', async () => {
+test('each request delivers the parts; a Live Compact cut rebases once', async () => {
   const session = fixture();
   const { ctx, on, dispose } = host(session);
   let brief = 'first';
@@ -170,7 +170,11 @@ test('each request delivers the parts; a compaction runs the rebase steps once',
   brief = 'second';
   await request();
   assert.equal(session.last().data.source.form, 'delta');
-  for (const fn of on.get('session/event')) fn(session, { type: 'compaction/end', data: {} });
+  // dsh-live-compact emits the same lifecycle around a replaced spine-checkpoint message.
+  for (const fn of on.get('session/event')) fn(session, { type: 'compaction/start', data: { compactionId: 'spine-test' } });
+  for (const fn of on.get('session/event')) fn(session, { type: 'compaction/prune', data: { compactionId: 'spine-test' } });
+  for (const fn of on.get('session/event')) fn(session, { type: 'user/message', data: { source: { kind: 'spine-checkpoint' } } });
+  for (const fn of on.get('session/event')) fn(session, { type: 'compaction/end', data: { compactionId: 'spine-test' } });
   assert.equal(modules.rebasing(session), true);
   await request();
   assert.deepEqual(steps, [session]);
