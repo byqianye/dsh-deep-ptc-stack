@@ -117,6 +117,17 @@ test('the stack loop check list includes Zsh alongside the other supported shell
   assert.deepEqual(loop.config.checkTools, ['bash', 'pwsh', 'zsh'])
 })
 
+test('Chinese skill descriptions are installed only with the Stack skill root', () => {
+  const { preset, report } = deriveDeepPtc(structuredClone(snapshot), { stackSkillsDir: skillsDir })
+  const row = preset.plugins.find(row => row.name === 'dsh-deep-ptc-stack/skill-i18n')
+  assert.deepEqual(row?.config, { mode: 'auto' })
+  assert.equal(report.skillI18n, true)
+  assert.ok(existsSync(join(root, 'lib/skill-i18n/index.mjs')))
+
+  const withoutStackSkills = deriveDeepPtc(structuredClone(snapshot), {}).preset
+  assert.equal(withoutStackSkills.plugins.some(row => row.name === 'dsh-deep-ptc-stack/skill-i18n'), false)
+})
+
 test('both guards can be turned off independently for diagnosis', () => {
   const { preset } = deriveDeepPtc(structuredClone(snapshot), { stackSkillsDir: skillsDir, stackLoop: false })
   assert.equal(preset.plugins.some(row => row.name === 'dsh-deep-ptc-stack/stack-loop'), false)
@@ -189,7 +200,7 @@ test('the package manifest exposes every subpath the derived rows import', () =>
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
 })
 
-test('the guard row resolves outside the client-declaring manifest (one client source)', async () => {
+test('profile support rows resolve outside the client-declaring manifest (one client source)', async () => {
   // Host rule (dsh-client-modules/lib/index.js:815-862, 946-951): every Loader row is
   // resolved to its NEAREST package.json, and a package that declares dsh.client may be
   // the source of exactly one row. This bundle ships a browser half, so a second row
@@ -218,4 +229,14 @@ test('the guard row resolves outside the client-declaring manifest (one client s
   const nearest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
   assert.equal(nearest.dsh?.client, undefined)
   assert.notEqual(nearest.name, manifest.name, 'the guard row must not resolve back to the client package')
+
+  const { preset } = deriveDeepPtc(snapshot, { stackSkillsDir: skillsDir })
+  const skillI18n = preset.plugins.find(row => row.name === 'dsh-deep-ptc-stack/skill-i18n')
+  assert.ok(skillI18n, 'the skill language row is installed with the Stack skill root')
+  const skillI18nTarget = manifest.exports['./skill-i18n']
+  assert.equal(typeof skillI18nTarget, 'string', 'the skill language subpath is exported')
+  const skillI18nDir = dirname(join(root, skillI18nTarget))
+  const skillI18nManifest = JSON.parse(readFileSync(join(skillI18nDir, 'package.json'), 'utf8'))
+  assert.equal(skillI18nManifest.dsh?.client, undefined)
+  assert.notEqual(skillI18nManifest.name, manifest.name)
 })

@@ -1,11 +1,12 @@
 # Changelog
 
-## Unreleased · 2026-12-18 · rc.4 integration and host selection audit
+## Unreleased · 2026-12-21 · rc.4 integration, host selection and Stack 0.4.0 audit
 
 - 修复 `scripts/link-host.mjs` 的宿主选择优先级：CLI 显式路径优先于 `DSH_HOST_ROOT`，两者均优先于自动发现；显式路径无对应宿主模块时立即失败，不再按目录 mtime 悄悄链接其他安装。
 - 新增 4 项宿主选择回归测试；旧实现 3/4 失败，修复后 4/4 通过。
 - 以复制的 DSH 0.3.0-rc.4 `app/dsh` 和内置 Node.js 24.22.3 重新核验 PTC：主包 793 项（791 通过、2 跳过、0 失败）、TUI 14/14、27 项工具 parity、rc.4 预设 10 组派生及 Group System 7 场景通过。未在最终安装/profile、GUI、真实账号或模型请求中验收；未发布 npm。详见 `TEST_REPORT.md`。
 - 产品版本保持 2.9.9；本条是工具链修复与兼容性核验记录，不表示发布新包。
+- 适配 `dsh-stack@0.4.0` 的技能描述本地化：中文 `locale.preference` 注册 29 个中文目录描述，英文或其他语言使用原始英文描述，语言设置变化后自动重新对账。新增 12 项回归检查。
 
 ## 2.9.9 · 2026-12-17
 

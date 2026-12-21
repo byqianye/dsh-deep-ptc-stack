@@ -47,7 +47,7 @@ dsh-TUI 的 Deep PTC 终端版。它与同仓库根目录的 **dsh-deep-ptc-stac
 
 本仓库的 TUI 源码 `dsh-deep-ptc-tui@2.9.9-tui` 与 Stack 桌面/网页包同步，依赖本仓库的 `dsh-deep-ptc-stack@2.9.9`。同一 dsh-TUI profile 只安装这个 TUI 入口，不要再安装桌面/网页版 bundle，否则会重复插入核心行。
 
-**不要把公共 registry 中的同名包当成本 fork 的替代品。** 截至 2026-12-18，`dsh-deep-ptc-tui@2.9.9-tui` 的公开包来自上游 `lishize20040802-rgb/dsh-deep-ptc-mode`，并依赖 `dsh-deep-ptc-mode@2.9.9`；它不包含本仓库的 Stack 融合改动。当前 fork 的 Stack/TUI 组合需从同一源码 checkout 构建和安装；本仓库尚未提供面向该本地 TUI 包的已验收 registry 发布流程。
+**不要把公共 registry 中的同名包当成本 fork 的替代品。** 截至 2026-12-21，`dsh-deep-ptc-tui@2.9.9-tui` 的公开包来自上游 `lishize20040802-rgb/dsh-deep-ptc-mode`，并依赖 `dsh-deep-ptc-mode@2.9.9`；它不包含本仓库的 Stack 融合改动。当前 fork 的 Stack/TUI 组合需从同一源码 checkout 构建和安装；本仓库尚未提供面向该本地 TUI 包的已验收 registry 发布流程。
 
 从旧版升级后，更新前已打开的 Deep PTC 对话需要重新打开（或重启 dsh-TUI）一次。
 

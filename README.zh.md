@@ -4,7 +4,8 @@
 
 本仓库的桌面/网页 bundle 是 **`dsh-deep-ptc-stack@2.9.9`**，预设 ID 为 `deep-ptc-stack`。它融合了上游 Deep PTC 2.9.9 运行时与 DeepSeek Stack 的 29 个循环技能；它不是公共上游 `dsh-deep-ptc-mode` 包。融合设计见 [README.en.md](README.en.md)，来源与许可见 [NOTICE.md](NOTICE.md)。
 
-**上游核验（2026 年 12 月 18 日）。** 当前代码与 `dsh-deep-ptc-mode` 最新标签 `2.9.9` 及 `dsh-stack` 最新标签 `0.3.5` 一致。融合包 `dsh-deep-ptc-stack@2.9.9` 尚未发布到 npm。公共 `dsh-deep-ptc-tui@2.9.9-tui` 是上游 TUI 构建，依赖 `dsh-deep-ptc-mode@2.9.9`；需要 Stack 融合功能时，应使用本仓库 `tui/` 下的源码。
+
+**上游核验（2026 年 12 月 21 日）。** 最新标签为 `dsh-deep-ptc-mode@2.9.9` 与 `dsh-stack@0.4.0`。融合包 `dsh-deep-ptc-stack@2.9.9` 在公共 npm registry 仍返回 404。本仓库已把上游 0.4.0 的技能描述本地化行为适配进融合包。公共 `dsh-deep-ptc-tui@2.9.9-tui` 依赖上游 `dsh-deep-ptc-mode@2.9.9`；需要 Stack 融合功能时，应使用本仓库 `tui/` 下的源码。
 
 Deep PTC 在 DeepSeek Harness 官方 PTC 预设上增加任务确认、交互卡片和多代理协作。先核对目标、约束和验收条件，执行中可插话、暂停或取消，交付时逐项查看证据。Deep Group 支持与 Codex、Claude Code 和 Antigravity 协作。
 
@@ -16,6 +17,8 @@ Deep PTC 在 DeepSeek Harness 官方 PTC 预设上增加任务确认、交互卡
 **2.9.9 更新** Group System 增加事件驱动的交接、独立复核、有界返工和额度感知调度，计划可以直接在对话中审批。
 
 **2026 年 12 月 18 日验证**　在 Linux x86_64 上使用构建载荷内置 Node.js 24.22.3，对 2.9.9 源码副本和隔离构建目录中的真实 DSH `0.3.0-rc.4` `app/dsh` 模块树进行了测试。`npm test` 共 793 项：791 通过、2 跳过、0 失败；`npm run check`、TUI 14/14、`npm run check:tui`、基于 rc.4 实际预设的 10 组派生检查、27 工具 parity 和 Group System 7 个场景均通过。修复宿主链接选择优先级后，新增回归 4/4 通过（旧实现先红：4 项中 3 项失败）。这不是最终桌面安装验证：未在最终应用/profile 中安装或人工验收 GUI，未使用真实账号、真实模型请求或商业 CLI，也未发布 npm。此前 rc.3 验证仍见[测试报告](TEST_REPORT.md)。
+
+**2026 年 12 月 21 日当前状态复核**　本机桌面 profile 仍以 link 安装此处的 2.9.9，活动 DSH 为 `0.3.0-rc.4`。Linux x86_64、Node.js 26.15.1 下，`npm test` 795 项（793 通过、2 跳过）；`npm run check`、TUI 14/14、`npm run check:tui`、`npm run prepublish:check`、基于当前 rc.4 官方声明的派生检查（24 行、10 种环境）和 27 项工具 parity 通过。本轮没有重跑需独立 npm 安装的 Group System Web 宿主场景。具体验证边界见[测试报告](TEST_REPORT.md)。
 
 ## 2.9.9 使用指南
 
@@ -687,7 +690,7 @@ Deep PTC 可以把其他插件提供的能力接进同一项任务：用 **DrawA
 
 ## 安装和升级
 
-运行环境请遵照本文开头的 2.9.9 版本要求。本 Stack fork 与公共上游 `dsh-deep-ptc-mode@2.9.9` 是不同的包。截至 2026-12-18，`dsh-deep-ptc-stack@2.9.9` 未发布到公共 npm；请从本地 checkout 或归档安装：
+运行环境请遵照本文开头的 2.9.9 版本要求。本 Stack fork 与公共上游 `dsh-deep-ptc-mode@2.9.9` 是不同的包。截至 2026-12-21，`dsh-deep-ptc-stack@2.9.9` 未发布到公共 npm；请从本地 checkout 或归档安装：
 
 ```js
 plugin_manager({ action: "install_bundle", target: "C:\path\to\dsh-deep-ptc-stack" })
@@ -724,8 +727,11 @@ Deep PTC 在加载时依据已安装 Harness 声明的 PTC 预设（`@deepseek-a
 
 官方声明通过宿主运行时解析，因此插件静态引用的宿主包都必须声明在 `peerDependencies` 中（包括 `@deepseek-ai/dsh-web-app`）：对 `link:` 本地安装，宿主只有看到 peer 声明才会把这些包名路由到已安装运行时。漏声明时 `npm run check` 会失败——这正是避免本地安装静默退回快照的关键。`compatibility.json` 记录 fixture 所取自的上游版本及其哈希；`npm run check` 会验证内置回退快照与 fixture 仍组合出同一预设，并检查继承不变量。`engines` 是安装下限，不能证明之后所有宿主都经过测试，遇到新版本先用 `npm run check:upstream -- <path>` 复核。
 
+本地测试可先显式链接目标宿主。命令行路径优先于 `DSH_HOST_ROOT`，环境变量优先于自动发现。显式路径无效时脚本会在写入文件系统前失败。省略路径时，自动发现会检查 `~/Applications/DSH Desktop/current`、各 `*-official` 目录，再检查 `/opt/dsh` 和 `/opt/dsh-current`，并按修改时间选最新安装。
+
 ```sh
 npm ci
+npm run link:host -- "/path/to/DSH Desktop/current"
 npm run build:client
 npm run check
 npm test

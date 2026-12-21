@@ -4,7 +4,8 @@
 
 This repository's desktop/web bundle is **`dsh-deep-ptc-stack@2.9.9`**, with preset id `deep-ptc-stack`. It fuses upstream Deep PTC 2.9.9 with the 29 Stack loop skills; it is not the public upstream `dsh-deep-ptc-mode` package. See [README.en.md](README.en.md) for the fusion design and [NOTICE.md](NOTICE.md) for attribution.
 
-**Upstream check (December 18, 2026).** This checkout matches the latest `dsh-deep-ptc-mode` tag, `2.9.9`, and the latest `dsh-stack` tag, `0.3.5`. The fused `dsh-deep-ptc-stack@2.9.9` is not published on npm. The public `dsh-deep-ptc-tui@2.9.9-tui` package is the upstream TUI build and depends on `dsh-deep-ptc-mode@2.9.9`; use this checkout's `tui/` source for the Stack integration.
+
+**Upstream check (December 21, 2026).** The latest tags are `dsh-deep-ptc-mode@2.9.9` and `dsh-stack@0.4.0`. The fused `dsh-deep-ptc-stack@2.9.9` still returns 404 from the public npm registry. This checkout includes the upstream 0.4.0 skill-description localization behavior, adapted to the fused package. The public `dsh-deep-ptc-tui@2.9.9-tui` package depends on upstream `dsh-deep-ptc-mode@2.9.9`; use this checkout's `tui/` source for the Stack integration.
 
 Deep PTC extends the official DeepSeek Harness PTC preset with task confirmation, interactive cards and multi-agent collaboration. Review goals, constraints and acceptance checks before work starts. Steer, pause or cancel a task and inspect the evidence for each check. Deep Group supports collaboration with Codex, Claude Code and Antigravity.
 
@@ -16,6 +17,10 @@ Deep PTC extends the official DeepSeek Harness PTC preset with task confirmation
 **Updated in 2.9.9** Group System adds event-driven handoffs, independent reviews, bounded rework and quota-aware scheduling. Plans can be approved directly in the conversation.
 
 **Validation on December 18, 2026.** On Linux x86_64 with the bundled Node.js 24.22.3, the 2.9.9 source copy was tested against the actual DSH `0.3.0-rc.4` `app/dsh` tree copied from the isolated build output. `npm test` ran 793 tests: 791 passed, 2 skipped, 0 failed. `npm run check`, the 14 TUI tests, `npm run check:tui`, live rc.4 preset derivation (10 platform/environment combinations), 27-tool parity and all seven Group System scenarios passed. The host-link selector regression passed 4/4 after reproducing 3 failures against the old implementation. This did not install the plugin into a final desktop/profile, exercise a real account or model request, validate the GUI manually, run commercial CLIs or publish npm. The earlier rc.3 validation is retained in [TEST_REPORT.md](TEST_REPORT.md).
+
+**Current-state recheck on December 21, 2026.** The desktop profile still links to this local 2.9.9 bundle, and the installed DSH remains `0.3.0-rc.4`. On Linux x86_64 with Node.js 26.15.1, `npm test` passed 793 of 795 tests with 2 skipped. `npm run check`, TUI 14/14, `npm run check:tui`, `npm run prepublish:check`, real rc.4 preset derivation (24 official rows, 10 environments) and 27-tool parity passed. This recheck did not run the Group System Web-host scenario, which requires an isolated npm installation. See the [dated test report](TEST_REPORT.md) for checks and limits.
+
+The current Stack sync also includes `dsh-stack@0.4.0`'s 29 localized skill descriptions. With `mode: auto`, Chinese DSH settings show Chinese descriptions in the skill menu and model catalog, while the English source descriptions remain unchanged and are used for other locales.
 
 ## Using 2.9.9
 
@@ -687,7 +692,7 @@ A prompt changes the model's working tendency, not the real token limit or billi
 
 ## Install or upgrade
 
-For supported Node and DSH versions see the 2.9.9 requirements above. This Stack fork is distinct from the public `dsh-deep-ptc-mode@2.9.9` package. As of 2026-12-18, `dsh-deep-ptc-stack@2.9.9` is not available from the public npm registry; install this fork from a local checkout or archive:
+For supported Node and DSH versions see the 2.9.9 requirements above. This Stack fork is distinct from the public `dsh-deep-ptc-mode@2.9.9` package. As of 2026-12-21, `dsh-deep-ptc-stack@2.9.9` is not available from the public npm registry; install this fork from a local checkout or archive:
 
 ```js
 plugin_manager({ action: "install_bundle", target: "C:\path\to\dsh-deep-ptc-stack" })

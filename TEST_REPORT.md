@@ -1,3 +1,9 @@
+## Stack fork 2.9.9 · DSH 0.3.0-rc.4 与 dsh-stack 0.4.0 复核 · 2026-12-21
+
+- 本次把上游 dsh-stack@0.4.0 的技能描述本地化适配到融合包。mode: auto 读取宿主 locale.preference，中文注册 29 个同名 runtime 技能描述，英文及其他语言回退 SKILL.md 的英文描述，语言设置变更会重新对账。新增 test/skill-i18n.test.mjs 12 项检查，并验证内部 manifest 不声明 dsh.client。
+- Linux x86_64、Node.js 26.15.1、活动 DSH 0.3.0-rc.4：npm test 共 795 项，793 通过、2 跳过、0 失败。npm run check、TUI 14/14、npm run check:tui、npm run prepublish:check 均通过。
+- 本次没有重跑需要独立 npm 安装的 Group System Web 宿主场景，也没有做人工 GUI、真实账号、真实模型请求、商业 CLI 或 npm 发布验收。
+
 # Deep PTC 测试报告 / Test report
 
 ## Stack fork 2.9.9 · DSH 0.3.0-rc.4 隔离集成复核 · 2026-12-18

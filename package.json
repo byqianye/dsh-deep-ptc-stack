@@ -116,7 +116,8 @@
     "./ptc-root": "./lib/tools/ptc-root.mjs",
     "./stack-loop": "./lib/stack-loop.mjs",
     "./uninstall-guard": "./lib/uninstall-guard/index.mjs",
-    "./guard-lifecycle": "./lib/guard-lifecycle.mjs"
+    "./guard-lifecycle": "./lib/guard-lifecycle.mjs",
+    "./skill-i18n": "./lib/skill-i18n/index.mjs"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",

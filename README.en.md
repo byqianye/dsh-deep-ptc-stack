@@ -15,9 +15,9 @@ Fuses the **runtime derivation engine** of
 
 > Current version **2.9.9**, aligned with **DSH 0.3.0-rc.1 or later RCs** and Node.js
 > `^24.22.3 || >=26.13.1`. The 29 `st-*` skills remain verbatim; the separate
-> `deep-group-member` skill is shipped for external members. dsh-stack 0.3.5 contributed no
-> runtime or skill-body changes beyond its host-verification scripts, which are not copied into
-> this fusion package. The 2.9.9 bundle was tested against an isolated copy of DSH
+> `deep-group-member` skill is shipped for external members. dsh-stack 0.4.0 contributed the
+> localized descriptions for the 29 `st-*` skills. Its runtime localization module is adapted
+> into this fusion package, while the source `SKILL.md` bodies remain unchanged. The 2.9.9 bundle was tested against an isolated copy of DSH
 > 0.3.0-rc.4's `app/dsh` tree with its bundled Node.js 24.22.3; this is not final-install or
 > GUI/account/model validation. Details in NOTICE.md, CHANGELOG.md and TEST_REPORT.md.
 
@@ -29,16 +29,16 @@ preset id and can be installed alongside `deep-ptc` and `dsh-stack`.
 | Upstream | Version adopted here | Newest upstream | Copyright | Role in this package |
 |---|---|---|---|---|
 | [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) | **2.9.9** | 2.9.9 | Copyright (c) 2026 lishize20040802-rgb | **Skeleton**: most of `lib/` — derivation engine, execution environment, tool collaboration layer, reachability guard, conversation cards, project cards, side panel |
-| [58fly/dsh-stack](https://github.com/58fly/dsh-stack) | **0.3.5** | 0.3.5 | Copyright (c) 2026 sunjingzhi | The 29 st-* skill bodies under `skills/`, `lib/stack-loop.mjs`, `lib/guard-lifecycle.mjs`, the uninstall guard |
+| [58fly/dsh-stack](https://github.com/58fly/dsh-stack) | **0.4.0** | 0.4.0 | Copyright (c) 2026 sunjingzhi | The 29 st-* skill bodies, localized skill descriptions, `lib/stack-loop.mjs`, `lib/guard-lifecycle.mjs`, the uninstall guard |
 | [aicodeking/deepseek-stack](https://github.com/aicodeking/deepseek-stack) | original source | — | Copyright (c) 2026 AICodeKing | Where those 29 skill bodies first came from (relayed through dsh-stack) |
 
 All three are MIT. This package's own changes ship under the same license. The per-file change
 list, the verbatim parts, why this is not a GitHub fork, and how to sync a new upstream version
 live in **[NOTICE.md](NOTICE.md)**.
 
-### Version status (2.9.9, checked December 18, 2026)
+### Version status (2.9.9, checked December 21, 2026)
 
-The upstream tags were checked on December 18, 2026. The skeleton and `st-*` skills match the latest `dsh-deep-ptc-mode` tag, **2.9.9**, and latest `dsh-stack` tag, **0.3.5**;
+The upstream tags were checked on December 21, 2026. The skeleton and `st-*` skills match the latest `dsh-deep-ptc-mode` tag, **2.9.9**, and latest `dsh-stack` tag, **0.4.0**;
 **nothing is behind**. Everything upstream shipped after 2.6.5 is merged:
 
 | Upstream | What it adds | Status |
@@ -48,7 +48,7 @@ The upstream tags were checked on December 18, 2026. The skeleton and `st-*` ski
 | deep-ptc-mode 2.6.8 | File the card before acting; hardened rare missing cards; caps checked | merged |
 | deep-ptc-mode 2.6.9 | Per-conversation creative mode, project cards per workspace, runtime-state audit | merged |
 | deep-ptc-mode 2.9.0–2.9.9 | DSH 0.3 migration, Deep Group, revised task cards, desktop notices and settled-card draft fixes | merged |
-| dsh-stack 0.3.5 | Host verification scripts were updated for asar-based DSH 0.3.0; the 29 shipped skill bodies and stack loop remain unchanged | reviewed |
+| dsh-stack 0.4.0 | 29 skill descriptions follow the host language; host verification scripts from 0.3.5 remain reviewed, and the skill bodies and stack loop remain unchanged | adapted and tested |
 
 How to run the next sync: [NOTICE.md](NOTICE.md#上游跟进). Per-item changes and measured results:
 [CHANGELOG.md](CHANGELOG.md), entries 2.9.0, 2.9.1 and 2.9.9.
@@ -69,7 +69,7 @@ capability that is hardest to replace.
 
 ## Install
 
-As of December 18, 2026, this package is **not published to the public npm registry**:
+As of December 21, 2026, this package is **not published to the public npm registry**:
 `dsh-deep-ptc-stack@2.9.9` is not yet resolvable there. These are the two local testing paths:
 
 ```bash
@@ -215,7 +215,7 @@ On a normal exit all three are present and it does not change a single byte.
 ```bash
 npm install                # runtime: js-yaml; dev: react / react-test-renderer / schemastery
 
-npm run link:host          # link the installed host's @deepseek-ai/* into this repo
+npm run link:host -- "/path/to/DSH Desktop/current"  # explicitly select the host
 npm test                   # full automated suite
 npm run check              # derivation self-check + source shape
 npm run audit:conflicts    # conflict list against installed plugins
@@ -227,9 +227,11 @@ while the plugin itself resolves them through the host's module graph (`lib/pres
 the repository needs the links first. They cannot be committed, and after a host upgrade every
 old link dangles; the suite then dies with `ERR_MODULE_NOT_FOUND` before running a single case
 — which looks like dozens of broken tests but is one broken environment. The script discovers
-the install (`DSH_HOST_ROOT` → argv → `~/Applications/DSH Desktop/current` → each
-`*-official` → `/opt/dsh`), takes the newest by mtime, prunes dead links and rebuilds. It is
-idempotent.
+the install. An explicit CLI path takes priority over `DSH_HOST_ROOT`, which takes priority over
+automatic discovery. Automatic discovery checks `~/Applications/DSH Desktop/current`, each
+`*-official` directory, then `/opt/dsh` and `/opt/dsh-current`, and chooses the freshest by mtime.
+An invalid explicit path fails before any filesystem write. The script prunes dead links and
+rebuilds the host package links idempotently.
 
 Real-host checks (need the host's own `node_modules`):
 
