@@ -834,6 +834,7 @@
         "name": "@deepseek-ai/dsh-pwsh-sandbox"
       }
     },
+    "model.mjs:CATALOG_DESCRIPTION_MAX": 480,
     "model.mjs:DEFAULT_FOREGROUND_SECONDS": 30,
     "model.mjs:ENVIRONMENTS": [
       "auto",
@@ -842,6 +843,7 @@
       "zsh",
       "bash"
     ],
+    "model.mjs:LIVE_COMPACT_ENGINE": "dsh-deep-ptc-stack/live-compact",
     "model.mjs:PRESET_META": {
       "id": "deep-ptc-stack",
       "name": "深度PTC模式 (Stack)",
@@ -925,6 +927,7 @@
         "name": "@deepseek-ai/dsh-pwsh-sandbox"
       }
     },
+    "preset/model.mjs:CATALOG_DESCRIPTION_MAX": 480,
     "preset/model.mjs:DEFAULT_FOREGROUND_SECONDS": 30,
     "preset/model.mjs:ENVIRONMENTS": [
       "auto",
@@ -933,6 +936,7 @@
       "zsh",
       "bash"
     ],
+    "preset/model.mjs:LIVE_COMPACT_ENGINE": "dsh-deep-ptc-stack/live-compact",
     "preset/model.mjs:PRESET_META": {
       "id": "deep-ptc-stack",
       "name": "深度PTC模式 (Stack)",
@@ -1496,7 +1500,8 @@
     "./stack-loop": "./lib/stack-loop.mjs",
     "./uninstall-guard": "./lib/uninstall-guard/index.mjs",
     "./guard-lifecycle": "./lib/guard-lifecycle.mjs",
-    "./skill-i18n": "./lib/skill-i18n/index.mjs"
+    "./skill-i18n": "./lib/skill-i18n/index.mjs",
+    "./live-compact": "./live-compact/shell.js"
   },
   "failures": [
     "executor: the installed Harness provides no module undefined"
@@ -1637,7 +1642,7 @@
           "name": "@deepseek-ai/dsh-tool-skill",
           "disabled": true,
           "config": {
-            "catalogDescriptionMaxLength": 400
+            "catalogDescriptionMaxLength": 480
           }
         },
         {
@@ -1678,7 +1683,7 @@
           "config": [
             {
               "id": "compaction-basic",
-              "name": "dsh-live-compact",
+              "name": "dsh-deep-ptc-stack/live-compact",
               "config": {
                 "auto": true,
                 "thresholdRatio": 0.8,
@@ -2061,7 +2066,7 @@
           "name": "@deepseek-ai/dsh-tool-skill",
           "disabled": true,
           "config": {
-            "catalogDescriptionMaxLength": 400
+            "catalogDescriptionMaxLength": 480
           }
         },
         {
@@ -2102,7 +2107,7 @@
           "config": [
             {
               "id": "compaction-basic",
-              "name": "dsh-live-compact",
+              "name": "dsh-deep-ptc-stack/live-compact",
               "config": {
                 "auto": true,
                 "thresholdRatio": 0.8,
@@ -2480,7 +2485,7 @@
           "name": "@deepseek-ai/dsh-tool-skill",
           "disabled": true,
           "config": {
-            "catalogDescriptionMaxLength": 400
+            "catalogDescriptionMaxLength": 480
           }
         },
         {
@@ -2521,7 +2526,7 @@
           "config": [
             {
               "id": "compaction-basic",
-              "name": "dsh-live-compact",
+              "name": "dsh-deep-ptc-stack/live-compact",
               "config": {
                 "auto": true,
                 "thresholdRatio": 0.8,
@@ -2905,7 +2910,7 @@
           "name": "@deepseek-ai/dsh-tool-skill",
           "disabled": true,
           "config": {
-            "catalogDescriptionMaxLength": 400
+            "catalogDescriptionMaxLength": 480
           }
         },
         {
@@ -2946,7 +2951,7 @@
           "config": [
             {
               "id": "compaction-basic",
-              "name": "dsh-live-compact",
+              "name": "dsh-deep-ptc-stack/live-compact",
               "config": {
                 "auto": true,
                 "thresholdRatio": 0.8,
@@ -3330,7 +3335,7 @@
           "name": "@deepseek-ai/dsh-tool-skill",
           "disabled": true,
           "config": {
-            "catalogDescriptionMaxLength": 400
+            "catalogDescriptionMaxLength": 480
           }
         },
         {
@@ -3371,7 +3376,7 @@
           "config": [
             {
               "id": "compaction-basic",
-              "name": "dsh-live-compact",
+              "name": "dsh-deep-ptc-stack/live-compact",
               "config": {
                 "auto": true,
                 "thresholdRatio": 0.8,
@@ -3755,7 +3760,7 @@
           "name": "@deepseek-ai/dsh-tool-skill",
           "disabled": true,
           "config": {
-            "catalogDescriptionMaxLength": 400
+            "catalogDescriptionMaxLength": 480
           }
         },
         {
@@ -3796,7 +3801,7 @@
           "config": [
             {
               "id": "compaction-basic",
-              "name": "dsh-live-compact",
+              "name": "dsh-deep-ptc-stack/live-compact",
               "config": {
                 "auto": true,
                 "thresholdRatio": 0.8,
@@ -4174,7 +4179,7 @@
           "name": "@deepseek-ai/dsh-tool-skill",
           "disabled": true,
           "config": {
-            "catalogDescriptionMaxLength": 400
+            "catalogDescriptionMaxLength": 480
           }
         },
         {
@@ -4215,7 +4220,7 @@
           "config": [
             {
               "id": "compaction-basic",
-              "name": "dsh-live-compact",
+              "name": "dsh-deep-ptc-stack/live-compact",
               "config": {
                 "auto": true,
                 "thresholdRatio": 0.8,
@@ -4593,7 +4598,7 @@
           "name": "@deepseek-ai/dsh-tool-skill",
           "disabled": true,
           "config": {
-            "catalogDescriptionMaxLength": 400
+            "catalogDescriptionMaxLength": 480
           }
         },
         {
@@ -4634,7 +4639,7 @@
           "config": [
             {
               "id": "compaction-basic",
-              "name": "dsh-live-compact",
+              "name": "dsh-deep-ptc-stack/live-compact",
               "config": {
                 "auto": true,
                 "thresholdRatio": 0.8,
@@ -5018,7 +5023,7 @@
           "name": "@deepseek-ai/dsh-tool-skill",
           "disabled": true,
           "config": {
-            "catalogDescriptionMaxLength": 400
+            "catalogDescriptionMaxLength": 480
           }
         },
         {
@@ -5059,7 +5064,7 @@
           "config": [
             {
               "id": "compaction-basic",
-              "name": "dsh-live-compact",
+              "name": "dsh-deep-ptc-stack/live-compact",
               "config": {
                 "auto": true,
                 "thresholdRatio": 0.8,
@@ -5437,7 +5442,7 @@
           "name": "@deepseek-ai/dsh-tool-skill",
           "disabled": true,
           "config": {
-            "catalogDescriptionMaxLength": 400
+            "catalogDescriptionMaxLength": 480
           }
         },
         {
@@ -5478,7 +5483,7 @@
           "config": [
             {
               "id": "compaction-basic",
-              "name": "dsh-live-compact",
+              "name": "dsh-deep-ptc-stack/live-compact",
               "config": {
                 "auto": true,
                 "thresholdRatio": 0.8,
@@ -6229,7 +6234,7 @@
         "cordis:group",
         "@deepseek-ai/dsh-plan-mode",
         "cordis:group",
-        "dsh-live-compact",
+        "dsh-deep-ptc-stack/live-compact",
         "@deepseek-ai/dsh-command-compact",
         "@deepseek-ai/dsh-compaction-tool-result-pruner",
         "cordis:group",
@@ -6416,6 +6421,12 @@
         "id": "deep-ptc-stack",
         "key": null,
         "order": null
+      },
+      {
+        "name": "settings.section",
+        "id": "compaction-spine",
+        "key": null,
+        "order": 25
       },
       {
         "name": "settings.section",
@@ -6895,6 +6906,50 @@
         "jobsShowRecent": "查看最近结束的任务",
         "jobsTitle": "后台任务",
         "jobStopping": "正在停止",
+        "lc_advanced": "高级设置",
+        "lc_basic": "常用",
+        "lc_bigGate": "绝对停切线",
+        "lc_bigGate_hint": "默认 650000",
+        "lc_chunkMax": "一刀最大 token",
+        "lc_chunkMax_hint": "默认 32000",
+        "lc_chunkMin": "一刀最小 token",
+        "lc_chunkMin_hint": "默认 1000",
+        "lc_compactionRetries": "官方大压缩重试",
+        "lc_compactionRetries_hint": "默认 0",
+        "lc_cooldownMs": "官方压缩后冷却 ms",
+        "lc_cooldownMs_hint": "0 = 只跳过一次",
+        "lc_failed": "保存失败，修改已保留",
+        "lc_foldConservatism": "折叠保守程度",
+        "lc_foldConservatism_hint": "auto / light / standard 或正数倍率",
+        "lc_headroomTokens": "官方大压缩预留",
+        "lc_headroomTokens_hint": "默认 65536",
+        "lc_hint": "引擎随本包内置（Live Compact 1.2.0），无需另装 dsh-live-compact。留空使用环境变量或默认值。",
+        "lc_ingressMinTokens": "工具结果归档附加下限",
+        "lc_ingressMinTokens_hint": "默认 0，由 Penro 动态计算",
+        "lc_ingressOffload": "大结果入站归档",
+        "lc_ingressOffload_hint": "true / false，默认 true",
+        "lc_invalid": "有一项格式不对：布尔填 true/false，数值填数字；留空表示不覆盖默认值。",
+        "lc_keepRounds": "保留原文轮数",
+        "lc_keepRounds_hint": "至少 1 轮，默认 3",
+        "lc_keepRoundTokens": "收尾停止线",
+        "lc_keepRoundTokens_hint": "默认 32000",
+        "lc_loading": "读取配置中…",
+        "lc_localCut": "启用本地确定性小切",
+        "lc_localCut_hint": "true / false，默认 true；设 false 即原生 Penro Loop 模式",
+        "lc_minTokens": "起切 token 数",
+        "lc_minTokens_hint": "默认 20000",
+        "lc_pointerTokens": "大结果只留指针",
+        "lc_pointerTokens_hint": "0 = 跟随一刀上限",
+        "lc_retainTokens": "官方大压缩保留",
+        "lc_retainTokens_hint": "默认 8192",
+        "lc_save": "保存",
+        "lc_saved": "已保存",
+        "lc_saving": "保存中…",
+        "lc_stageFold": "阶段折叠",
+        "lc_stageFold_hint": "true / false，默认 true",
+        "lc_thresholdRatio": "官方大压缩触发比例",
+        "lc_thresholdRatio_hint": "默认 0.8",
+        "lc_title": "实时压缩（Live Compact）",
         "loading": "正在读取设置…",
         "locationBeside": "对话区侧边",
         "locationBetter": "已检测到 dsh-better-sidebar：面板作为它的页面打开，也可以放进它的底部工作台。",
@@ -7990,6 +8045,50 @@
         "jobsShowRecent": "Show recently finished jobs",
         "jobsTitle": "Background jobs",
         "jobStopping": "Stopping",
+        "lc_advanced": "Advanced",
+        "lc_basic": "Common",
+        "lc_bigGate": "Absolute stop line",
+        "lc_bigGate_hint": "Default 650000",
+        "lc_chunkMax": "Maximum cut tokens",
+        "lc_chunkMax_hint": "Default 32000",
+        "lc_chunkMin": "Minimum cut tokens",
+        "lc_chunkMin_hint": "Default 1000",
+        "lc_compactionRetries": "Official compaction retries",
+        "lc_compactionRetries_hint": "Default 0",
+        "lc_cooldownMs": "Official compaction cooldown ms",
+        "lc_cooldownMs_hint": "0 = skip once",
+        "lc_failed": "Save failed; your edits were kept",
+        "lc_foldConservatism": "Fold conservatism",
+        "lc_foldConservatism_hint": "auto / light / standard, or a positive multiplier",
+        "lc_headroomTokens": "Official compaction headroom",
+        "lc_headroomTokens_hint": "Default 65536",
+        "lc_hint": "The engine ships with this package (Live Compact 1.2.0); no separate dsh-live-compact install is needed. Blank uses the environment or default value.",
+        "lc_ingressMinTokens": "Ingress minimum tokens",
+        "lc_ingressMinTokens_hint": "Default 0: computed dynamically",
+        "lc_ingressOffload": "Ingress offload",
+        "lc_ingressOffload_hint": "true / false, default true",
+        "lc_invalid": "Invalid value: use true/false for switches and a number for numeric fields; blank keeps the default.",
+        "lc_keepRounds": "Rounds kept verbatim",
+        "lc_keepRounds_hint": "At least 1, default 3",
+        "lc_keepRoundTokens": "Tail stop line",
+        "lc_keepRoundTokens_hint": "Default 32000",
+        "lc_loading": "Loading…",
+        "lc_localCut": "Local deterministic cut",
+        "lc_localCut_hint": "true / false, default true; false = Pure Penro Loop mode",
+        "lc_minTokens": "Cut start tokens",
+        "lc_minTokens_hint": "Default 20000",
+        "lc_pointerTokens": "Pointer-only tokens",
+        "lc_pointerTokens_hint": "0 = follow chunkMax",
+        "lc_retainTokens": "Official compaction retain",
+        "lc_retainTokens_hint": "Default 8192",
+        "lc_save": "Save",
+        "lc_saved": "Saved",
+        "lc_saving": "Saving…",
+        "lc_stageFold": "Stage fold",
+        "lc_stageFold_hint": "true / false, default true",
+        "lc_thresholdRatio": "Official compaction threshold",
+        "lc_thresholdRatio_hint": "Default 0.8",
+        "lc_title": "Live Compact",
         "loading": "Loading settings…",
         "locationBeside": "Beside conversation",
         "locationBetter": " dsh-better-sidebar is loaded: the panel opens as one of its pages and can also go in its bottom workbench.",

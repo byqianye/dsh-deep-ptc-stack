@@ -1,7 +1,7 @@
 {
   "name": "dsh-deep-ptc-stack",
-  "version": "2.9.9",
-  "description": "深度PTC模式：自适应深度 PTC（对话卡片、项目卡片、可排序侧栏、随时插话、运行环境选择）+ DeepSeek Stack 的 st-* 循环技能与轮次收尾守卫。一个预设、一个包。",
+  "version": "3.0.0",
+  "description": "深度PTC模式（融合版）：自适应深度 PTC（对话卡片、项目卡片、可排序侧栏、随时插话、运行环境选择）+ DeepSeek Stack 的 st-* 循环技能与轮次收尾守卫 + 内置 Live Compact 1.2.0 压缩引擎 + pstack 的 poteto-mode 等 69 个技能。一个预设、一个包。",
   "type": "module",
   "keywords": [
     "dsh-plugin",
@@ -15,7 +15,11 @@
     "background-jobs",
     "skills",
     "st-loop",
-    "preset-compatibility"
+    "preset-compatibility",
+    "live-compact",
+    "pstack",
+    "poteto-mode",
+    "context-compaction"
   ],
   "license": "MIT",
   "author": {
@@ -66,7 +70,10 @@
     "docs/group-system",
     "README.en.md",
     "skills",
-    "NOTICE.md"
+    "NOTICE.md",
+    "live-compact",
+    "pstack-skills",
+    "LICENSE-PSTACK"
   ],
   "engines": {
     "node": "^24.22.3 || >=26.13.1",
@@ -117,7 +124,8 @@
     "./stack-loop": "./lib/stack-loop.mjs",
     "./uninstall-guard": "./lib/uninstall-guard/index.mjs",
     "./guard-lifecycle": "./lib/guard-lifecycle.mjs",
-    "./skill-i18n": "./lib/skill-i18n/index.mjs"
+    "./skill-i18n": "./lib/skill-i18n/index.mjs",
+    "./live-compact": "./live-compact/shell.js"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
@@ -153,7 +161,10 @@
     "@deepseek-ai/dsh-session-store": ">=0.3.0-rc.1",
     "@deepseek-ai/dsh-skill": ">=0.3.0-rc.1",
     "@deepseek-ai/dsh-tool-registry-ptc": ">=0.3.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-session-status": ">=0.3.0-rc.1"
+    "@deepseek-ai/dsh-client-ui-session-status": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-compaction": ">=0.3.0-rc.2",
+    "@deepseek-ai/dsh-compaction-basic": ">=0.3.0-rc.2",
+    "react": ">=18"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/schemastery": {
@@ -199,6 +210,15 @@
       "optional": true
     },
     "@deepseek-ai/dsh-client-ui-session-status": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-compaction": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-compaction-basic": {
+      "optional": true
+    },
+    "react": {
       "optional": true
     }
   },

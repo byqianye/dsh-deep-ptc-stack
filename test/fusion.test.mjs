@@ -36,11 +36,11 @@ test('the skill strategy is unchanged: catalog summaries, bodies load on demand'
   const loose = readdirSync(skillsDir, { withFileTypes: true }).filter(entry => entry.isFile())
   assert.deepEqual(loose, [], 'no loose files at the skills root')
 
-  // The catalog cap is raised to 400 because the routing clause ("Use when …")
-  // sits at the END of these descriptions; a tighter cap would cut it off.
+  // The catalog cap is raised to 480 because the routing clause ("Use when …")
+  // sits at the END of these descriptions (pstack's longest is 464 chars); a tighter cap would cut it off.
   const { preset } = deriveDeepPtc(snapshot, { stackSkillsDir: skillsDir })
   const catalog = preset.plugins.find(row => row.id === 'tool-skill')
-  assert.equal(catalog.config.catalogDescriptionMaxLength, 400)
+  assert.equal(catalog.config.catalogDescriptionMaxLength, 480)
 
   // The skill provider is reconfigured additively; the bundled default root is
   // left alone (bundledSkillDir would REPLACE the deployment default).
@@ -69,9 +69,8 @@ test('a preset without an official skill row warns instead of adding one', () =>
   assert.match(report.skipped.join(' '), /skill-filesystem row/)
 })
 
-test('the compaction row keeps the official engine when dsh-live-compact is not installed', () => {
-  // The row is swapped by name, so a machine without that package leaves a row the host cannot
-  // resolve and the whole preset mounts as broken. liveCompact:false is the documented escape.
+test('the compaction row keeps the official engine when the bundled engine is switched off', () => {
+  // The row is swapped to the package's ./live-compact export; liveCompact:false keeps the official engine.
   const { preset, report } = deriveDeepPtc(structuredClone(snapshot), { stackSkillsDir: skillsDir, liveCompact: false })
   const engine = preset.plugins.find(row => row.id === 'compaction').config.find(row => row.id === 'compaction-basic')
   assert.equal(engine.name, '@deepseek-ai/dsh-compaction-basic')
@@ -90,15 +89,15 @@ test('every preset-id comparison in the shipped code names THIS bundle, not a so
   }
 })
 
-test('compaction is handed to dsh-live-compact without touching the group realm', () => {
+test('compaction is handed to the bundled Live Compact engine without touching the group realm', () => {
   const { preset, report } = deriveDeepPtc(structuredClone(snapshot), { stackSkillsDir: skillsDir })
   const group = preset.plugins.find(row => row.id === 'compaction')
   assert.equal(group.isolate.compaction, true, 'the official realm isolation stays in place')
   assert.equal(group.isolate.toolResultPruner, true)
   const engine = group.config.find(row => row.id === 'compaction-basic')
-  assert.equal(engine.name, 'dsh-live-compact')
+  assert.equal(engine.name, 'dsh-deep-ptc-stack/live-compact')
   assert.equal(engine.config.thresholdRatio, 0.8)
-  assert.equal(report.compaction, 'dsh-live-compact')
+  assert.equal(report.compaction, 'dsh-deep-ptc-stack/live-compact')
 })
 
 test('the stack loop guard rides beside the reachability guard, not over it', () => {
@@ -240,3 +239,35 @@ test('profile support rows resolve outside the client-declaring manifest (one cl
   assert.equal(skillI18nManifest.dsh?.client, undefined)
   assert.notEqual(skillI18nManifest.name, manifest.name)
 })
+
+test('the pstack skill root is mounted additively and can be switched off', () => {
+  const pstackDir = join(root, 'pstack-skills')
+  const dirs = readdirSync(pstackDir, { withFileTypes: true }).filter(entry => entry.isDirectory())
+  assert.equal(dirs.length, 69, 'all 69 pstack skills ship with the bundle')
+  for (const entry of dirs) assert.ok(existsSync(join(pstackDir, entry.name, 'SKILL.md')), `${entry.name} has a SKILL.md`)
+  const { preset, report } = deriveDeepPtc(structuredClone(snapshot), { stackSkillsDir: skillsDir, pstackSkillsDir: pstackDir })
+  const skills = preset.plugins.find(row => row.id === 'skill-filesystem')
+  assert.deepEqual(skills.config.customSkillDirs.slice(-2), [skillsDir, pstackDir], 'stack root first, pstack root second')
+  assert.equal(report.pstackSkillRoot, pstackDir)
+  // Off: the caller passes '' (settingsOf drops the dir when pstackSkills is false) and no root is invented.
+  const off = deriveDeepPtc(structuredClone(snapshot), { stackSkillsDir: skillsDir, pstackSkillsDir: '' })
+  assert.deepEqual(off.preset.plugins.find(row => row.id === 'skill-filesystem').config.customSkillDirs, [
+    ...snapshot.plugins.find(row => row.id === 'skill-filesystem').config.customSkillDirs, skillsDir,
+  ])
+  assert.match(off.report.skipped.join(' '), /pstackSkillsDir/)
+})
+
+test('the bundled Live Compact engine ships inside the package under its nested manifest', () => {
+  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  assert.equal(manifest.exports['./live-compact'], './live-compact/shell.js')
+  assert.ok(manifest.files.includes('live-compact'))
+  assert.ok(existsSync(join(root, 'live-compact/shell.js')))
+  const nested = JSON.parse(readFileSync(join(root, 'live-compact/package.json'), 'utf8'))
+  assert.equal('dsh' in nested, false, 'nested manifest carries no dsh.client: one client source per install')
+  const gate = readFileSync(join(root, 'live-compact/gate.js'), 'utf8')
+  assert.match(gate, /const OURS = "dsh-deep-ptc-stack\/live-compact";/, 'gate rewrites official presets to the subpath export')
+  const patch = readFileSync(join(root, 'cordis.patch.yml'), 'utf8')
+  assert.match(patch, /id: compaction-spine/)
+  assert.match(patch, /name: "\.\/live-compact\/shell.js"/)
+})
+

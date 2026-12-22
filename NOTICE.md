@@ -11,8 +11,15 @@
 | [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) | **2.9.9** | 2.9.9 | Copyright (c) 2026 lishize20040802-rgb | **骨架**：`lib/` 的大部分——运行时派生引擎、执行环境、工具协作层、可达性守卫、对话卡片、项目卡片、侧边面板 |
 | [58fly/dsh-stack](https://github.com/58fly/dsh-stack) | **0.4.0** | 0.4.0 | Copyright (c) 2026 sunjingzhi | `skills/` 的 29 个 st-* 技能正文、技能描述本地化、`lib/stack-loop.mjs`、`lib/guard-lifecycle.mjs`、卸载守卫 |
 | [aicodeking/deepseek-stack](https://github.com/aicodeking/deepseek-stack) | 最初来源 | — | Copyright (c) 2026 AICodeKing | 上述 29 个技能正文的最初来源（经 dsh-stack 中转） |
+| [Tranquillitatis-Lab/dsh-live-compact](https://github.com/Tranquillitatis-Lab/dsh-live-compact) | **1.2.0** | 1.2.0 | Copyright (c) 2026 Merkyor；Penro Loop 部分 Copyright (c) 2026 Xiangjin Xie（Apache-2.0） | **`live-compact/`**：压缩引擎运行时，随包内置（融合扩展 ④） |
+| [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude) | **1.0.1**（`plugins/pstack/skills/`） | 1.0.1 | Copyright (c) 2026 Lauren Tan；Copyright (c) 2026 Michael Denyer | **`pstack-skills/`**：69 个技能原样复制（融合扩展 ⑤） |
 
-三个上游均为 MIT License。本包自己的修改同样以 MIT 发布，完整文本见 [LICENSE](LICENSE)。
+上述上游均为 MIT License；Live Compact 中改编自 Penro Loop 1.1.0 的部分按 Apache License 2.0 分发，见 `live-compact/LICENSE`、`live-compact/NOTICE`、`live-compact/LICENSE-PENRO`；pstack 的上游 MIT 文本见 `LICENSE-PSTACK`。本包自己的修改同样以 MIT 发布，完整文本见 [LICENSE](LICENSE)。
+
+### 3.0.0 新增的两份内置源码的改动
+
+- **`live-compact/`**：运行时文件逐字节复制自 dsh-live-compact 1.2.0；只改 `live-compact/gate.js` 两处（`OURS` 常量改为 `dsh-deep-ptc-stack/live-compact`；`packageLoadable()` 默认改为探测同目录 `shell.js`），并新增不含 `dsh.client` 的 `live-compact/package.json`。`client.js` 仅随源码保留，客户端设置页已重写到 `src/client/live-compact-settings.js`。
+- **`pstack-skills/`**：逐字复制自 pstack-claude 的 `plugins/pstack/skills/`，一个字节未改；`LICENSE-PSTACK` 为其 MIT 原文。
 
 ## 版本状态（2.9.9 · 2026-12-21）
 

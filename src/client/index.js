@@ -332,6 +332,9 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
   // @client settings-page
   const { Card, SettingsPage, SettingsIcon } = createSettingsPage({ React, h, tf, appearancePlugin, getEffects, getEffectsChoice, subscribeEffects, toggleEffects, diagnostics, SkillSwitch, skillSummary, SoundSettings, useFormValue, useFeatures, allowedEnvironments, shellLabel, PLACEMENTS, LOCATIONS, BETTER, PANEL, usePanel, useCompactComposer, resolvePlacement });
 
+  // @client live-compact-settings
+  const { LiveCompactSettings, dictionaries: liveCompactDictionaries, defaultNamespace: LIVE_COMPACT_NS } = createLiveCompactSettings({ React, h });
+
   // When this conversation's model starts the virtual DSH, the user gets to see it: it opens in the right
   // sidebar once, when it runs, if the conversation is on screen.
   const OPENED_KEY = `${PLUGIN}:virtual-opened`;
@@ -413,6 +416,8 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
     const quietCommand = key => props => h(LocalizedSlot, { ...props, component: ({ node, t: tt }) => node?.outcome?.kind === 'error'
       ? h('div', { className: 'dpt-command-error', role: 'status' }, commandText(node.outcome.text, tt))
       : h('span', { hidden: true, 'data-dpt-hidden-command': key }) });
+    Object.assign(dictionaries.zh, liveCompactDictionaries.zh);
+    Object.assign(dictionaries.en, liveCompactDictionaries.en);
     ctx.effect(() => ctx.locale.register('deep-ptc-stack', dictionaries));
     installPresetLabels(ctx.slots, t, useLocaleRevision);
     try {
@@ -461,6 +466,14 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
       } catch { /* the nav keeps its default icon */ }
       return () => disposers.reverse().forEach(dispose => dispose?.());
     }));
+    // 融合扩展 ④：内置 Live Compact 引擎的配置页（根 patch 行 compaction-spine 的命名空间）。
+    try {
+      const liveForm = ctx.configForms.get(LIVE_COMPACT_NS);
+      ctx.effect(() => ctx.configForms.whileServed([LIVE_COMPACT_NS], () => ctx.slots.inject('settings.section', () => ctx.slots.register({
+        name: 'settings.section', id: LIVE_COMPACT_NS, order: 25,
+        label: () => t('lc_title'), locale: 'deep-ptc-stack',
+      }, props => h(LocalizedSlot, { ...props, component: props => h(LiveCompactSettings, { ...props, form: liveForm }) })))), `${PLUGIN}: live compact settings`);
+    } catch { /* a host without this config namespace keeps the engine defaults */ }
     // Without these renderers the host shows its generic command rows.
     optional(ctx.slots, { name: 'conversation.chat.commandview', key: SKILL_COMMAND_NAME, locale: 'deep-ptc-stack' },
       props => h(LocalizedSlot, { ...props, component: SkillCommandRow }));

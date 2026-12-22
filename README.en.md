@@ -3,13 +3,13 @@
 Fuses the **runtime derivation engine** of
 [dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) with the
 **29 st-* loop skills and the turn-ending guard** of
-[dsh-stack](https://github.com/58fly/dsh-stack) into **one package, one preset**.
+[dsh-stack](https://github.com/58fly/dsh-stack) into **one package, one preset**. Since 3.0.0 the same package also bundles the **Live Compact 1.2.0** compaction engine (`live-compact/`) and **pstack**'s 69 skills (`pstack-skills/`, `poteto-mode` and companions). See `docs/fusion-3.0.0.md`.
 
 - Preset id: `deep-ptc-stack`
 - Display name: `深度PTC模式 (Stack)` — the `(Stack)` suffix is a co-existence marker, see below
 - Skeleton: deep-ptc's **derived-at-runtime** engine, currently aligned with upstream **2.9.9**;
   the host upgrades, the preset follows
-- Skills: 29 st-* shipped verbatim, **loaded on demand through a router**, never preloaded
+- Skills: 29 st-* shipped verbatim, plus 69 pstack skills in a second skill root (switch `pstackSkills`), **loaded on demand through a router**, never preloaded
 - Side panel: subagents, background jobs, output files and SSH connections, opened from the
   capsule under the composer
 
@@ -113,10 +113,13 @@ show two identically named entries. Once the old package is removed, change
 3. **Turn-ending guard** — appends one `stack-loop` row. It co-exists with the reachability
    guard: that one blocks a single call during tool execution, this one bounces an unverified
    edit at the end of the turn.
-4. **Compaction swap** — replaces `compaction-basic` with `dsh-live-compact`.
-   `dsh-live-compact`'s gate decides takeover from a `PRESET_IDS` allowlist that contains no
-   third-party preset id, so without the rename a long session silently falls back to the
-   stock engine.
+4. **Compaction swap** — replaces `compaction-basic` with `dsh-deep-ptc-stack/live-compact`
+   (the bundled Live Compact 1.2.0 engine; switch `liveCompact`). The engine's gate decides
+   takeover from a `PRESET_IDS` allowlist that contains no third-party preset id, so without
+   the rename a long session silently falls back to the stock engine. The root patch also
+   inserts `compaction-spine` (`./live-compact/shell.js`) for the official presets.
+5. **pstack skill root** — appends `pstack-skills/` to `skill-filesystem`'s `customSkillDirs`
+   (switch `pstackSkills`) and raises the catalog description cap to 480 characters.
 
 ## Capabilities
 
@@ -181,7 +184,7 @@ Measured on one machine (22 bundles): **no blocking conflicts**.
 
 | Neighbouring plugin | Relationship | Verdict |
 |---|---|---|
-| `dsh-live-compact` | It disables the root-level `compaction-basic` and inserts `compaction-spine`; this package swaps the in-preset row to `dsh-live-compact` | No double registration — the in-preset row lives in the preset's own realm (the official `compaction` group already carries `isolate`), the root row in the root realm; neither sees the other |
+| `dsh-live-compact` (external) | Superseded: 3.0.0 bundles the engine. Uninstall the standalone package first — both patches insert a root `compaction-spine` row | Do not run both |
 | `@deepseek-harness-tui/dsh-tui` | It disables root-level `compaction-basic` / `skill-filesystem` / `tool-skill` | Root level only; the preset is a separate `EntryTree` |
 | `@tt-a1i/archify-dsh` | It brings its own `skill-filesystem` instance (`includeDefaultRoots: false`) | Services allow several instances, each with its own provider; skill names do not overlap |
 | `dsh-stack` | Old package, preset id `dsh-stack` | Can co-exist (different id). Remove after verification |
@@ -270,19 +273,21 @@ in the same script.
 | `lib/creative/`, `lib/sleep/`, `lib/team/`, `lib/group/`, `lib/notify/` | Creative mode, deep sleep, team collaboration and notifications |
 | `lib/client.js` / `src/client/` | Generated client bundle and its source modules |
 | `skills/` | 29 `st-*` loop skills plus the external-member skill |
+| `live-compact/` | Vendored Live Compact 1.2.0 engine (nested manifest without `dsh.client`) |
+| `pstack-skills/` | 69 pstack skills from pstack-claude |
 | `tui/` | Companion TUI package, pinned to this matching core |
 | `test/`, `tui/test/`, `scripts/` | Regression tests, TUI checks and maintenance tools |
+| `docs/fusion-3.0.0.md` | Three-way fusion notes, migration and verification limits |
 
 ## Known limits
 
-- **The compaction swap needs `dsh-live-compact`.** On a machine without it, turn the
-  `liveCompact` setting off (default `true`): that row names `dsh-live-compact` by module
-  name, and when the package is absent the host judges the **whole preset** as
-  `broken: never started` — not just one lost warning.
-- **No probe for `dsh-live-compact`.** It is a dependency of the profile and not part of this
-  package's module graph, so importing it from here yields `ERR_MODULE_NOT_FOUND`; its peer
-  also relies on the host's `routeLinked` peer interception, which native Node resolution
-  fails as well. Hence the unconditional rename, letting the host's own routing resolve it.
+- **The compaction engine ships inside this package since 3.0.0.** `live-compact/` carries its
+  own manifest without `dsh.client` so the host does not treat it as a second client source.
+  The preset row names the `./live-compact` export; set `liveCompact: false` to return to the
+  official engine. Do not install the standalone `dsh-live-compact` alongside this package.
+- **pstack is skills-only.** No pstack SessionStart hook, native extension or role sheet is
+  installed; the 69 skills join the model catalog (about 2–3k tokens of descriptions). Turn
+  `pstackSkills` off when they are not needed.
 - **The compaction group gets no extra `isolate`.** The official PTC `compaction` group
   already carries `isolate: { compaction: true, toolResultPruner: true }`, so the in-preset row
   and the service-group row belong to two realms by construction.

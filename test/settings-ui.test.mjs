@@ -112,7 +112,7 @@ test('DSH preset surfaces translate only the Deep PTC display copy and keep the 
         { ...localized.inject(), [hook]: select => select(snapshots[index]) }))));
     }
     // Deep PTC has its own settings page; the Agent presets entry is never shadowed.
-    assert.deepEqual(entries.get('settings.section').map(entry => entry.options.id), ['deep-ptc-stack']);
+    assert.deepEqual(entries.get('settings.section').map(entry => entry.options.id), ['deep-ptc-stack', 'compaction-spine']);
     const titles = () => views.map(view => view.root.findAllByType('button').map(node => [node.props.children, node.props.title]));
     let [env, safeMode] = titles();
     assert.deepEqual(env[0], ['Official PTC', 'Official description']);
@@ -276,7 +276,7 @@ test('the settings page switches between basic, skill, card and Deep Group modul
   const fixture = setup('win32', 'zh', entries, {
     fetch: async () => ({ ok: true, json: async () => ({ skills: [], origin: 'builtin' }) }),
   });
-  const [entry] = entries.get('settings.section');
+  const entry = entries.get('settings.section').find(row => row.options.id === 'deep-ptc-stack');
   let view;
   await act(async () => { view = Renderer.create(React.createElement(entry.component, {})); });
   try {

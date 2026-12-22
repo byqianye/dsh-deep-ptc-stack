@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.0.0 · 2026-12-22 · 三合一融合：内置 Live Compact + pstack 技能
+
+- **内置 Live Compact 1.2.0**（`live-compact/`）：根 `cordis.patch.yml` 新增 `compaction-spine` 行（`./live-compact/shell.js`）接管官方预设；派生预设的 `compaction-basic` 行改名为 `dsh-deep-ptc-stack/live-compact`。`live-compact/package.json` 不含 `dsh.client`，避免「resolves from multiple active Loader sources」。`live-compact/gate.js` 的 `OURS` 指向主包子路径导出，`packageLoadable()` 改为探测同目录 `shell.js`（子目录 manifest 遮住父包自引用，原生 `require.resolve` 解析不到父包）。不再需要另装 `dsh-live-compact`；**升级前先卸载它**。
+- **内置 pstack 技能**（`pstack-skills/`，69 个，来自 `michael-denyer/pstack-claude`）：作为第二个 `customSkillDirs` 根挂到 `skill-filesystem`，新增 `pstackSkills` 开关（默认开）。技能目录描述上限 400 → 480（pstack 最长 464 字符）。
+- **客户端**：新增「设置 → 实时压缩（Live Compact）」分区（`settings.section` id `compaction-spine`，order 25），可改本地小切/入站归档/阶段折叠与主要阈值；文案键统一 `lc_` 前缀。
+- **包声明**：版本 3.0.0，TUI 3.0.0-tui 并锁定依赖 3.0.0；新增 `./live-compact` 导出与 `@deepseek-ai/dsh-compaction`、`dsh-compaction-basic`、`react` 可选 peer；`files` 加入 `live-compact`、`pstack-skills`、`LICENSE-PSTACK`。
+- **测试与脚本**：更新 fusion / upstream / guards / settings-ui 断言；新增 pstack 技能根与内置引擎两项融合测试；`prepublish-check` 增加 pstack 与 live-compact 完整性检查；契约快照只保留融合相关改动。
+- **验证边界**：仓库测试（仅 1 项既有环境相关 `team-git` G03 失败，基线同样失败）、`npm run check`、`npm run check:tui`、TUI 14/14、`prepublish-check` 通过；未在真实 DSH 桌面/网页宿主安装验收。见 `docs/fusion-3.0.0.md`。
+
 ## Unreleased · 2026-12-21 · rc.4 integration, host selection and Stack 0.4.0 audit
 
 - 修复 `scripts/link-host.mjs` 的宿主选择优先级：CLI 显式路径优先于 `DSH_HOST_ROOT`，两者均优先于自动发现；显式路径无对应宿主模块时立即失败，不再按目录 mtime 悄悄链接其他安装。

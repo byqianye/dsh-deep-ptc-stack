@@ -100,11 +100,11 @@ export function assertDerivation(upstream, preset, { environment = 'wsl', wslDis
       continue;
     }
     if (row.id === 'compaction') {
-      // 融合扩展 ④：官方压缩引擎被换成 dsh-live-compact（gate.js 的 PRESET_IDS 白名单里没有
+      // 融合扩展 ④：官方压缩引擎被换成内置的 dsh-deep-ptc-stack/live-compact（gate.js 的 PRESET_IDS 白名单里没有
       // 第三方预设 id，不换会静默退回原版压缩）。整组不再逐字节等于官方声明，组内引擎单独断言。
       const engine = derivedById.get('compaction-basic');
       assert.ok(engine, 'the official compaction row survives inside its group');
-      assert.equal(engine.name, 'dsh-live-compact', 'compaction row loads dsh-live-compact');
+      assert.equal(engine.name, 'dsh-deep-ptc-stack/live-compact', 'compaction row loads the bundled Live Compact engine');
       continue;
     }
     if (row.id === 'tool-skill' && row.name === '@deepseek-ai/dsh-tool-skill') {
@@ -115,10 +115,10 @@ export function assertDerivation(upstream, preset, { environment = 'wsl', wslDis
       continue;
     }
     if (row.id === 'compaction-basic') {
-      // 融合扩展 ④ 的内层行：官方引擎行保留同一 id，但换成 dsh-live-compact 并改写 config。
+      // 融合扩展 ④ 的内层行：官方引擎行保留同一 id，但换成内置的 Live Compact 引擎并改写 config。
       const engine = derivedById.get('compaction-basic');
       assert.ok(engine, 'the official compaction engine survives inside its group');
-      assert.equal(engine.name, 'dsh-live-compact', 'compaction row loads dsh-live-compact');
+      assert.equal(engine.name, 'dsh-deep-ptc-stack/live-compact', 'compaction row loads the bundled Live Compact engine');
       continue;
     }
     if (isGoal(row)) {
@@ -173,7 +173,7 @@ export function assertDerivation(upstream, preset, { environment = 'wsl', wslDis
     if (typeof row.name !== 'string' || !row.name.startsWith('dsh-deep-ptc-stack/')) continue;
     const module = row.name.slice('dsh-deep-ptc-stack/'.length);
     const target = manifest.exports?.[`./${module}`];
-    assert.ok(typeof target === 'string' && target.startsWith('./lib/'), `preset row ${row.id} needs ${module} in package.json exports`);
+    assert.ok(typeof target === 'string' && target.startsWith('./'), `preset row ${row.id} needs ${module} in package.json exports`);
     assert.ok(existsSync(new URL(target, root)), `preset row ${row.id} names ${target}, which must exist`);
   }
   const guard = derivedRows.filter(row => row.name === 'dsh-deep-ptc-stack/guard');

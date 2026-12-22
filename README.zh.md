@@ -2,7 +2,7 @@
 
 [English](README.md) · MIT · [上游核心 2.9.9](https://www.npmjs.com/package/dsh-deep-ptc-mode/v/2.9.9) · [TUI 说明](tui/README.md)
 
-本仓库的桌面/网页 bundle 是 **`dsh-deep-ptc-stack@2.9.9`**，预设 ID 为 `deep-ptc-stack`。它融合了上游 Deep PTC 2.9.9 运行时与 DeepSeek Stack 的 29 个循环技能；它不是公共上游 `dsh-deep-ptc-mode` 包。融合设计见 [README.en.md](README.en.md)，来源与许可见 [NOTICE.md](NOTICE.md)。
+本仓库的桌面/网页 bundle 是 **`dsh-deep-ptc-stack@3.0.0`**，预设 ID 为 `deep-ptc-stack`。3.0.0 把三样东西收进同一个包：上游 Deep PTC 2.9.9 运行时 + DeepSeek Stack 的 29 个循环技能、内置的 **Live Compact 1.2.0** 压缩引擎、以及 **pstack**（`poteto-mode` 等 69 个技能）。它不是公共上游 `dsh-deep-ptc-mode` 包。三合一融合细节见 [docs/fusion-3.0.0.md](docs/fusion-3.0.0.md)，来源与许可见 [NOTICE.md](NOTICE.md)。
 
 
 **上游核验（2026 年 12 月 21 日）。** 最新标签为 `dsh-deep-ptc-mode@2.9.9` 与 `dsh-stack@0.4.0`。融合包 `dsh-deep-ptc-stack@2.9.9` 在公共 npm registry 仍返回 404。本仓库已把上游 0.4.0 的技能描述本地化行为适配进融合包。公共 `dsh-deep-ptc-tui@2.9.9-tui` 依赖上游 `dsh-deep-ptc-mode@2.9.9`；需要 Stack 融合功能时，应使用本仓库 `tui/` 下的源码。
@@ -10,6 +10,8 @@
 Deep PTC 在 DeepSeek Harness 官方 PTC 预设上增加任务确认、交互卡片和多代理协作。先核对目标、约束和验收条件，执行中可插话、暂停或取消，交付时逐项查看证据。Deep Group 支持与 Codex、Claude Code 和 Antigravity 协作。
 
 [安装与升级](#安装和升级) · [更新日志](CHANGELOG.md) · [测试报告](TEST_REPORT.md) · [兼容性](COMPATIBILITY.md) · [终端版说明](tui/README.md)
+
+**3.0.0 三合一融合**：一个包、一次安装得到 Deep PTC Stack、Live Compact 和 pstack。**先卸载单独安装的 `dsh-live-compact`**（它和本包的根 patch 都会插入 `compaction-spine` 行）；pstack 若曾软链到 `~/.agents/skills/` 可一并移除。设置里 `liveCompact` / `pstackSkills` 两个开关可分别关闭；Live Compact 的阈值在「设置 → 实时压缩（Live Compact）」中调整。详见 [docs/fusion-3.0.0.md](docs/fusion-3.0.0.md)。
 
 **2.9.5 新增** [负责人选择、成员评级、求助审批和临时团队卡](docs/deep-group-team.zh.md)。在「Deep PTC 设置 → Deep Group」填写评级和相对成本，再从成员对话或「团队进度」选择负责人。简单任务可以由负责人独立完成。
 
@@ -19,6 +21,14 @@ Deep PTC 在 DeepSeek Harness 官方 PTC 预设上增加任务确认、交互卡
 **2026 年 12 月 18 日验证**　在 Linux x86_64 上使用构建载荷内置 Node.js 24.22.3，对 2.9.9 源码副本和隔离构建目录中的真实 DSH `0.3.0-rc.4` `app/dsh` 模块树进行了测试。`npm test` 共 793 项：791 通过、2 跳过、0 失败；`npm run check`、TUI 14/14、`npm run check:tui`、基于 rc.4 实际预设的 10 组派生检查、27 工具 parity 和 Group System 7 个场景均通过。修复宿主链接选择优先级后，新增回归 4/4 通过（旧实现先红：4 项中 3 项失败）。这不是最终桌面安装验证：未在最终应用/profile 中安装或人工验收 GUI，未使用真实账号、真实模型请求或商业 CLI，也未发布 npm。此前 rc.3 验证仍见[测试报告](TEST_REPORT.md)。
 
 **2026 年 12 月 21 日当前状态复核**　本机桌面 profile 仍以 link 安装此处的 2.9.9，活动 DSH 为 `0.3.0-rc.4`。Linux x86_64、Node.js 26.15.1 下，`npm test` 795 项（793 通过、2 跳过）；`npm run check`、TUI 14/14、`npm run check:tui`、`npm run prepublish:check`、基于当前 rc.4 官方声明的派生检查（24 行、10 种环境）和 27 项工具 parity 通过。本轮没有重跑需独立 npm 安装的 Group System Web 宿主场景。具体验证边界见[测试报告](TEST_REPORT.md)。
+
+## 3.0.0 融合版新增
+
+- **Live Compact 1.2.0 随包内置**：运行时位于 `live-compact/`，根 patch 的 `compaction-spine` 行负责官方预设的压缩接管，派生预设的 `compaction-basic` 行改名为 `dsh-deep-ptc-stack/live-compact` 负责 Deep PTC 会话（两个 realm 隔离，不双注册）。`liveCompact: false` 退回官方压缩引擎。
+- **pstack 69 个技能随包内置**：位于 `pstack-skills/`，作为第二个额外技能根挂到 `skill-filesystem`。目录描述上限从 400 提到 480，避免截断最长 464 字符的路由句。`pstackSkills: false` 关闭。
+- **新增设置页**「实时压缩（Live Compact）」（`settings.section` id `compaction-spine`），可改三模式开关、起切线、保留轮数、大压缩阈值等。文案键加了 `lc_` 前缀，不覆盖原有设置文案。
+- **包声明**：新增导出 `./live-compact`；`files` 增加 `live-compact`、`pstack-skills`、`LICENSE-PSTACK`；补齐 `@deepseek-ai/dsh-compaction` / `dsh-compaction-basic` / `react` 可选 peer。
+- **未验证边界**：本轮只跑了仓库测试与静态检查，没有在真实 DSH 桌面/网页宿主里安装验收根行与预设行的模块解析、官方预设接管和设置页渲染。详见 [docs/fusion-3.0.0.md](docs/fusion-3.0.0.md)。
 
 ## 2.9.9 使用指南
 
