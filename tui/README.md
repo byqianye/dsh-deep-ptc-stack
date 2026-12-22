@@ -1,23 +1,23 @@
 # dsh-deep-ptc-tui
 
-dsh-TUI 的 Deep PTC 终端版。它与同仓库根目录的 **dsh-deep-ptc-stack** 共用内核（任务系统、项目卡、对话卡片、深度睡眠、Stack 技能、工具与 preset），但使用不同的界面。
+dsh-TUI 的 Deep PTC 终端版。它与同仓库根目录的 **dsh-deep-ptc-stack** 共用内核、pstack 技能、Live Compact 和 Deep PTC preset，但使用不同的界面。preset 默认通过 DSH `skill` 工具按目录名加载 `poteto-mode`。
 
 | 包 | 版本 | 面向 | 不含 |
 | --- | --- | --- | --- |
-| dsh-deep-ptc-stack | 2.9.9 | DeepSeek Harness 桌面/网页 | TUI 面板与终端对话框 |
-| dsh-deep-ptc-tui | 2.9.9-tui | dsh-TUI 终端 | 桌面通知、提示音、DSH Go 镜像、网页路由；深度创造模式与虚拟 DSH 长期不做 |
+| dsh-deep-ptc-stack | 3.0.0 | DeepSeek Harness 桌面/网页 | TUI 面板与终端对话框 |
+| dsh-deep-ptc-tui | 3.0.0-tui | dsh-TUI 终端 | 桌面通知、提示音、DSH Go 镜像、网页路由；深度创造模式与虚拟 DSH 长期不做 |
 
-两个版本每次同步发版：例如 2.9.9 与 2.9.9-tui。TUI 版只装配终端需要的行；普通版不包含 TUI 适配。按长期策略（项目卡 R34），TUI 版不做深度创造模式与虚拟 DSH。
+两个版本同步使用 3.0.0 与 3.0.0-tui。TUI 版只装配终端需要的行；普通版不包含 TUI 适配。按长期策略（项目卡 R34），TUI 版不做深度创造模式与虚拟 DSH。
 
-## 2.9.9-tui
+## 3.0.0-tui
 
-终端版同步使用 2.9.9 内核。Group System 的计划授权卡、独立复核和有界返工适用于桌面和网页端，终端交互不变。
+终端版同步使用 3.0.0 内核。Group System 的计划授权卡、独立复核和有界返工适用于桌面和网页端，终端交互不变。
 
-此版本跟随主包更新至 2.9.9。Deep Group 的负责人选择、评级编辑和求助审批使用桌面或网页界面。终端继续使用原生任务卡与面板。
+此版本跟随主包更新至 3.0.0。Deep Group 的负责人选择、评级编辑和求助审批使用桌面或网页界面。终端继续使用原生任务卡与面板。
 
 模型判断工作可能需要关闭或重启当前 DSH 时，终端任务面板以红字提示，弹窗只接收修改意见。请写下新的任务范围，再确认更新后的卡片。
 
-终端版固定使用 2.9.9 内核。聊天插话会锁定原来的待答卡，旧修订不能再次提交。任务与验收结果以结构化消息交给模型，任务换版后需要重新确认无人值守。终端继续使用原生对话框和暂停、恢复命令。双列展示、场景滑块、会话侧栏和任务条取消按钮属于桌面与网页界面。
+终端版固定使用 3.0.0 内核。聊天插话会锁定原来的待答卡，旧修订不能再次提交。任务与验收结果以结构化消息交给模型，任务换版后需要重新确认无人值守。终端继续使用原生对话框和暂停、恢复命令。双列展示、场景滑块、会话侧栏和任务条取消按钮属于桌面与网页界面。
 
 要求 DSH 0.3.0-rc.1 起的 RC 版本和 Node.js `^24.22.3 || >=26.13.1`。
 
@@ -45,9 +45,9 @@ dsh-TUI 的 Deep PTC 终端版。它与同仓库根目录的 **dsh-deep-ptc-stac
 
 ## 安装
 
-本仓库的 TUI 源码 `dsh-deep-ptc-tui@2.9.9-tui` 与 Stack 桌面/网页包同步，依赖本仓库的 `dsh-deep-ptc-stack@2.9.9`。同一 dsh-TUI profile 只安装这个 TUI 入口，不要再安装桌面/网页版 bundle，否则会重复插入核心行。
+本仓库的 TUI 源码 `dsh-deep-ptc-tui@3.0.0-tui` 与桌面/网页包同步，依赖本仓库的 `dsh-deep-ptc-stack@3.0.0`。同一 dsh-TUI profile 只安装这个 TUI 入口，不要再安装桌面/网页版 bundle，否则会重复插入核心行。
 
-**不要把公共 registry 中的同名包当成本 fork 的替代品。** 截至 2026-12-21，`dsh-deep-ptc-tui@2.9.9-tui` 的公开包来自上游 `lishize20040802-rgb/dsh-deep-ptc-mode`，并依赖 `dsh-deep-ptc-mode@2.9.9`；它不包含本仓库的 Stack 融合改动。当前 fork 的 Stack/TUI 组合需从同一源码 checkout 构建和安装；本仓库尚未提供面向该本地 TUI 包的已验收 registry 发布流程。
+测试这个 PR 时，请从同一源码 checkout 构建和安装 TUI 与核心包。
 
 从旧版升级后，更新前已打开的 Deep PTC 对话需要重新打开（或重启 dsh-TUI）一次。
 

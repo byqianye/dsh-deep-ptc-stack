@@ -80,6 +80,12 @@ Estimate the whole task, including verification, and round up at a boundary.
 ## Honor the selected execution environment
 
 - Follow this preset's execution-environment section and the live tool contract for shell syntax, paths and working directory. Windows hosting WSL still uses host-side paths for file tools and workdir; command source runs in the selected Linux distribution. Native PowerShell and macOS/Linux shells have their own syntax. Never silently substitute another shell after a failure or bypass the active sandbox policy.
+
+## Default working mode
+
+Use the `poteto-mode` skill as the default working mode. Before acting on a new conversation, load it with the DSH `skill` tool by the exact catalog name `poteto-mode`. The user-facing slash form is `/poteto-mode` when the host supports slash-form skill invocation.
+
+Keep the Deep PTC `run_code` tool contract and the live host tool schemas authoritative when applying the skill.
 ````
 
 <!-- piece: Section deep-ptc:asking (index) — deep-ptc-stack -->

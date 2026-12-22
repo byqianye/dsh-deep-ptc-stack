@@ -76,7 +76,6 @@ test('tolerates official rows the plugin wraps disappearing', () => {
   upstream.plugins = upstream.plugins.filter(row => !['tool-jobs', 'tool-ask-user'].includes(row.id));
   const { preset, report } = derive(upstream);
   assert.deepEqual(report.wrapped, []);
-  // 融合包比上游多两条 skipped：未传 stackSkillsDir / pstackSkillsDir 时两个技能根各自跳过。
   assert.equal(report.skipped.length, 4);
   assertDerivation(upstream, preset);
 });

@@ -1,21 +1,14 @@
 #!/usr/bin/env node
-/**
- * 冲突审计：装之前跑一遍，把「融合包会不会和已装插件打架」变成可复核的清单，
- * 而不是靠推断。
- *
- * 检查四类：
- *   1. preset id 撞车（同一 id 被两个包注册 → 宿主 register 抛 Duplicate）
- *   2. 根层 row id 撞车（两个包 insert 同一 id → 加载顺序决定谁活）
- *   3. 技能名撞车（同名技能跨层：nearest layer wins，预设层会盖掉用户层）
- *   4. 关键服务行是否被别的包 disabled（compaction-basic / skill-filesystem / tool-skill）
- */
-import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, readdirSync, existsSync, realpathSync, statSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { createHash } from 'node:crypto';
+import yaml from 'js-yaml';
 
 const self = fileURLToPath(new URL('../', import.meta.url));
 const HOME = process.env.DSH_HOME?.trim() || join(homedir(), '.dsh');
+const AGENTS_HOME = process.env.DSH_AGENTS_HOME?.trim() || join(homedir(), '.agents');
 const profileArg = process.argv[2];
 const profiles = profileArg
   ? [{ name: profileArg, dir: join(HOME, 'profiles', profileArg) }]
@@ -23,23 +16,91 @@ const profiles = profileArg
       .filter(e => e.isDirectory() && e.name !== 'node_modules' && e.name !== '_shared')
       .map(e => ({ name: e.name, dir: join(HOME, 'profiles', e.name) }));
 
-/** Rows a patch file declares with `- id: <x>`. */
 const rowIds = file => {
   if (!existsSync(file)) return [];
   return [...readFileSync(file, 'utf8').matchAll(/^\s*-\s*id:\s*(\S+)\s*$/gm)].map(m => m[1].replace(/["']/g, ''));
 };
 
-/** Skill directory names under a root. */
-const skillNames = dir => {
+/** DSH catalog names from skill frontmatter under a root. */
+const skillEntries = dir => {
   if (!existsSync(dir)) return [];
-  return readdirSync(dir, { withFileTypes: true })
-    .filter(e => e.isDirectory() && existsSync(join(e.path ?? dir, e.name, 'SKILL.md')))
-    .map(e => e.name);
+  const entries = [];
+  for (const item of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, item.name);
+    let file;
+    let skillPath;
+    try {
+      const type = item.isSymbolicLink() ? statSync(path) : item;
+      if (type.isDirectory()) {
+        file = join(path, 'SKILL.md');
+        skillPath = path;
+      } else if (type.isFile() && item.name.endsWith('.md')) {
+        file = path;
+        skillPath = path;
+      }
+    } catch {
+      continue;
+    }
+    if (file === undefined) continue;
+    if (!existsSync(file)) continue;
+    let text;
+    try { text = readFileSync(file, 'utf8'); } catch { continue; }
+    const frontmatter = /^---\s*\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1];
+    if (frontmatter === undefined) continue;
+    try {
+      const skill = yaml.load(frontmatter);
+      if (typeof skill?.name === 'string') {
+        let fingerprint;
+        try { fingerprint = skillFingerprint(skillPath); }
+        catch { fingerprint = `unreadable:${canonicalPath(skillPath)}`; }
+        entries.push({ name: skill.name, file, fingerprint });
+      }
+    } catch {
+      // The host skips malformed frontmatter, so it cannot participate in name resolution.
+    }
+  }
+  return entries;
+};
+
+const projectRoot = cwd => {
+  let current = resolve(cwd);
+  while (true) {
+    if (existsSync(join(current, '.git'))) return current;
+    const parent = dirname(current);
+    if (parent === current) return resolve(cwd);
+    current = parent;
+  }
+};
+
+const canonicalPath = path => {
+  try { return realpathSync(path); } catch { return resolve(path); }
+};
+
+const skillFingerprint = path => {
+  const hash = createHash('sha256');
+  const visited = new Set();
+  const visit = current => {
+    const target = canonicalPath(current);
+    if (visited.has(target)) return;
+    visited.add(target);
+    const type = statSync(target);
+    if (type.isDirectory()) {
+      hash.update('directory\0');
+      for (const name of readdirSync(target).sort()) {
+        hash.update(`${name}\0`);
+        visit(join(target, name));
+      }
+    } else if (type.isFile()) {
+      hash.update('file\0');
+      hash.update(readFileSync(target));
+    }
+  };
+  visit(path);
+  return hash.digest('hex');
 };
 
 const SELF_PRESET_ID = 'deep-ptc-stack';
 const SELF_ROW_IDS = rowIds(join(self, 'cordis.patch.yml'));
-const SELF_SKILLS = skillNames(join(self, 'skills'));
 const GUARDED_ROWS = ['compaction-basic', 'skill-filesystem', 'tool-skill'];
 
 let problems = 0;
@@ -101,27 +162,62 @@ for (const profile of profiles) {
   if (clashes.length > 0) bad(`根层 row id 撞车：${clashes.join('；')}`);
   else ok(`根层 row id 未撞车（${SELF_ROW_IDS.join(', ')}）`);
 
-  // 3) skill names, per root, with the real rank order
+  // 3) catalog names, using the host's root ranks
+  const workRoot = projectRoot(process.cwd());
   const roots = [
-    { path: join(profile.dir, '..', '..', 'skills'), rank: 400, label: 'user-dsh' },
-    { path: join(self, 'skills'), rank: 300, label: 'fusion(custom)' },
+    { path: join(workRoot, '.dsh', 'skills'), rank: 100, label: 'project-dsh', packageOwned: false },
+    { path: join(workRoot, '.agents', 'skills'), rank: 200, label: 'project-agents', packageOwned: false },
   ];
+  const packageRoots = new Set();
+  const addPackageRoots = (base, label, packageOwned) => {
+    for (const folder of ['skills', 'pstack-skills']) {
+      const path = join(base, folder);
+      if (existsSync(path)) {
+        const key = canonicalPath(path);
+        if (!packageRoots.has(key)) {
+          packageRoots.add(key);
+          roots.push({ path, rank: 300, label: `${label}:${folder}`, packageOwned });
+        }
+      }
+    }
+  };
+  addPackageRoots(self, 'this-package', true);
+  for (const name of bundles) {
+    if (name === 'dsh-deep-ptc-stack') continue;
+    const base = join(profile.dir, 'node_modules', name);
+    if (existsSync(base)) addPackageRoots(base, name, false);
+  }
+  roots.push(
+    { path: join(HOME, 'skills'), rank: 400, label: 'user-dsh', packageOwned: false },
+    { path: join(AGENTS_HOME, 'skills'), rank: 500, label: 'user-agents', packageOwned: false },
+  );
   const seen = new Map();
   for (const root of roots) {
-    for (const name of skillNames(root.path)) {
-      if (!seen.has(name)) seen.set(name, []);
-      seen.get(name).push(root);
+    for (const skill of skillEntries(root.path)) {
+      if (!seen.has(skill.name)) seen.set(skill.name, []);
+      seen.get(skill.name).push({ ...root, fingerprint: skill.fingerprint });
     }
   }
-  const shadowed = [...seen].filter(([, owners]) => owners.length > 1);
+  const shadowed = [...seen].filter(([, owners]) =>
+    new Set(owners.map(owner => owner.fingerprint)).size > 1);
+  const packageSkillClashes = [];
   if (shadowed.length > 0) {
     for (const [name, owners] of shadowed) {
-      const winner = owners.slice().sort((a, b) => a.rank - b.rank)[0];
-      bad(`技能名 ${name} 出现在多个根（${owners.map(o => `${o.label}@${o.rank}`).join(', ')}），rank ${winner.rank} 的 ${winner.label} 会盖掉其它`);
+      const ranks = [...new Set(owners.map(owner => owner.rank))].sort((a, b) => a - b);
+      const winner = owners.filter(owner => owner.rank === ranks[0]).map(owner => owner.label).join(', ');
+      const description = `技能 catalog 名称 ${name} 出现在多个根（${owners.map(o => `${o.label}@${o.rank}`).join(', ')}），较低 rank ${ranks[0]} 优先：${winner}`;
+      const packageOwner = owners.find(owner => owner.packageOwned);
+      const lowerPriorityCopies = owners.filter(owner => !owner.packageOwned && owner.rank > (packageOwner?.rank ?? -1));
+      if (packageOwner && name === 'poteto-mode' && lowerPriorityCopies.length === owners.length - 1) {
+        note(`默认工作模式由本包固定为 bundled pstack 的 poteto-mode：${description}`);
+      } else if (packageOwner) {
+        packageSkillClashes.push(name);
+        bad(description);
+      }
+      else note(`已有根之间存在重名，不由本包引入：${description}`);
     }
-  } else {
-    ok(`技能名未撞车（融合包 ${SELF_SKILLS.length} 个，其它根 ${seen.size - SELF_SKILLS.length} 个）`);
   }
+  if (packageSkillClashes.length === 0) ok(`本包技能 catalog 名称无遮蔽（检查 ${seen.size} 个名称、${roots.length} 个根）`);
 
   // 4) guarded rows disabled elsewhere
   for (const name of bundles) {

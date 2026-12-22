@@ -1,7 +1,7 @@
 {
   "name": "dsh-deep-ptc-stack",
   "version": "3.0.0",
-  "description": "深度PTC模式（融合版）：自适应深度 PTC（对话卡片、项目卡片、可排序侧栏、随时插话、运行环境选择）+ DeepSeek Stack 的 st-* 循环技能与轮次收尾守卫 + 内置 Live Compact 1.2.0 压缩引擎 + pstack 的 poteto-mode 等 69 个技能。一个预设、一个包。",
+  "description": "深度PTC模式：自适应深度 PTC + 内置 Live Compact 1.2.0 上下文压缩引擎 + pstack 的 69 个技能，默认使用 poteto-mode。一个预设、一个包。",
   "type": "module",
   "keywords": [
     "dsh-plugin",
@@ -9,12 +9,10 @@
     "agent-preset",
     "ptc",
     "deep-ptc-stack",
-    "deepseek-stack",
     "agent-team",
     "subagent",
     "background-jobs",
     "skills",
-    "st-loop",
     "preset-compatibility",
     "live-compact",
     "pstack",
@@ -37,7 +35,7 @@
       "name": "sunjingzhi",
       "email": "dlyh@vip.qq.com",
       "url": "https://github.com/58fly",
-      "role": "upstream dsh-stack: st-* skills, stack-loop, lifecycle guard"
+      "role": "upstream dsh-stack: adapted preset lifecycle cleanup helper"
     },
     {
       "name": "AICodeKing",
@@ -121,10 +119,8 @@
     "./package.json": "./package.json",
     "./creative-tool": "./lib/creative/creative-tool.mjs",
     "./ptc-root": "./lib/tools/ptc-root.mjs",
-    "./stack-loop": "./lib/stack-loop.mjs",
     "./uninstall-guard": "./lib/uninstall-guard/index.mjs",
     "./guard-lifecycle": "./lib/guard-lifecycle.mjs",
-    "./skill-i18n": "./lib/skill-i18n/index.mjs",
     "./live-compact": "./live-compact/shell.js"
   },
   "scripts": {

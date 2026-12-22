@@ -56,7 +56,7 @@ const files = manifest.files ?? [];
 const required = [
   ['cordis.patch.yml', 'bundle 补丁，缺了宿主不认这个包'],
   ['lib', '全部运行时代码'],
-  ['skills', '29 个 st-* 技能'],
+  ['skills', 'Deep Group member skill'],
   ['compatibility.json', '派生源校验'],
 ];
 for (const [entry, why] of required) {
@@ -95,7 +95,10 @@ const walk = rows => {
     }
   }
 };
-walk(deriveDeepPtc(snapshot, { stackSkillsDir: join(root, 'skills') }).preset.plugins);
+walk(deriveDeepPtc(snapshot, {
+  deepGroupSkillsDir: join(root, 'skills'),
+  pstackSkillsDir: join(root, 'pstack-skills'),
+}).preset.plugins);
 
 const missing = [];
 for (const ref of selfRefs) {
@@ -155,8 +158,8 @@ const dirs = existsSync(skillsDir) ? readdirSync(skillsDir, { withFileTypes: tru
 const skillDirs = dirs.filter(entry => entry.isDirectory());
 const stackSkills = skillDirs.filter(entry => entry.name.startsWith('st-'));
 const extraSkills = skillDirs.filter(entry => !entry.name.startsWith('st-') && entry.name !== 'deep-group-member');
-if (stackSkills.length === 29) ok('29 个 st-* 技能目录');
-else bad(`st-* 技能目录数 ${stackSkills.length}，期望 29`);
+if (stackSkills.length === 0) ok('已移除 dsh-stack 的 st-* 技能目录');
+else bad(`发现 ${stackSkills.length} 个不应随包发布的 st-* 技能目录`);
 if (existsSync(join(skillsDir, 'deep-group-member', 'SKILL.md')) && files.includes('skills')) ok('外部成员 deep-group-member 技能已随 skills 发布');
 else bad('外部成员 deep-group-member 技能缺失或未包含在 files 中');
 if (extraSkills.length === 0) ok('没有未声明的额外技能目录');

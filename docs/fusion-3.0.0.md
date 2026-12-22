@@ -1,55 +1,47 @@
-# 3.0.0 三合一融合说明
+# 3.0.0 单一预设融合说明
 
-3.0.0 把一个预设（deep-ptc-stack）、一个压缩引擎（Live Compact 1.2.0）和一套工作流技能（pstack）收进**同一个 npm 包、同一个安装入口**。三者仍然是各自独立的子系统，不共享状态，也没有把代码改写成另一套实现。
+3.0.0 在现有 Deep PTC runtime 中内置 pstack 技能和 Live Compact 上下文压缩引擎。包仍注册一个 DSH preset，ID 为 `deep-ptc-stack`，显示名为「深度PTC模式」。该 preset 的 persona 默认要求模型先加载 `poteto-mode`。DSH profile 的 selected default preset 仍由用户现有的 profile 选择管理。
 
-## 融合前后对照
+## 组件与生效方式
 
-| 来源 | 融合前 | 融合后在本包里的位置 | 生效方式 |
-|---|---|---|---|
-| `byqianye/dsh-deep-ptc-stack` 2.9.9 | 主包 | `lib/`、`skills/`、`src/client/`、`tui/` | 与 2.9.9 相同，预设 ID 仍是 `deep-ptc-stack` |
-| `Tranquillitatis-Lab/dsh-live-compact` 1.2.0 | 另装一个插件（profile 依赖） | `live-compact/`（自带不含 `dsh.client` 的 `package.json`） | 根 patch 插入 `compaction-spine` 行（管官方预设）；派生预设的 `compaction-basic` 行直接改名为 `dsh-deep-ptc-stack/live-compact`（管 Deep PTC 会话） |
-| `michael-denyer/pstack-claude` 的 `plugins/pstack/skills/` | `~/.agents/skills/` 逐个软链（skills-only 安装） | `pstack-skills/`（69 个技能原样复制） | 作为第二个 `customSkillDirs` 根挂到 `skill-filesystem`，目录描述上限从 400 提到 480 |
+| 组件 | 包内位置 | 生效方式 |
+|---|---|---|
+| Deep PTC runtime | `lib/`、`src/client/`、`tui/` | 从运行中的 DSH PTC 声明派生唯一的 `deep-ptc-stack` preset |
+| pstack | `pstack-skills/` | 把技能根附加到官方 `skill-filesystem` 行的 `customSkillDirs`，通过 DSH `skill` 工具按需加载 |
+| Deep Group member skill | `skills/deep-group-member/` | 保留在单独的项目技能根中，与 pstack 开关无关 |
+| Live Compact 1.2.0 | `live-compact/` | 根 patch 为官方 preset 注册引擎，Deep PTC preset 的压缩行引用本包 `./live-compact` 导出 |
 
-## 改了哪些文件
+### 默认使用 poteto-mode
 
-### Live Compact（融合扩展 ④）
+`lib/preset/model.mjs` 在现有 persona suffix 后追加默认工作模式说明。模型按 DSH skill catalog 名称 `poteto-mode` 调用 `skill` 工具加载正文。DSH 支持以 `/name` 引用 user-invocable skill，用户可输入 `/poteto-mode`。该集成沿用现有 Deep PTC preset，并把 pstack mode 设为其默认工作模式。
 
-- 复制运行时：`shell.js`、`index.js`、`gate.js`、`adapter.js`、`settings.js`、`plan.js`、`raw.js`、`shadow*.js`、`cooldown.js`、`thunder.js`、`penro-*.js`、`repair-v4.js`、`client.js`、`bin/`，以及 `LICENSE`、`LICENSE-PENRO`、`NOTICE`。
-- `live-compact/gate.js` 只改两处：
-  - `OURS` 从 `"dsh-live-compact"` 改为 `"dsh-deep-ptc-stack/live-compact"`：接管官方预设时写进 preset 行的模块名指向主包的子路径导出。
-  - `packageLoadable()` 默认改为检查同目录 `shell.js` 是否存在。原因：子目录自带的 `package.json` 会遮住父包作用域，原生 `require.resolve("dsh-deep-ptc-stack/live-compact")` 在子目录里解析不到父包自引用；宿主加载 preset 行时由宿主模块路由解析该子路径导出，原生 Node 探测只用来回答「引擎在不在」。
-- `live-compact/package.json` 故意不带 `dsh` / `client` 字段：宿主 `@deepseek-ai/dsh-client-modules` 会把每一行解析到最近的 `package.json`，同一个带 `dsh.client` 的包被第二行引用会抛 `resolves from multiple active Loader sources` 并让整个桌面端启动失败（与 `lib/uninstall-guard/package.json` 同一个处理）。
-- 根 `cordis.patch.yml` 新增 `id: compaction-spine`、`name: "./live-compact/shell.js"`、`config.takeoverPresets: true`。默认值不写进 patch，保留「显式设置 > `SPINE_*` 环境变量 > 1.2.0 内置默认」的取值顺序。
-- `lib/preset/model.mjs`：`LIVE_COMPACT_ENGINE = 'dsh-deep-ptc-stack/live-compact'`，派生预设的压缩行改用它；`liveCompact: false` 仍然退回官方 `@deepseek-ai/dsh-compaction-basic`。
-- `package.json`：新增导出 `"./live-compact": "./live-compact/shell.js"`，`files` 加入 `live-compact`；补齐 Live Compact 的 `peerDependencies`（`@deepseek-ai/dsh-compaction`、`@deepseek-ai/dsh-compaction-basic`、`react`，均标 optional）。
-- 客户端：新增 `src/client/live-compact-settings.js`，在「设置 → 实时压缩（Live Compact）」注册独立分区（`settings.section` id `compaction-spine`，order 25），通过 `configForms.get('compaction-spine')` 读写三模式开关与主要阈值；文案键统一加 `lc_` 前缀合入主字典，避免覆盖原有 `save` / `saved` 等键。
+### pstack 技能
 
-### pstack（融合扩展 ⑤）
+- `pstack-skills/` 包含 pstack-claude `plugins/pstack/skills/` 的 69 个技能，保留各自的 `references/`、`scripts/` 和其他相对路径。由于 DSH 的 custom skill roots 排在用户根之前，`reflect`、`teach`、`poteto-help` 三个 catalog 名称适配为 `pstack-reflect`、`pstack-teach`、`pstack-poteto-help`，避免遮蔽用户定义。对指定的默认工作模式 `poteto-mode`，本包版本会优先于用户根的同名版本。
+- `lib/core/settings.mjs` 为 Deep Group 和 pstack 分别提供技能目录。`pstackSkills: false` 只关闭 pstack 根。
+- 目录描述限制为 480 字符，覆盖最长 464 字符的 pstack 描述。
 
-- `pstack-skills/` 逐字复制上游 `plugins/pstack/skills/` 的 69 个技能（含 `poteto-mode/references/dsh-tools.md`、各技能的 `references/`、`scripts/`、`statechart/` 等）。相对路径结构保持不变，`poteto-mode` 里的 `../<name>/SKILL.md` 仍成立。
-- `lib/core/settings.mjs` 新增 `pstackSkillsDir()`；`settingsOf()` 在 `pstackSkills !== false` 时传入目录，关闭时传空串。
-- `lib/index.mjs` 新增配置项 `pstackSkills`（默认 `true`，volatile）。
-- `lib/preset/model.mjs`：`skill-filesystem` 的 `customSkillDirs` 追加第二个技能根 `pstack-skills/`（顺序：宿主默认根、`skills/`、`pstack-skills/`）；`CATALOG_DESCRIPTION_MAX = 480`（pstack 最长描述 464 字符，原 400 会截断尾部路由句）。
-- `LICENSE-PSTACK` 保存上游 MIT 许可（Lauren Tan、Michael Denyer）。
+### Live Compact
 
-### 未改动的部分
+- 根 `cordis.patch.yml` 注册 `./live-compact/shell.js`，供官方 preset 使用。Deep PTC 派生 preset 的 compaction 行使用 `dsh-deep-ptc-stack/live-compact`。
+- `live-compact/package.json` 不带 `dsh.client`，避免宿主将其解析为第二个客户端来源。
+- `live-compact/gate.js` 将 `OURS` 指向本包导出，并通过同目录 `shell.js` 检查子目录内的模块可用性。
+- `liveCompact: false` 让 Deep PTC preset 使用官方压缩引擎。单独安装的 `dsh-live-compact` 应先停用，避免重复注册根级 `compaction-spine` 行。
 
-- `skills/` 的 29 个 `st-*` 技能与 `deep-group-member`、`lib/` 其余逻辑、`tui/` 代码除版本号与依赖外均未变。
-- `pstack-skills/` 内容与 `live-compact/` 除 `gate.js` 两处与新增 `package.json` 外的所有运行时文件逐字节未改。
-- 版本号：主包 `3.0.0`，TUI `3.0.0-tui` 并锁定依赖 `dsh-deep-ptc-stack@3.0.0`。
+## 移除 Stack 模式实现
 
-## 安装与迁移
+本次从运行时和技能目录移除 29 个 `st-*` 技能、`lib/stack-loop.mjs` 和 `skill-i18n` 模块。包名 `dsh-deep-ptc-stack` 及 preset ID `deep-ptc-stack` 保留为已链接 profile 使用的集成标识。`lib/guard-lifecycle.mjs` 和卸载守卫保留，供停用或移除 bundle 时清理该 preset 的失效默认指针。
 
-1. 先卸载/停用单独安装的 `dsh-live-compact`（它自己的 patch 也会插入同 id 的 `compaction-spine` 行）。两个包同时装会出现两条同名根行，行为未验证。
-2. 安装本包 3.0.0（桌面在插件设置里安装 `.tgz` 或链接源码；CLI 用对应 profile 的 `dsh plugin add`）。
-3. 重启 DSH。已有 Deep PTC 会话重新打开一次，让新的派生预设生效。
-4. 若之前在 `~/.agents/skills/` 软链过 pstack 技能，可以移除，避免同一批技能被发现两次。
-5. 设置里可分别关闭：`liveCompact`（退回官方压缩引擎）、`pstackSkills`（不挂载 pstack 技能根）。Live Compact 的细分阈值在「设置 → 实时压缩（Live Compact）」里调。
+## DSH 与 Linux Desktop 兼容边界
 
-## 验证范围与已知边界
+原版 DSH 的 skill filesystem 使用 `customSkillDirs` 接受附加技能根，preset registry 独立处理 profile 的 preset 选择与 persona 文本。Linux Desktop 移植项目按包名和 preset ID 解析链接插件。本包沿用这两个标识，并在已有的官方 skill-filesystem 行上追加目录。测试覆盖 preset 行、导出路径、skill roots 和卸载生命周期契约。
 
-- 在本仓库 Linux 容器（Node.js 24.24.0）运行：`npm test` 仅 1 项既有环境相关失败（`team-git` 的 G03，与本次融合无关，基线同样失败）；`npm run check`、`npm run check:tui`、TUI 14/14、`npm run prepublish:check` 通过。
-- 契约快照只保留了本次融合相关差异；录制容器缺少 zsh 与真实宿主 creative 预设导致的两处环境漂移（`discoveredShells`、`published` 的 creative 行）已还原为维护者机器上的原值，因此在本容器跑 `scripts/contract.mjs` 会在这两处报告环境差异，属预期。
-- **未做真实 DSH 桌面宿主安装验收**：没有启动 DSH 桌面/网页进程，没有验证 `./live-compact/shell.js` 根行与 `dsh-deep-ptc-stack/live-compact` 预设行在真实宿主模块路由下的加载、官方预设接管和客户端设置页渲染。上线前请按上面「安装与迁移」在真机走一遍，重点看启动日志有无 `resolves from multiple active Loader sources`、`spine: 本会话未接管`，以及设置页是否出现「实时压缩（Live Compact）」。
-- pstack 在 DSH 上仍是 skills-only 集成：没有它的 SessionStart 路由钩子、原生子代理扩展或角色表；`poteto-mode` 的 DSH 工具映射见 `pstack-skills/poteto-mode/references/dsh-tools.md`。69 个技能全部进入模型技能目录，约增加 2–3k token 的目录开销；不需要时用 `pstackSkills: false` 关掉。
-- 许可证：Live Compact 的 Penro Loop 改编部分为 Apache-2.0（见 `live-compact/LICENSE-PENRO`、`live-compact/NOTICE`）；其余均为 MIT。汇总见 `NOTICE.md`。
+静态检查不能验证目标 host 中的实际模块解析、设置页渲染或斜杠命令发现。本轮没有在真实 DSH 桌面或 Linux Desktop profile 中安装验收这些 UI 和运行时行为。
+
+## 迁移与验证
+
+1. 停用当前 profile 中独立安装的 `dsh-live-compact`，再启用融合包。
+2. 重启或重新加载 DSH plugin，使唯一的 Deep PTC preset 重新派生。
+3. 检查新建的 Deep PTC 会话加载 `poteto-mode`，并确认 Live Compact 设置页可用。
+
+仓库验证结果不替代真实 DSH 和 Linux Desktop 宿主安装验证。

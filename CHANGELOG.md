@@ -1,13 +1,16 @@
 # Changelog
 
-## 3.0.0 · 2026-12-22 · 三合一融合：内置 Live Compact + pstack 技能
+## 3.0.0 · 2026-12-22 · 单一预设融合：默认 poteto-mode + 内置 Live Compact
 
 - **内置 Live Compact 1.2.0**（`live-compact/`）：根 `cordis.patch.yml` 新增 `compaction-spine` 行（`./live-compact/shell.js`）接管官方预设；派生预设的 `compaction-basic` 行改名为 `dsh-deep-ptc-stack/live-compact`。`live-compact/package.json` 不含 `dsh.client`，避免「resolves from multiple active Loader sources」。`live-compact/gate.js` 的 `OURS` 指向主包子路径导出，`packageLoadable()` 改为探测同目录 `shell.js`（子目录 manifest 遮住父包自引用，原生 `require.resolve` 解析不到父包）。不再需要另装 `dsh-live-compact`；**升级前先卸载它**。
-- **内置 pstack 技能**（`pstack-skills/`，69 个，来自 `michael-denyer/pstack-claude`）：作为第二个 `customSkillDirs` 根挂到 `skill-filesystem`，新增 `pstackSkills` 开关（默认开）。技能目录描述上限 400 → 480（pstack 最长 464 字符）。
+- **唯一 preset 默认使用 poteto-mode**：在 Deep PTC persona 中要求模型通过 DSH `skill` 工具按目录名加载 `poteto-mode`；宿主提供技能斜杠命令时使用 `/poteto-mode`。没有新增 pstack preset，也没有改写 DSH profile 的 selected default preset。
+- **内置 pstack 技能**（`pstack-skills/`，69 个，来自 `michael-denyer/pstack-claude`）：作为附加 `customSkillDirs` 根挂到官方 `skill-filesystem` 行，新增 `pstackSkills` 开关（默认开）。按 DSH 的技能根优先级，将同名的 `reflect`、`teach`、`poteto-help` catalog 名称适配为 `pstack-reflect`、`pstack-teach`、`pstack-poteto-help`，避免遮蔽用户技能；默认 `poteto-mode` 则明确使用随包版本。Deep Group 的 `deep-group-member` 根独立保留。技能目录描述上限 400 → 480（pstack 最长 464 字符）。
+- **移除 Stack 模式实现**：删除 29 个 `st-*` 技能、`stack-loop` turn guard 和 `skill-i18n` runtime；保留 package name / preset ID 供现有 Linux Desktop profile 解析，并保留卸载生命周期 helper。
 - **客户端**：新增「设置 → 实时压缩（Live Compact）」分区（`settings.section` id `compaction-spine`，order 25），可改本地小切/入站归档/阶段折叠与主要阈值；文案键统一 `lc_` 前缀。
 - **包声明**：版本 3.0.0，TUI 3.0.0-tui 并锁定依赖 3.0.0；新增 `./live-compact` 导出与 `@deepseek-ai/dsh-compaction`、`dsh-compaction-basic`、`react` 可选 peer；`files` 加入 `live-compact`、`pstack-skills`、`LICENSE-PSTACK`。
-- **测试与脚本**：更新 fusion / upstream / guards / settings-ui 断言；新增 pstack 技能根与内置引擎两项融合测试；`prepublish-check` 增加 pstack 与 live-compact 完整性检查；契约快照只保留融合相关改动。
-- **验证边界**：仓库测试（仅 1 项既有环境相关 `team-git` G03 失败，基线同样失败）、`npm run check`、`npm run check:tui`、TUI 14/14、`prepublish-check` 通过；未在真实 DSH 桌面/网页宿主安装验收。见 `docs/fusion-3.0.0.md`。
+- **测试与脚本**：回归覆盖单一 preset、默认 `poteto-mode` 路由、pstack 与 Deep Group 技能根、Live Compact 模块导出以及 DSH 技能行的 additive 语义。
+- **验证**：`npm test` 共 766 项，764 通过、2 跳过、0 失败。`npm run check`、TUI 14/14、`npm run check:tui`、`npm run prepublish:check` 和 `npm run check:upstream -- ../upstream-dsh/packages/bundle/web-app/presets/ptc.patch.yml` 通过。该上游检查覆盖 26 个官方顶层行和 10 组环境。
+- **未验证**：`npm run check:parity` 因本工作树没有配置 `PTC_RUNTIME_MODULES` 而提前退出，没有执行 parity 比较。没有在真实 DSH 或 Linux Desktop profile 中安装并验收模块加载和界面。见 `docs/fusion-3.0.0.md` 和 `TEST_REPORT.md`。
 
 ## Unreleased · 2026-12-21 · rc.4 integration, host selection and Stack 0.4.0 audit
 

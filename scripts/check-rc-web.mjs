@@ -67,9 +67,11 @@ try {
     assert.equal(facts.groupVisible, agentPreset === 'deep-ptc-stack', agentPreset + ' Deep Group visibility');
     assert.ok(facts.updates > 0);
     if (agentPreset === 'ptc') continue;
+    assert.equal(facts.modePrompt, true, 'the Deep PTC persona requests poteto-mode by default');
     assert.equal(facts.timeline, process.argv.includes('--timeline'));
     assert.equal(facts.autoResume, process.argv.includes('--resume'));
     assert.deepEqual(facts.layers, [true, true, true]);
+    assert.ok(facts.bindings.includes('live_compact_context'), 'Live Compact context tool is bound');
     assert.equal(facts.writeDenied, true, 'hold denies a closing verdict through the RC tool pipeline');
     assert.deepEqual(facts.control, ['success', 'error', true, 'success', false]);
     assert.equal(facts.kind, 'main');
@@ -79,6 +81,7 @@ try {
     assert.equal(facts.disclosed, true, 'load makes the selected schema visible');
     assert.equal(new Set(facts.bindings).size, facts.bindings.length);
     assert.ok(facts.matches > 0 && facts.skillSize > 0);
+    assert.ok(facts.potetoModeSize > 0, 'DSH skill tool loads bundled poteto-mode');
     const res = await fetch(client.origin + '/deep-ptc/skills/list', { signal: AbortSignal.timeout(10000),
       headers: { cookie: client.cookie, origin: client.origin } });
     assert.equal(res.status, 200);

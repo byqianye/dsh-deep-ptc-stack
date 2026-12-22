@@ -1,7 +1,0 @@
-{
-  "name": "dsh-deep-ptc-stack-skill-i18n",
-  "version": "0.0.0",
-  "private": true,
-  "type": "module",
-  "description": "技能描述语言适配的内部 manifest，不声明 dsh.client。"
-}

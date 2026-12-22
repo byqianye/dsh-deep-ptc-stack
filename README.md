@@ -1,11 +1,9 @@
-# dsh-deep-ptc-stack — Deep PTC Mode (Stack)
+# dsh-deep-ptc-stack — Deep PTC Mode
 
-[中文](README.zh.md) · MIT · [Upstream core 2.9.9](https://www.npmjs.com/package/dsh-deep-ptc-mode/v/2.9.9) · [TUI guide](tui/README.md)
+[中文](README.zh.md) · MIT · [Deep PTC runtime source 2.9.9](https://www.npmjs.com/package/dsh-deep-ptc-mode/v/2.9.9) · [TUI guide](tui/README.md)
 
-This repository's desktop/web bundle is **`dsh-deep-ptc-stack@2.9.9`**, with preset id `deep-ptc-stack`. It fuses upstream Deep PTC 2.9.9 with the 29 Stack loop skills; it is not the public upstream `dsh-deep-ptc-mode` package. See [README.en.md](README.en.md) for the fusion design and [NOTICE.md](NOTICE.md) for attribution.
-
-
-**Upstream check (December 21, 2026).** The latest tags are `dsh-deep-ptc-mode@2.9.9` and `dsh-stack@0.4.0`. The fused `dsh-deep-ptc-stack@2.9.9` still returns 404 from the public npm registry. This checkout includes the upstream 0.4.0 skill-description localization behavior, adapted to the fused package. The public `dsh-deep-ptc-tui@2.9.9-tui` package depends on upstream `dsh-deep-ptc-mode@2.9.9`; use this checkout's `tui/` source for the Stack integration.
+This package ships as **`dsh-deep-ptc-stack@3.0.0`** and registers one DSH preset, **`deep-ptc-stack`**, displayed as **深度PTC模式**. Inside that preset, the model uses pstack's **`poteto-mode`** skill as its default working mode. The package also includes the 69 pstack skills and the Live Compact 1.2.0 context engine. The DSH catalog names `pstack-reflect`, `pstack-teach` and `pstack-poteto-help` avoid shadowing same-named user skills. Its package name and preset ID remain the identifiers used by existing linked Desktop profiles. See [README.en.md](README.en.md) for the integration design and [NOTICE.md](NOTICE.md) for source attribution.
+The preset is derived from the PTC declaration exposed by the running DSH host. The package adds pstack skills to the host's existing skill-filesystem row and keeps Live Compact in its own exported module path. The DSH `skill` tool loads `poteto-mode` by its catalog name. Hosts that expose skills as slash commands can present the same skill as `/poteto-mode`.
 
 Deep PTC extends the official DeepSeek Harness PTC preset with task confirmation, interactive cards and multi-agent collaboration. Review goals, constraints and acceptance checks before work starts. Steer, pause or cancel a task and inspect the evidence for each check. Deep Group supports collaboration with Codex, Claude Code and Antigravity.
 
@@ -20,11 +18,11 @@ Deep PTC extends the official DeepSeek Harness PTC preset with task confirmation
 
 **Current-state recheck on December 21, 2026.** The desktop profile still links to this local 2.9.9 bundle, and the installed DSH remains `0.3.0-rc.4`. On Linux x86_64 with Node.js 26.15.1, `npm test` passed 793 of 795 tests with 2 skipped. `npm run check`, TUI 14/14, `npm run check:tui`, `npm run prepublish:check`, real rc.4 preset derivation (24 official rows, 10 environments) and 27-tool parity passed. This recheck did not run the Group System Web-host scenario, which requires an isolated npm installation. See the [dated test report](TEST_REPORT.md) for checks and limits.
 
-The current Stack sync also includes `dsh-stack@0.4.0`'s 29 localized skill descriptions. With `mode: auto`, Chinese DSH settings show Chinese descriptions in the skill menu and model catalog, while the English source descriptions remain unchanged and are used for other locales.
+**3.0.0 mode integration** The package contributes one preset, and that preset's persona directs the model to load `poteto-mode` before acting on a new conversation. The DSH profile continues to select its preset through its existing profile setting. The former Stack skills, turn-ending guard and skill-localization runtime are removed. The uninstall lifecycle guard remains so disabling or removing the package can clear its selected-preset pointer safely.
 
-## Using 2.9.9
+## Use Deep PTC
 
-**Requirements** — Use a DSH RC build starting at `0.3.0-rc.1` with Node.js `^24.22.3 || >=26.13.1`. This repository's desktop/web bundle is `dsh-deep-ptc-stack@2.9.9`; the matching local TUI source is `dsh-deep-ptc-tui@2.9.9-tui` and depends on that Stack package. Enable only one entry point per profile.
+**Requirements** — Use a DSH RC build starting at `0.3.0-rc.1` with Node.js `^24.22.3 || >=26.13.1`. The desktop and web bundle is `dsh-deep-ptc-stack@3.0.0`. The matching TUI source is `dsh-deep-ptc-tui@3.0.0-tui` and depends on the 3.0.0 core. Enable only one entry point per profile.
 
 - **Confirm decisions.** Typing in chat locks outstanding cards as unanswered. Even if you type “choose B”, submit your choice on the reissued card. Old notifications cannot answer a new revision.
 - **Control work.** Expand the task bar for progress and evidence. Pause until you resume, or select Cancel task and confirm on the adjustment card. Existing changes remain. Stop external jobs separately. A new task version requires fresh approval for unattended work.
@@ -692,16 +690,16 @@ A prompt changes the model's working tendency, not the real token limit or billi
 
 ## Install or upgrade
 
-For supported Node and DSH versions see the 2.9.9 requirements above. This Stack fork is distinct from the public `dsh-deep-ptc-mode@2.9.9` package. As of 2026-12-21, `dsh-deep-ptc-stack@2.9.9` is not available from the public npm registry; install this fork from a local checkout or archive:
+Use the required Node and DSH versions listed above. To test this 3.0.0 PR, install the local checkout or an archive built from it:
 
 ```js
 plugin_manager({ action: "install_bundle", target: "C:\path\to\dsh-deep-ptc-stack" })
-// Or target: "C:\path\to\dsh-deep-ptc-stack-2.9.9.tgz"
+// Or target: "C:\path\to\dsh-deep-ptc-stack-3.0.0.tgz"
 ```
 
-The local companion TUI source in `tui/` depends on `dsh-deep-ptc-stack@2.9.9`. The public `dsh-deep-ptc-tui@2.9.9-tui` package depends on the upstream `dsh-deep-ptc-mode@2.9.9` and does not contain this Stack integration. Registry installation of this fork's TUI requires publishing the Stack bundle under its own package name. Registry-based update prompts require installing the package from npm under its own package name.
+The local companion TUI source in `tui/` is pinned to the package identity used by linked Desktop profiles.
 
-Installing the same bundle updates it. Upgrading from the persona-only release requires a Host plugin reload; reopen the app if the settings card has not appeared. Installation does not change the default mode for unrelated new sessions.
+Installing the same bundle updates it. Upgrading from the persona-only release requires a Host plugin reload; reopen the app if the settings card has not appeared. Sessions using this preset default to `poteto-mode`. The DSH profile's selected default preset remains under the user's existing profile selection.
 
 Settings persist through the active profile's Cordis patch:
 
@@ -754,7 +752,7 @@ The checker parses `!!js` as data and asserts the derivation invariants: every o
 - `lib/cards/`, `lib/tasks/`, `lib/context/`, `lib/project/`, `lib/skill/`: interactive cards, tasks, context, project cards and skills.
 - `lib/creative/`, `lib/sleep/`, `lib/team/`, `lib/group/`, `lib/notify/`: creative mode, deep sleep, team collaboration and notifications.
 - `lib/client.js`: generated from `src/client/`.
-- `skills/`: 29 `st-*` loop skills plus the external-member skill; `tui/`: the companion package pinned to this core.
+- `skills/`: the external-member skill used by Deep Group; `pstack-skills/`: the 69 bundled pstack skills; `live-compact/`: the built-in context engine; `tui/`: the companion package pinned to this core.
 - `test/`, `tui/test/`, `scripts/`: regression tests, TUI checks and maintenance tools.
 
 Uninstall with `plugin_manager` action `remove_bundle`, target `dsh-deep-ptc-stack`. A local/link install depends on its source directory, so uninstall before deleting that directory.
