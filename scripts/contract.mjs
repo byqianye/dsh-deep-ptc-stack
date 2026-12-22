@@ -146,10 +146,14 @@ const HOST_STUBS = {
 };
 const OFFICIAL_TOOL = /^@deepseek-ai\/dsh-tool-[\w-]+$/u;
 
-async function installHostStubs() {
+async function installHostStubs(home) {
   const { registerHooks } = await import('node:module');
   registerHooks({
     resolve(specifier, context, next) {
+      if (specifier === '@deepseek-ai/dsh-web-app/presets/cordis.patch.yml'
+        || specifier === '@deepseek-ai/dsh-agent-presets/package.json') {
+        return { url: pathToFileURL(join(home, 'host-stubs', 'creative-preset.yml')).href, shortCircuit: true };
+      }
       const source = HOST_STUBS[specifier] ?? (OFFICIAL_TOOL.test(specifier) ? "export const name = 'official-stand-in'; export const inject = []; export function apply() {}" : undefined);
       if (source === undefined) return next(specifier, context);
       return { url: 'data:text/javascript,' + encodeURIComponent(source), shortCircuit: true };
@@ -158,8 +162,8 @@ async function installHostStubs() {
 }
 
 async function collect() {
-  await installHostStubs();
   const home = process.env.DEEP_PTC_CONTRACT_HOME;
+  await installHostStubs(home);
   const libUrl = new URL('lib/', root);
   const libFiles = readdirSync(fileURLToPath(libUrl), { recursive: true }).map(name => String(name).replaceAll('\\', '/')).filter(name => name.endsWith('.mjs')).sort();
   const manifest = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));

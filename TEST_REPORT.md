@@ -18,7 +18,8 @@
 | `node scripts/check-context-host.cjs` | DSH rc.4 AgentLoop 实际加载包内 Live Compact，并用录制适配器完成一次手动压缩。6 次请求记录均保持原历史前缀，模块重排与会话回放通过 |
 | `node scripts/check-rc-web.mjs` | 系统 Node.js 26.15.1 启动隔离宿主，并加载已安装 DSH Desktop 0.3.0-rc.4 的 `resources/app/dsh/node_modules`。默认提示包含 `poteto-mode`，技能正文加载 18,652 个字符，`live_compact_context` 已绑定，标准 `ptc` 会话也创建成功 |
 | DSH Desktop 随包模块宿主检查 | 通过。Deep PTC 只暴露官方要求的 `run_code`，Deep Group、Live Compact、任务和技能层均已绑定。没有真实模型请求 |
-| Linux Desktop 移植仓库 | `/home/qianye/项目/deepseek-harness-desktop-linux` 使用已安装 rc.4 的 `main.js` 运行 `python3 -m unittest discover -s tests -p 'test_*.py' -v`，117 项通过 |
+| Linux Desktop host linking | 在 PR checkout 的独立 `node_modules` 中运行 `npm run link:host -- <installed DSH Desktop root>`，链接安装版 rc.4 的 392 个 host package。之后 `npm run check` 通过，没有改动活动 profile |
+| Linux Desktop 移植仓库 | 使用已安装 DSH Desktop rc.4 的 `resources/app/lib/main.js` 设置 `DSH_TEST_MAIN` 后运行 `python3 -m unittest discover -s tests -p 'test_*.py' -v`，117 项通过 |
 | `npm run test:tui` / `npm run check:tui` | 14/14；TUI manifest 检查通过 |
 | `npm run prepublish:check` | 通过；包导出、69 个 pstack 技能和 Live Compact 文件检查通过 |
 | `npm run audit:conflicts` | 通过；3 个 profile 无包引入的技能遮蔽。默认 `poteto-mode` 按 DSH rank 300 优先于用户根 rank 500，已有 `hyperframes`、`reflect`、`teach` 用户根重名单独报告 |
