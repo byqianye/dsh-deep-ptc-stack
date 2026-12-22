@@ -36,7 +36,7 @@
 
 原版 DSH 的 skill filesystem 使用 `customSkillDirs` 接受附加技能根，preset registry 独立处理 profile 的 preset 选择与 persona 文本。Linux Desktop 移植项目按包名和 preset ID 解析链接插件。本包沿用这两个标识，并在已有的官方 skill-filesystem 行上追加目录。测试覆盖 preset 行、导出路径、skill roots 和卸载生命周期契约。
 
-静态检查不能验证目标 host 中的实际模块解析、设置页渲染或斜杠命令发现。本轮没有在真实 DSH 桌面或 Linux Desktop profile 中安装验收这些 UI 和运行时行为。
+自动化检查已使用已安装 DSH Desktop 0.3.0-rc.4 的 Electron runtime 验证模块装载、preset 路由、默认 `poteto-mode` 和 `live_compact_context` 绑定。Linux Desktop 移植仓库的 117 项 unittest 也使用该 rc.4 runtime 通过。活动 profile 的设置页、人工 GUI、真实账号和真实模型请求仍需人工验收。
 
 ## 迁移与验证
 

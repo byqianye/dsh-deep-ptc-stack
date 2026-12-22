@@ -8,7 +8,7 @@
 
 ## 3.0.0 PR 兼容性复核 · 2026-12-22
 
-本节记录 PR #1 的本地工作树结果。检查基于远端 head `cb335e6`，本地改动尚未提交或推送。
+本节记录 PR #1 的融合提交 `f4d2904be8720487192eae50225aba3e4b07309c`。该提交已推送到 `feat/fusion-3.0.0`。
 
 | 检查 | 实测结果 |
 |---|---|
@@ -16,16 +16,18 @@
 | `npm run check` | 通过；客户端构建一致性、live-update 导出、契约快照和 pinned PTC 声明检查通过 |
 | `npm run check:upstream -- ../upstream-dsh/packages/bundle/web-app/presets/ptc.patch.yml` | 通过；26 个官方顶层行、10 组平台与环境、8 个 peer 包 |
 | `node scripts/check-context-host.cjs` | DSH rc.4 AgentLoop 实际加载包内 Live Compact，并用录制适配器完成一次手动压缩。6 次请求记录均保持原历史前缀，模块重排与会话回放通过 |
-| `node scripts/check-rc-web.mjs` | 隔离 loopback DSH rc.4 Web 宿主通过。默认提示包含 `poteto-mode`，技能正文加载 18,652 个字符，Live Compact 上下文工具已绑定 |
+| `node scripts/check-rc-web.mjs` | 使用已安装 DSH Desktop 0.3.0-rc.4 的 `resources/app/dsh/node_modules` 通过。默认提示包含 `poteto-mode`，技能正文加载 18,652 个字符，`live_compact_context` 已绑定，标准 `ptc` 会话也创建成功 |
+| DSH Desktop Electron runtime | 通过。Deep PTC 只暴露官方要求的 `run_code`，Deep Group、Live Compact、任务和技能层均已绑定。没有真实模型请求 |
+| Linux Desktop 移植仓库 | `/home/qianye/项目/deepseek-harness-desktop-linux` 使用已安装 rc.4 的 `main.js` 运行 `python3 -m unittest discover -s tests -p 'test_*.py' -v`，117 项通过 |
 | `npm run test:tui` / `npm run check:tui` | 14/14；TUI manifest 检查通过 |
 | `npm run prepublish:check` | 通过；包导出、69 个 pstack 技能和 Live Compact 文件检查通过 |
 | `npm run audit:conflicts` | 通过；3 个 profile 无包引入的技能遮蔽。默认 `poteto-mode` 按 DSH rank 300 优先于用户根 rank 500，已有 `hyperframes`、`reflect`、`teach` 用户根重名单独报告 |
 | `npm run check:parity` | 27 个共享工具的名称、参数和描述通过对照。仅 `ask_user_question`、`skill` 和部署 persona 前后缀按设计不同 |
 | pstack 目录比对 | 与 pinned upstream `334176af29a9e70b3c0bfc2c39c92badbd8b8118` 比较，只有 `reflect`、`teach`、`poteto-help` 的 catalog 名称和对应帮助文案 5 个文件有意调整 |
 
-GitHub 当前显示 PR #1 为 OPEN，合并状态为 CLEAN，head 为 `cb335e60fb905ec911b7e4c1e8f694aeac21d20a`，base 为 `f87caee9030949ddf3fc983b11b2331660a796b2`。这个远端提交树仍含 30 个 `st-*` 技能目录、`lib/stack-loop.mjs` 和 `skill-i18n`，包描述仍列出 DeepSeek Stack。当前工作树已暂存相应删除并完成其余融合改动，尚未提交或推送。远端没有 checks、reviews 或 comments。环境未安装 Bun，pstack watcher 无法运行，本次用 `gh` 读取 PR 状态。
+GitHub 当前显示 PR #1 为 OPEN，合并状态为 CLEAN，head 为 `f4d2904be8720487192eae50225aba3e4b07309c`，base 为 `main`。远端没有 checks、reviews 或 comments。环境未安装 Bun，pstack watcher 无法运行，本次用 `gh` 读取 PR 状态。
 
-静态核对了 DSH `9e7a0955611d0ce6ad198b8b750cbb90ee1d120b` 的 `customSkillDirs` 优先级、`selectedDefault` 契约及 `/name` skill 引用实现，以及 Linux Desktop `bff7421d66f333ff959a439beb178e095055e28b` 对包名和 preset ID 的链接约定。隔离 DSH rc.4 Web 宿主已验证模块装载与技能路由。活动 Desktop profile、桌面 GUI 和 Linux Desktop 安装仍未验证。
+静态核对了 DSH `9e7a0955611d0ce6ad198b8b750cbb90ee1d120b` 的 `customSkillDirs` 优先级、`selectedDefault` 契约及 `/name` skill 引用实现，以及 Linux Desktop `bff7421d66f333ff959a439beb178e095055e28b` 对包名和 preset ID 的链接约定。已在安装版 DSH Desktop Electron runtime 和 Linux Desktop 移植测试套件中完成自动化宿主检查。活动 profile 的真实设置页、人工 GUI、真实账号和真实模型请求仍未验证。
 
 运行 `npm run record:contract` 前检查了当前差异。该命令同步移除了已删 Stack 行，并让 stand-in host 的默认发布快照只包含它实际注册的 Deep PTC preset。
 
