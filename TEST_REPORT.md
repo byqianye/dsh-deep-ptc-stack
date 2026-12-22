@@ -8,12 +8,12 @@
 
 ## 3.0.0 PR 兼容性复核 · 2026-12-22
 
-本节记录 PR #1 的融合提交 `f4d2904be8720487192eae50225aba3e4b07309c`。该提交已推送到 `feat/fusion-3.0.0`。
+本节记录 PR #1 的融合实现和后续宿主验证。融合提交 `f4d2904be8720487192eae50225aba3e4b07309c` 已推送到 `feat/fusion-3.0.0`。
 
 | 检查 | 实测结果 |
 |---|---|
 | `npm test` | 767 项：765 通过、2 跳过、0 失败 |
-| `npm run check` | 通过；客户端构建一致性、live-update 导出、契约快照和 pinned PTC 声明检查通过 |
+| `npm run check` | 通过。在链接安装版 DSH Desktop rc.4 的 392 个 host package 后，contract collector 将宿主 creative preset 解析隔离到临时路径。契约快照保持稳定 |
 | `npm run check:upstream -- ../upstream-dsh/packages/bundle/web-app/presets/ptc.patch.yml` | 通过；26 个官方顶层行、10 组平台与环境、8 个 peer 包 |
 | `node scripts/check-context-host.cjs` | DSH rc.4 AgentLoop 实际加载包内 Live Compact，并用录制适配器完成一次手动压缩。6 次请求记录均保持原历史前缀，模块重排与会话回放通过 |
 | `node scripts/check-rc-web.mjs` | 系统 Node.js 26.15.1 启动隔离宿主，并加载已安装 DSH Desktop 0.3.0-rc.4 的 `resources/app/dsh/node_modules`。默认提示包含 `poteto-mode`，技能正文加载 18,652 个字符，`live_compact_context` 已绑定，标准 `ptc` 会话也创建成功 |
@@ -26,11 +26,11 @@
 | `npm run check:parity` | 27 个共享工具的名称、参数和描述通过对照。仅 `ask_user_question`、`skill` 和部署 persona 前后缀按设计不同 |
 | pstack 目录比对 | 与 pinned upstream `334176af29a9e70b3c0bfc2c39c92badbd8b8118` 比较，只有 `reflect`、`teach`、`poteto-help` 的 catalog 名称和对应帮助文案 5 个文件有意调整 |
 
-GitHub 在 2026-12-22 13:39 UTC 读取时显示 PR #1 为 OPEN，合并状态为 CLEAN，head 为 `98d1c36bba7dca09856bf9b6ce9a20c0c79239d9`，base 为 `main`。该次读取没有 checks、reviews 或 comments。环境未安装 Bun，pstack watcher 无法运行，本次用 `gh` 读取 PR 状态。
+GitHub 在 2026-12-22 14:11 UTC 显示 PR #1 为 OPEN，合并状态为 CLEAN，head 为 `0863f4f15ff87c23ce2da24e30d459c59bb29ebd`，base 为 `main`。该次读取没有 checks、reviews、review comments 或 issue comments。`watch-pr --status-only --head 0863f4f15ff87c23ce2da24e30d459c59bb29ebd` 因环境缺少 Bun 无法运行。`gh` 和 GitHub REST 读取确认了 PR 状态。
 
 静态核对了 DSH `9e7a0955611d0ce6ad198b8b750cbb90ee1d120b` 的 `customSkillDirs` 优先级、`selectedDefault` 契约及 `/name` skill 引用实现，以及 Linux Desktop `bff7421d66f333ff959a439beb178e095055e28b` 对包名和 preset ID 的链接约定。自动化宿主检查由 Node.js 启动，并加载安装版 DSH Desktop 随包模块目录。Linux Desktop 移植测试也使用该安装包中的 rc.4 `main.js`。活动 profile 的真实设置页、人工 GUI、真实账号和真实模型请求仍未验证。
 
-运行 `npm run record:contract` 前检查了当前差异。该命令同步移除了已删 Stack 行，并让 stand-in host 的默认发布快照只包含它实际注册的 Deep PTC preset。
+运行 `npm run record:contract` 前检查了当前差异。该命令同步移除了已删 Stack 行，并让 stand-in host 的默认发布快照只包含它实际注册的 Deep PTC preset。随后在真实安装版模块链接环境中发现 collector 读取了宿主 creative preset，造成契约快照漂移。`scripts/contract.mjs` 现在把这两个宿主 preset 解析入口重定向到隔离临时路径。`npm run check` 在 392 个链接包仍在位时通过。
 
 ## Stack fork 2.9.9 · DSH 0.3.0-rc.4 隔离集成复核 · 2026-12-18
 
