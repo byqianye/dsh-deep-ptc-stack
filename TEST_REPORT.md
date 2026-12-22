@@ -25,7 +25,7 @@
 | `npm run check:parity` | 27 个共享工具的名称、参数和描述通过对照。仅 `ask_user_question`、`skill` 和部署 persona 前后缀按设计不同 |
 | pstack 目录比对 | 与 pinned upstream `334176af29a9e70b3c0bfc2c39c92badbd8b8118` 比较，只有 `reflect`、`teach`、`poteto-help` 的 catalog 名称和对应帮助文案 5 个文件有意调整 |
 
-GitHub 当前显示 PR #1 为 OPEN，合并状态为 CLEAN，head 为 `f4d2904be8720487192eae50225aba3e4b07309c`，base 为 `main`。远端没有 checks、reviews 或 comments。环境未安装 Bun，pstack watcher 无法运行，本次用 `gh` 读取 PR 状态。
+GitHub 在 2026-12-22 13:39 UTC 读取时显示 PR #1 为 OPEN，合并状态为 CLEAN，head 为 `98d1c36bba7dca09856bf9b6ce9a20c0c79239d9`，base 为 `main`。该次读取没有 checks、reviews 或 comments。环境未安装 Bun，pstack watcher 无法运行，本次用 `gh` 读取 PR 状态。
 
 静态核对了 DSH `9e7a0955611d0ce6ad198b8b750cbb90ee1d120b` 的 `customSkillDirs` 优先级、`selectedDefault` 契约及 `/name` skill 引用实现，以及 Linux Desktop `bff7421d66f333ff959a439beb178e095055e28b` 对包名和 preset ID 的链接约定。自动化宿主检查由 Node.js 启动，并加载安装版 DSH Desktop 随包模块目录。Linux Desktop 移植测试也使用该安装包中的 rc.4 `main.js`。活动 profile 的真实设置页、人工 GUI、真实账号和真实模型请求仍未验证。
 
