@@ -1,5 +1,15 @@
 # 插件协作与验证范围 / Plugin workflows and verification
 
+## Current 3.0.0 scope · 2026-12-22 recheck
+
+- **Current hosts:** DSH Desktop Next 2.0.29-next with bundled DSH 0.3.0-rc.3 was checked by loading its extracted application modules. The original DSH source contract was checked at commit 9e7a0955611d0ce6ad198b8b750cbb90ee1d120b. A standalone original DSH installation was not launched.
+- **Skill roots:** the package appends pstack-skills/ through customSkillDirs and registers one Deep PTC preset. The adapted catalog names are pstack-reflect, pstack-teach and pstack-poteto-help. The bundled poteto-mode intentionally takes precedence over lower-ranked user roots.
+- **Live Compact:** the package includes 1.2.0. Disable or remove a separate dsh-live-compact from the same profile before enabling this bundle, because both packages register the compaction-spine root row.
+- **Current checks:** 767 core tests (765 passed, 2 skipped), repository check, TUI 14/14, TUI manifest, prepublish, three-profile conflict audit, 27-tool parity and 371 pstack watcher tests passed. See TEST_REPORT.md for evidence and exact limits.
+- **Boundary:** the Next GUI, active profile settings, real accounts and real model requests were not tested. The original DSH source was checked without launching a standalone installation. Results below are dated records for the versions stated in each section.
+
+## Historical plugin checks / 历史插件协作记录
+
 ## DSH 0.3.0-rc.4 隔离集成 · 2026-12-18
 
 - 验证目标：维护版 `dsh-deep-ptc-stack@2.9.9` 源码副本，指向隔离构建输出中复制的真实 `0.3.0-rc.4/resources/app/dsh` 模块树；Node.js 使用该构建内置 `v24.22.3`。测试未修改活动安装或用户 profile。
@@ -9,7 +19,7 @@
 - `link-host.mjs` 显式宿主优先级新增 4 项回归：旧实现 3 项失败、1 项通过；修复后 4/4 通过。完整 red/green 及命令日志留在任务审计目录，不属于仓库发布产物。
 - 这些结果验证的是复制的 rc.4 `app/dsh` 与 PTC 集成模块，不代表最终桌面安装或 GUI 验收；没有测试真实账号、真实模型请求、商业 CLI，也没有发布 npm。
 
-## 第三方交互与压缩插件协作 · 2026-12-21
+## Historical plugin checks · 2026-12-21
 
 - 本机 desktop profile manifest 同时安装 `dsh-live-compact@1.1.23`、`@changfenhuang/dsh-genui@0.20.0`，并链接本 checkout 的 Stack。这里核对的是配置与包接口，不代表桌面 GUI 或真实模型链路验收。
 - **dsh-live-compact**：1.1.23 用 `compaction/start`、`compaction/summary` 或 `compaction/prune`、带 `source.kind=spine-checkpoint` 的替换消息和 `compaction/end` 表示一次切片。Stack 对成功的 `compaction/end` 标记下一次请求重基，重新发送当前 PTC 任务、卡片和技能上下文。`context-modules.test.mjs` 现用这组事件顺序覆盖该路径。
