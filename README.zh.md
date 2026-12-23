@@ -2,7 +2,7 @@
 
 [English](README.md) · MIT · [Deep PTC runtime 来源 2.9.9](https://www.npmjs.com/package/dsh-deep-ptc-mode/v/2.9.9) · [TUI 说明](tui/README.md)
 
-本包为 **`dsh-deep-ptc-stack@3.0.0`**，只注册一个 DSH 预设，ID 为 **`deep-ptc-stack`**，显示名为「深度PTC模式」。进入该预设后，模型默认使用 pstack 的 **`poteto-mode`** 技能，并通过 DSH `skill` 工具按 catalog 名称加载；宿主支持技能斜杠命令时可使用 `/poteto-mode`。包内置 pstack 的 69 个技能和 Live Compact 1.2.0 上下文压缩引擎。为避免遮蔽同名用户技能，`reflect`、`teach`、`poteto-help` 分别以 `pstack-reflect`、`pstack-teach`、`pstack-poteto-help` 发布。DSH 的 `customSkillDirs` 优先于用户技能根，因此默认 `poteto-mode` 使用随包版本。包名和预设 ID 保持 Linux Desktop 移植项目使用的集成标识。来源与许可见 [NOTICE.md](NOTICE.md)。
+本包为 **dsh-deep-ptc-stack@3.0.0**，只注册一个 DSH 预设，ID 为 **deep-ptc-stack**，显示名为「深度PTC模式」。进入该预设后，模型默认使用 pstack 的 **poteto-mode** 技能，并通过 DSH skill 工具按 catalog 名称加载；宿主支持技能斜杠命令时可使用 /poteto-mode。包内置 pstack 的 69 个技能和 Live Compact 1.2.0 上下文压缩引擎。为避免遮蔽同名用户技能，reflect、teach、poteto-help 分别以 pstack-reflect、pstack-teach、pstack-poteto-help 发布。DSH customSkillDirs 优先于用户技能根，因此默认 poteto-mode 使用随包版本。包名和预设 ID 保持原版 DSH 与 DSH Desktop Next 使用的集成标识。来源与许可见 [NOTICE.md](NOTICE.md)。
 
 
 预设从运行中的 DSH 所提供的 PTC 声明派生。pstack 技能以附加目录的形式挂到宿主现有的 skill-filesystem 行，Live Compact 通过本包导出的模块路径加载。
@@ -20,7 +20,7 @@ Deep PTC 在 DeepSeek Harness 官方 PTC 预设上增加任务确认、交互卡
 
 **2026 年 12 月 18 日验证**　在 Linux x86_64 上使用构建载荷内置 Node.js 24.22.3，对 2.9.9 源码副本和隔离构建目录中的真实 DSH `0.3.0-rc.4` `app/dsh` 模块树进行了测试。`npm test` 共 793 项：791 通过、2 跳过、0 失败；`npm run check`、TUI 14/14、`npm run check:tui`、基于 rc.4 实际预设的 10 组派生检查、27 工具 parity 和 Group System 7 个场景均通过。修复宿主链接选择优先级后，新增回归 4/4 通过（旧实现先红：4 项中 3 项失败）。这不是最终桌面安装验证：未在最终应用/profile 中安装或人工验收 GUI，未使用真实账号、真实模型请求或商业 CLI，也未发布 npm。此前 rc.3 验证仍见[测试报告](TEST_REPORT.md)。
 
-**2026 年 12 月 21 日当前状态复核**　本机桌面 profile 仍以 link 安装此处的 2.9.9，活动 DSH 为 `0.3.0-rc.4`。Linux x86_64、Node.js 26.15.1 下，`npm test` 795 项（793 通过、2 跳过）；`npm run check`、TUI 14/14、`npm run check:tui`、`npm run prepublish:check`、基于当前 rc.4 官方声明的派生检查（24 行、10 种环境）和 27 项工具 parity 通过。本轮没有重跑需独立 npm 安装的 Group System Web 宿主场景。具体验证边界见[测试报告](TEST_REPORT.md)。
+**当前兼容性复核** 目标宿主为原版 DSH 源码和内置 DSH 0.3.0-rc.3 的 DSH Desktop Next 2.0.29-next。Linux x86_64、Node.js 26.15.1 下，npm test 共 767 项，765 通过、2 跳过、0 失败。npm run check、TUI 测试 14/14、TUI manifest、prepublish、三个 profile 的冲突审计、27 项工具 parity 和 371 项 pstack PR watcher 测试均通过。隔离 Next 宿主已加载默认 poteto-mode 并绑定 Live Compact。原版 DSH 源码契约和验证边界见 [测试报告](TEST_REPORT.md)。
 
 ## 3.0.0 融合版新增
 
@@ -30,7 +30,7 @@ Deep PTC 在 DeepSeek Harness 官方 PTC 预设上增加任务确认、交互卡
 - **pstack 69 个技能随包内置**：位于 `pstack-skills/`，和 Deep Group 的 `skills/` 根一起附加到宿主 `skill-filesystem` 行。目录描述上限为 480，完整保留最长 464 字符的路由句。`pstackSkills: false` 仅关闭 pstack 根。
 - **新增设置页**「实时压缩（Live Compact）」（`settings.section` id `compaction-spine`），可改三模式开关、起切线、保留轮数、大压缩阈值等。文案键加了 `lc_` 前缀，不覆盖原有设置文案。
 - **包声明**：新增导出 `./live-compact`；`files` 增加 `live-compact`、`pstack-skills`、`LICENSE-PSTACK`；补齐 `@deepseek-ai/dsh-compaction` / `dsh-compaction-basic` / `react` 可选 peer。
-- **未验证边界**：仓库测试和静态检查可核对 DSH 声明、包导出与行派生；尚未在真实 DSH 桌面或 Linux Desktop profile 中安装验收模块加载、设置页渲染和实际 `/poteto-mode` 技能发现。详见 [docs/fusion-3.0.0.md](docs/fusion-3.0.0.md)。
+- **兼容范围**：Next 实测使用 2.0.29-next 随包 DSH 0.3.0-rc.3 的隔离模块。原版 DSH 通过 0.3.0-rc.4 上游源码核对技能目录、/name 路由和预设契约。活动 profile 设置页、人工 GUI、真实账号和真实模型请求未测试。详见 [docs/fusion-3.0.0.md](docs/fusion-3.0.0.md)。
 
 ## Deep PTC 使用指南
 

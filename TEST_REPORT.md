@@ -1,36 +1,43 @@
-## Stack fork 2.9.9 · DSH 0.3.0-rc.4 与 dsh-stack 0.4.0 复核 · 2026-12-21
+# Deep PTC test report
 
-- 本次把上游 dsh-stack@0.4.0 的技能描述本地化适配到融合包。mode: auto 读取宿主 locale.preference，中文注册 29 个同名 runtime 技能描述，英文及其他语言回退 SKILL.md 的英文描述，语言设置变更会重新对账。新增 test/skill-i18n.test.mjs 12 项检查，并验证内部 manifest 不声明 dsh.client。
-- Linux x86_64、Node.js 26.15.1、活动 DSH 0.3.0-rc.4：npm test 共 795 项，793 通过、2 跳过、0 失败。npm run check、TUI 14/14、npm run check:tui、npm run prepublish:check 均通过。
-- 本次没有重跑需要独立 npm 安装的 Group System Web 宿主场景，也没有做人工 GUI、真实账号、真实模型请求、商业 CLI 或 npm 发布验收。
+## 3.0.0 compatibility recheck · 2026-12-22
 
-# Deep PTC 测试报告 / Test report
+The current acceptance targets are the original DSH and DSH Desktop Next. The archived Linux port is historical context. The local checkout and remote PR were both at 7ce3c48f4210f54ed520ffddc6220f8449acaa7c before this uncommitted revalidation update.
 
-## 3.0.0 PR 兼容性复核 · 2026-12-22
-
-本节记录 PR #1 的融合实现和后续宿主验证。融合提交 `f4d2904be8720487192eae50225aba3e4b07309c` 已推送到 `feat/fusion-3.0.0`。
-
-| 检查 | 实测结果 |
+| Check | Observed result |
 |---|---|
-| `npm test` | 767 项：765 通过、2 跳过、0 失败 |
-| `npm run check` | 通过。在链接安装版 DSH Desktop rc.4 的 392 个 host package 后，contract collector 将宿主 creative preset 解析隔离到临时路径。契约快照保持稳定 |
-| `npm run check:upstream -- ../upstream-dsh/packages/bundle/web-app/presets/ptc.patch.yml` | 通过；26 个官方顶层行、10 组平台与环境、8 个 peer 包 |
-| `node scripts/check-context-host.cjs` | DSH rc.4 AgentLoop 实际加载包内 Live Compact，并用录制适配器完成一次手动压缩。6 次请求记录均保持原历史前缀，模块重排与会话回放通过 |
-| `node scripts/check-rc-web.mjs` | 系统 Node.js 26.15.1 启动隔离宿主，并加载已安装 DSH Desktop 0.3.0-rc.4 的 `resources/app/dsh/node_modules`。默认提示包含 `poteto-mode`，技能正文加载 18,652 个字符，`live_compact_context` 已绑定，标准 `ptc` 会话也创建成功 |
-| DSH Desktop 随包模块宿主检查 | 通过。Deep PTC 只暴露官方要求的 `run_code`，Deep Group、Live Compact、任务和技能层均已绑定。没有真实模型请求 |
-| Linux Desktop host linking | 在 PR checkout 的独立 `node_modules` 中运行 `npm run link:host -- <installed DSH Desktop root>`，链接安装版 rc.4 的 392 个 host package。之后 `npm run check` 通过，没有改动活动 profile |
-| Linux Desktop 移植仓库 | 使用已安装 DSH Desktop rc.4 的 `resources/app/lib/main.js` 设置 `DSH_TEST_MAIN` 后运行 `python3 -m unittest discover -s tests -p 'test_*.py' -v`，117 项通过 |
-| `npm run test:tui` / `npm run check:tui` | 14/14；TUI manifest 检查通过 |
-| `npm run prepublish:check` | 通过；包导出、69 个 pstack 技能和 Live Compact 文件检查通过 |
-| `npm run audit:conflicts` | 通过；3 个 profile 无包引入的技能遮蔽。默认 `poteto-mode` 按 DSH rank 300 优先于用户根 rank 500，已有 `hyperframes`、`reflect`、`teach` 用户根重名单独报告 |
-| `npm run check:parity` | 27 个共享工具的名称、参数和描述通过对照。仅 `ask_user_question`、`skill` 和部署 persona 前后缀按设计不同 |
-| pstack 目录比对 | 与 pinned upstream `334176af29a9e70b3c0bfc2c39c92badbd8b8118` 比较，只有 `reflect`、`teach`、`poteto-help` 的 catalog 名称和对应帮助文案 5 个文件有意调整 |
+| npm test | 767 tests, 765 passed, 2 skipped, 0 failed |
+| npm run check | Passed. Client build consistency, live-update exports, contract snapshot and preset checks passed |
+| npm run test:tui | 14 passed, 0 skipped, 0 failed |
+| npm run check:tui | Passed. The TUI manifest matches the supported field shapes |
+| npm run prepublish:check | Passed. Package exports, 69 pstack skill directories, bundled Live Compact files and licenses passed |
+| npm pack --dry-run --json --ignore-scripts | Passed. Dry-run manifest contains 1,019 files, 69 pstack skill entry files, 27 Live Compact files, and no `st-*` skill entry files |
+| npm run audit:conflicts | Passed for desktop, headless and web profiles. No package-owned preset or skill collision was reported. Existing user-root overlaps were reported separately |
+| npm run check:parity | Passed with 27 shared tool declarations against the DSH Desktop Next runtime |
+| npm run check:upstream against the Next-bundled PTC declaration | Passed with 24 official top-level rows, 10 platform/environment combinations and 8 peer packages |
+| npm run check:upstream against original DSH master | Passed with 26 official top-level rows, 10 platform/environment combinations and 8 peer packages |
+| node scripts/check-rc-web.mjs | Passed against extracted DSH Desktop Next 2.0.29-next modules, which bundle DSH 0.3.0-rc.3. The isolated Deep PTC session requested poteto-mode, loaded the 18,652-character skill body and bound live_compact_context. A standard PTC session also started |
+| node scripts/check-context-host.cjs | Passed against the same Next modules. The bundled Live Compact engine completed one AgentLoop compaction with a recording adapter. Six requests preserved their earlier message prefixes, module rebase occurred once and replay matched |
+| pstack PR-watcher tests | Bun 1.5.0 ran 371 tests across 20 files, with 0 failures |
+| pstack tree comparison | pstack-claude main b18b90ceb580ab7e5360630157b42c5aa4cee080 has the same 69 skill directories and 726 file paths. Five files adapt the reflect, teach and poteto-help catalog/help. Five watcher files contain startup-failure handling, held-cancel behavior and regression coverage. Two copied helper files omit stale generator comments |
+| Original DSH source contract | Source 9e7a0955611d0ce6ad198b8b750cbb90ee1d120b defines customSkillDirs, custom-root rank 300, selectedDefault handling and /name skill routing. The official PTC derivation contract passed against the Next-bundled declaration |
+| dsh-stack mode removal | The package tree contains no st-* skill directories, lib/stack-loop.mjs or lib/skill-i18n module. It registers one Deep PTC preset |
 
-GitHub 在 2026-12-22 14:11 UTC 显示 PR #1 为 OPEN，合并状态为 CLEAN，head 为 `0863f4f15ff87c23ce2da24e30d459c59bb29ebd`，base 为 `main`。该次读取没有 checks、reviews、review comments 或 issue comments。`watch-pr --status-only --head 0863f4f15ff87c23ce2da24e30d459c59bb29ebd` 因环境缺少 Bun 无法运行。`gh` 和 GitHub REST 读取确认了 PR 状态。
+The original DSH source paths checked were packages/skill/skill-filesystem/src/index.ts, packages/skill/tool-skill/src/index.ts and packages/preset/agent-preset-registry/src/index.ts. The no-comments review removed redundant or unsupported pstack comments in seven findings. It kept the helper notes for Node argv resolution, JSONL line handling and ENOENT cleanup races. The diff adds no suppression directives. Existing @ts-expect-error assertions in the pstack type-test file are outside the changed-file diff.
 
-静态核对了 DSH `9e7a0955611d0ce6ad198b8b750cbb90ee1d120b` 的 `customSkillDirs` 优先级、`selectedDefault` 契约及 `/name` skill 引用实现，以及 Linux Desktop `bff7421d66f333ff959a439beb178e095055e28b` 对包名和 preset ID 的链接约定。自动化宿主检查由 Node.js 启动，并加载安装版 DSH Desktop 随包模块目录。Linux Desktop 移植测试也使用该安装包中的 rc.4 `main.js`。活动 profile 的真实设置页、人工 GUI、真实账号和真实模型请求仍未验证。
+The DSH Desktop Next checks ran with system Node.js against extracted application modules. They did not launch the Electron GUI or change the active profile. No real account or model request was used. The original DSH integration evidence is based on current upstream source and preset-contract checks. A standalone original DSH installation was not launched in this run.
 
-运行 `npm run record:contract` 前检查了当前差异。该命令同步移除了已删 Stack 行，并让 stand-in host 的默认发布快照只包含它实际注册的 Deep PTC preset。随后在真实安装版模块链接环境中发现 collector 读取了宿主 creative preset，造成契约快照漂移。`scripts/contract.mjs` 现在把这两个宿主 preset 解析入口重定向到隔离临时路径。`npm run check` 在 392 个链接包仍在位时通过。
+The three-profile audit found the bundled poteto-mode at custom-root rank 300 ahead of both user-dsh rank 400 and user-agents rank 500. It reported existing hyperframes, reflect and teach overlaps between user roots. The package’s reflect, teach and poteto-help names use pstack-prefixed aliases. The audited profiles have one compaction-spine root row each. A profile that enables this bundle must disable a separate dsh-live-compact installation.
+
+At 2026-12-22 16:13 UTC, GitHub reported PR #1 OPEN and MERGEABLE with merge state CLEAN, head 7ce3c48f4210f54ed520ffddc6220f8449acaa7c, no checks, reviews or comments. The pstack watcher could not start because Bun was unavailable in that environment. At that time, the remote PR body still referred to the archived Linux port and DSH 0.3.0-rc.4.
+
+## Publication verification rerun · 2026-12-23
+
+The vendored pstack watcher suite passed with Bun 1.5.0: 371 tests across 20 files, 0 failures. The DSH Desktop Next parity check passed with 27 shared tool declarations. The current documentation records the watcher behavior and DSH source ranks.
+
+## Historical validation record
+
+The following entries describe earlier versions and the archived Linux port. They are retained as historical test records and do not define the current compatibility target.
 
 ## Stack fork 2.9.9 · DSH 0.3.0-rc.4 隔离集成复核 · 2026-12-18
 

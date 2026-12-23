@@ -18,10 +18,10 @@
 - pstack 的 69 个技能保留上游目录结构，位于 `pstack-skills/`。为避免与 DSH 用户技能重名，三个 catalog 名称改为 `pstack-reflect`、`pstack-teach` 和 `pstack-poteto-help`。默认 persona 要求模型在新会话开始工作前，通过 DSH `skill` 工具按 catalog 名称加载 `poteto-mode`。
 - `deep-group-member` 是本项目的外部成员技能，独立留在 `skills/`。`lib/core/settings.mjs` 分别提供这两个技能根，关闭 pstack 不会关闭 Deep Group 技能。
 - Live Compact 运行时位于 `live-compact/`。为适配主包子路径，`live-compact/gate.js` 的 `OURS` 改为 `dsh-deep-ptc-stack/live-compact`，可加载性检查使用同目录的 `shell.js`。`live-compact/package.json` 不声明 `dsh.client`，避免它成为第二个 DSH 客户端来源。
-- `lib/guard-lifecycle.mjs` 只为禁用或卸载本包时清理 preset 指针。它不注册工作模式、工具回合守卫或 Stack 技能。包名和 preset ID 保持 `dsh-deep-ptc-stack` / `deep-ptc-stack`，以兼容已链接的 Linux Desktop profile。
+- `lib/guard-lifecycle.mjs` 只为禁用或卸载本包时清理 preset 指针。它不注册工作模式、工具回合守卫或 Stack 技能。包名和 preset ID 保持 `dsh-deep-ptc-stack` / `deep-ptc-stack`，以兼容已有 DSH Desktop profile。
 
 ## 上游同步
 
 同步 DSH runtime 时，以运行中的官方 PTC 声明和 `compatibility.json` 为准，并检查测试快照、TUI manifest、客户端构建及包导出。同步 pstack 或 Live Compact 时，核对上游版本、许可文件和相对路径，再更新 `CHANGELOG.md` 与本文件。对 `lib/guard-lifecycle.mjs` 或卸载守卫的更改需运行卸载生命周期测试。
 
-问题归属如下，Deep PTC runtime 与宿主兼容问题提交到 dsh-deep-ptc-mode 上游，pstack 技能提交到 pstack-claude 上游，Live Compact 引擎问题提交到 dsh-live-compact 上游。preset 融合、打包和 Linux Desktop 集成问题提交到本仓库。
+问题归属如下，Deep PTC runtime 与宿主兼容问题提交到 dsh-deep-ptc-mode 上游，pstack 技能提交到 pstack-claude 上游，Live Compact 引擎问题提交到 dsh-live-compact 上游。preset 融合、打包和 DSH Desktop 集成问题提交到本仓库。

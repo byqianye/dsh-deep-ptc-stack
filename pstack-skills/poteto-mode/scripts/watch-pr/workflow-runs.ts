@@ -73,11 +73,14 @@ function optionalPositiveInteger(
   return value === undefined ? fallback : positiveInteger(value, path);
 }
 
-function optionalIsoDate(value: unknown, path: string): string | null {
-  if (value === undefined || value === null) return null;
+function isoDate(value: unknown, path: string): string {
   const text = string(value, path);
   if (!Number.isFinite(Date.parse(text))) missing(path, text);
   return text;
+}
+
+function optionalIsoDate(value: unknown, path: string): string | null {
+  return value === undefined || value === null ? null : isoDate(value, path);
 }
 
 function workflowDisplayName(run: Record<string, unknown>): string {
@@ -88,9 +91,7 @@ function workflowDisplayName(run: Record<string, unknown>): string {
 }
 
 function parseWorkflowRun(run: Record<string, unknown>): WorkflowRun {
-  const createdAt = string(run.created_at, "workflow run.created_at");
-  if (!Number.isFinite(Date.parse(createdAt)))
-    missing("workflow run.created_at", createdAt);
+  const createdAt = isoDate(run.created_at, "workflow run.created_at");
   const status = string(run.status, "workflow run.status").toLowerCase();
   const conclusion =
     optionalString(run.conclusion, "workflow run.conclusion")?.toLowerCase() ??
@@ -253,6 +254,8 @@ export function agentSuiteIds(headRuns: HeadRuns): ReadonlySet<number> {
   );
 }
 
+export const UNLISTED_RUN_GRACE_MS = 120_000;
+
 // Check suites with a zero-run startup_failure cannot name the workflow or
 // event, so Actions workflow runs supply the identity while the already-parsed
 // suite evidence proves the zero-run case. Sorting runs chronologically makes
@@ -261,14 +264,15 @@ export function agentSuiteIds(headRuns: HeadRuns): ReadonlySet<number> {
 // same workflow, event, and head.
 export function resolveWorkflowRunChecks(
   headRuns: HeadRuns,
-  suites: ParsedSuiteRead
+  suites: ParsedSuiteRead,
+  now: number
 ): WorkflowRunResolution {
-  const startupSuiteIds: number[] = [];
+  const startupSuites = new Map<number, unknown>();
   for (const suite of suites.startupFailureSuites) {
     if (suite.latestCheckRunsCount === null)
       missing("check suite.latest_check_runs_count", suite.rawRunsCount);
     if (suite.id === null) missing("check suite.id", suite.rawId);
-    startupSuiteIds.push(suite.id);
+    startupSuites.set(suite.id, suite.rawUpdatedAt);
   }
   const runs: WorkflowRun[] = [];
   for (const run of headRuns) {
@@ -281,18 +285,31 @@ export function resolveWorkflowRunChecks(
     }
     runs.push(run);
   }
+  const checks: SuiteCheck[] = [];
+  const ownedSuiteIds = new Set<number>();
   const matchedSuiteIds = new Set(runs.map((run) => run.checkSuiteId));
-  for (const suiteId of startupSuiteIds)
-    if (!matchedSuiteIds.has(suiteId))
+  for (const [suiteId, rawUpdatedAt] of startupSuites) {
+    if (matchedSuiteIds.has(suiteId)) continue;
+    const updatedAt = isoDate(rawUpdatedAt, "check suite.updated_at");
+    if (now - Date.parse(updatedAt) <= UNLISTED_RUN_GRACE_MS)
       missing("workflow runs for failed check suite", suiteId);
+    ownedSuiteIds.add(suiteId);
+    checks.push({
+      source: "check-suites",
+      name: "GitHub Actions check suite",
+      kind: "failed",
+      reportedState: STARTUP_FAILURE.toUpperCase(),
+      description: "failed to start; GitHub does not list its workflow run",
+      link: "",
+      workflow: "",
+    });
+  }
   runs.sort(compareRuns);
   const latest = new Map<string, WorkflowRun>();
   for (const run of runs) {
     const identity = runIdentity(run);
     if (!latest.has(identity) || canSupersede(run)) latest.set(identity, run);
   }
-  const checks: SuiteCheck[] = [];
-  const ownedSuiteIds = new Set<number>();
   for (const run of latest.values()) {
     const details = {
       source: "check-suites" as const,
