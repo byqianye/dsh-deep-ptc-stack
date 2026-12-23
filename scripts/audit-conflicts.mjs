@@ -132,9 +132,6 @@ for (const profile of profiles) {
       const patch = join(base, 'cordis.patch.yml');
       if (!existsSync(patch)) continue;
       const text = readFileSync(patch, 'utf8');
-      // A preset declaration is a ROW whose module is dsh-agent-preset; the
-      // preset id lives in that row's config.id, not in the row id. Matching the
-      // row id would also catch unrelated rows named "...-presets".
       for (const m of text.matchAll(
         /-\s*id:\s*(\S+)\s*\n\s*name:\s*['"]?@deepseek-ai\/dsh-agent-preset['"]?\s*\n\s*config:\s*\n\s*id:\s*(\S+)/g,
       )) {
@@ -142,7 +139,6 @@ for (const profile of profiles) {
         if (!presetDecls.has(id)) presetDecls.set(id, []);
         presetDecls.get(id).push(name);
       }
-      // Also catch indented declarations inside a bundle patch (dsh-stack style).
       for (const m of text.matchAll(
         /name:\s*['"]?@deepseek-ai\/dsh-agent-preset['"]?[\s\S]{0,400}?\n\s*id:\s*([a-z0-9][a-z0-9-]*)/g,
       )) {

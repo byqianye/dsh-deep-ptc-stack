@@ -466,7 +466,6 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
       } catch { /* the nav keeps its default icon */ }
       return () => disposers.reverse().forEach(dispose => dispose?.());
     }));
-    // 融合扩展 ④：内置 Live Compact 引擎的配置页（根 patch 行 compaction-spine 的命名空间）。
     try {
       const liveForm = ctx.configForms.get(LIVE_COMPACT_NS);
       ctx.effect(() => ctx.configForms.whileServed([LIVE_COMPACT_NS], () => ctx.slots.inject('settings.section', () => ctx.slots.register({
