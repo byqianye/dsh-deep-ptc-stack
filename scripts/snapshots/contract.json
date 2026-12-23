@@ -901,6 +901,9 @@
       ".m4a"
     ],
     "preset/freshness.mjs:CHECK_TIMEOUT_MS": 5000,
+    "preset/fusion.mjs:DEFAULT_MODE_INSTRUCTIONS": "## Default working mode\n\nUse the `poteto-mode` skill as the default working mode. Before acting on a new conversation, load it with the DSH `skill` tool by the exact catalog name `poteto-mode`. The user-facing slash form is `/poteto-mode` when the host supports slash-form skill invocation.\n\nKeep the Deep PTC `run_code` tool contract and the live host tool schemas authoritative when applying the skill.",
+    "preset/fusion.mjs:DEFAULT_MODE_SECTION": "deep-ptc:default-mode",
+    "preset/fusion.mjs:DEFAULT_MODE_SKILL": "poteto-mode",
     "preset/model.mjs:BASE_SNAPSHOT": {
       "source": "@deepseek-ai/dsh-base/cordis.patch.yml",
       "verifiedUpstream": "0.3.0-rc.3",
@@ -1614,7 +1617,8 @@
                 "thresholdRatio": 0.8,
                 "headroomTokens": 65536,
                 "retainTokens": 8192,
-                "compactionRetries": 0
+                "compactionRetries": 0,
+                "takeoverPresets": false
               }
             },
             {
@@ -1845,7 +1849,22 @@
         },
         {
           "id": "skill-manager",
-          "name": "dsh-deep-ptc-stack/skill-manager"
+          "name": "dsh-deep-ptc-stack/skill-manager",
+          "config": {
+            "fusion": {
+              "generation": null,
+              "requested": {
+                "liveCompact": true,
+                "pstackSkills": true
+              },
+              "planned": {
+                "liveCompact": "planned",
+                "pstackSkills": "missing-package"
+              }
+            },
+            "pstackRoot": "",
+            "skillToolDisabled": false
+          }
         }
       ],
       "name": "深度PTC模式",
@@ -2011,7 +2030,8 @@
                 "thresholdRatio": 0.8,
                 "headroomTokens": 65536,
                 "retainTokens": 8192,
-                "compactionRetries": 0
+                "compactionRetries": 0,
+                "takeoverPresets": false
               }
             },
             {
@@ -2242,7 +2262,22 @@
         },
         {
           "id": "skill-manager",
-          "name": "dsh-deep-ptc-stack/skill-manager"
+          "name": "dsh-deep-ptc-stack/skill-manager",
+          "config": {
+            "fusion": {
+              "generation": null,
+              "requested": {
+                "liveCompact": true,
+                "pstackSkills": true
+              },
+              "planned": {
+                "liveCompact": "planned",
+                "pstackSkills": "missing-package"
+              }
+            },
+            "pstackRoot": "",
+            "skillToolDisabled": false
+          }
         }
       ],
       "name": "深度PTC模式",
@@ -2403,7 +2438,8 @@
                 "thresholdRatio": 0.8,
                 "headroomTokens": 65536,
                 "retainTokens": 8192,
-                "compactionRetries": 0
+                "compactionRetries": 0,
+                "takeoverPresets": false
               }
             },
             {
@@ -2634,7 +2670,22 @@
         },
         {
           "id": "skill-manager",
-          "name": "dsh-deep-ptc-stack/skill-manager"
+          "name": "dsh-deep-ptc-stack/skill-manager",
+          "config": {
+            "fusion": {
+              "generation": null,
+              "requested": {
+                "liveCompact": true,
+                "pstackSkills": true
+              },
+              "planned": {
+                "liveCompact": "planned",
+                "pstackSkills": "missing-package"
+              }
+            },
+            "pstackRoot": "",
+            "skillToolDisabled": false
+          }
         }
       ],
       "name": "深度PTC模式",
@@ -2801,7 +2852,8 @@
                 "thresholdRatio": 0.8,
                 "headroomTokens": 65536,
                 "retainTokens": 8192,
-                "compactionRetries": 0
+                "compactionRetries": 0,
+                "takeoverPresets": false
               }
             },
             {
@@ -3032,7 +3084,22 @@
         },
         {
           "id": "skill-manager",
-          "name": "dsh-deep-ptc-stack/skill-manager"
+          "name": "dsh-deep-ptc-stack/skill-manager",
+          "config": {
+            "fusion": {
+              "generation": null,
+              "requested": {
+                "liveCompact": true,
+                "pstackSkills": true
+              },
+              "planned": {
+                "liveCompact": "planned",
+                "pstackSkills": "missing-package"
+              }
+            },
+            "pstackRoot": "",
+            "skillToolDisabled": false
+          }
         }
       ],
       "name": "深度PTC模式",
@@ -3199,7 +3266,8 @@
                 "thresholdRatio": 0.8,
                 "headroomTokens": 65536,
                 "retainTokens": 8192,
-                "compactionRetries": 0
+                "compactionRetries": 0,
+                "takeoverPresets": false
               }
             },
             {
@@ -3430,7 +3498,22 @@
         },
         {
           "id": "skill-manager",
-          "name": "dsh-deep-ptc-stack/skill-manager"
+          "name": "dsh-deep-ptc-stack/skill-manager",
+          "config": {
+            "fusion": {
+              "generation": null,
+              "requested": {
+                "liveCompact": true,
+                "pstackSkills": true
+              },
+              "planned": {
+                "liveCompact": "planned",
+                "pstackSkills": "missing-package"
+              }
+            },
+            "pstackRoot": "",
+            "skillToolDisabled": false
+          }
         }
       ],
       "name": "深度PTC模式",
@@ -3597,7 +3680,8 @@
                 "thresholdRatio": 0.8,
                 "headroomTokens": 65536,
                 "retainTokens": 8192,
-                "compactionRetries": 0
+                "compactionRetries": 0,
+                "takeoverPresets": false
               }
             },
             {
@@ -3828,7 +3912,22 @@
         },
         {
           "id": "skill-manager",
-          "name": "dsh-deep-ptc-stack/skill-manager"
+          "name": "dsh-deep-ptc-stack/skill-manager",
+          "config": {
+            "fusion": {
+              "generation": null,
+              "requested": {
+                "liveCompact": true,
+                "pstackSkills": true
+              },
+              "planned": {
+                "liveCompact": "planned",
+                "pstackSkills": "missing-package"
+              }
+            },
+            "pstackRoot": "",
+            "skillToolDisabled": false
+          }
         }
       ],
       "name": "深度PTC模式",
@@ -3989,7 +4088,8 @@
                 "thresholdRatio": 0.8,
                 "headroomTokens": 65536,
                 "retainTokens": 8192,
-                "compactionRetries": 0
+                "compactionRetries": 0,
+                "takeoverPresets": false
               }
             },
             {
@@ -4220,7 +4320,22 @@
         },
         {
           "id": "skill-manager",
-          "name": "dsh-deep-ptc-stack/skill-manager"
+          "name": "dsh-deep-ptc-stack/skill-manager",
+          "config": {
+            "fusion": {
+              "generation": null,
+              "requested": {
+                "liveCompact": true,
+                "pstackSkills": true
+              },
+              "planned": {
+                "liveCompact": "planned",
+                "pstackSkills": "missing-package"
+              }
+            },
+            "pstackRoot": "",
+            "skillToolDisabled": false
+          }
         }
       ],
       "name": "深度PTC模式",
@@ -4381,7 +4496,8 @@
                 "thresholdRatio": 0.8,
                 "headroomTokens": 65536,
                 "retainTokens": 8192,
-                "compactionRetries": 0
+                "compactionRetries": 0,
+                "takeoverPresets": false
               }
             },
             {
@@ -4612,7 +4728,22 @@
         },
         {
           "id": "skill-manager",
-          "name": "dsh-deep-ptc-stack/skill-manager"
+          "name": "dsh-deep-ptc-stack/skill-manager",
+          "config": {
+            "fusion": {
+              "generation": null,
+              "requested": {
+                "liveCompact": true,
+                "pstackSkills": true
+              },
+              "planned": {
+                "liveCompact": "planned",
+                "pstackSkills": "missing-package"
+              }
+            },
+            "pstackRoot": "",
+            "skillToolDisabled": false
+          }
         }
       ],
       "name": "深度PTC模式",
@@ -4779,7 +4910,8 @@
                 "thresholdRatio": 0.8,
                 "headroomTokens": 65536,
                 "retainTokens": 8192,
-                "compactionRetries": 0
+                "compactionRetries": 0,
+                "takeoverPresets": false
               }
             },
             {
@@ -5010,7 +5142,22 @@
         },
         {
           "id": "skill-manager",
-          "name": "dsh-deep-ptc-stack/skill-manager"
+          "name": "dsh-deep-ptc-stack/skill-manager",
+          "config": {
+            "fusion": {
+              "generation": null,
+              "requested": {
+                "liveCompact": true,
+                "pstackSkills": true
+              },
+              "planned": {
+                "liveCompact": "planned",
+                "pstackSkills": "missing-package"
+              }
+            },
+            "pstackRoot": "",
+            "skillToolDisabled": false
+          }
         }
       ],
       "name": "深度PTC模式",
@@ -5171,7 +5318,8 @@
                 "thresholdRatio": 0.8,
                 "headroomTokens": 65536,
                 "retainTokens": 8192,
-                "compactionRetries": 0
+                "compactionRetries": 0,
+                "takeoverPresets": false
               }
             },
             {
@@ -5402,7 +5550,22 @@
         },
         {
           "id": "skill-manager",
-          "name": "dsh-deep-ptc-stack/skill-manager"
+          "name": "dsh-deep-ptc-stack/skill-manager",
+          "config": {
+            "fusion": {
+              "generation": null,
+              "requested": {
+                "liveCompact": true,
+                "pstackSkills": true
+              },
+              "planned": {
+                "liveCompact": "planned",
+                "pstackSkills": "missing-package"
+              }
+            },
+            "pstackRoot": "",
+            "skillToolDisabled": false
+          }
         }
       ],
       "name": "深度PTC模式",

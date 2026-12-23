@@ -2,13 +2,13 @@
 
 [User guide](README.md) · [Chinese guide](README.zh.md) · [Changelog](CHANGELOG.md) · [Test report](TEST_REPORT.md) · [Source notices](NOTICE.md)
 
-This page describes how the 3.0.0 package connects to DSH. Use README.md for installation and preset selection.
+This page describes how the 3.0.2 package connects to DSH. Use README.md for installation and preset selection.
 
 ## Preset and skill routing
 
-The package derives one preset, `deep-ptc-stack`, from the PTC declaration exposed by the running host. It appends `pstack-skills/` to the existing skill-filesystem `customSkillDirs`. DSH retains ownership of the skill manager and loads skill bodies on demand.
+The package derives one preset, `deep-ptc-stack`, from the PTC declaration exposed by the running host. It registers `pstack-skills/` as the bundled skill root used by the preset. DSH retains ownership of the skill manager and loads skill bodies on demand.
 
-The bundled `poteto-mode` is the preset’s default work mode. Its root has rank `300`, before `user-dsh` roots at `400` and `user-agents` roots at `500`. The bundled version therefore takes precedence over a lower-ranked user copy of `poteto-mode`. The reflect, teach and poteto-help skills use `pstack-reflect`, `pstack-teach` and `pstack-poteto-help` to avoid taking those user catalog names.
+The host adds the bundled pstack root at rank `600`, after project custom roots at ranks `100` and `200`, the `user-dsh` root at `400`, and the `user-agents` root at `500`. The default-mode instruction appears only when the bundled `poteto-mode` actually wins and can be loaded. Personal or project copies keep their precedence. The reflect, teach and poteto-help skills use `pstack-reflect`, `pstack-teach` and `pstack-poteto-help` to avoid taking those user catalog names.
 
 The package identity and preset id remain `dsh-deep-ptc-stack` and `deep-ptc-stack`. The bundle does not change the profile’s `selectedDefault` setting. Hosts with user-invocable slash routing can expose `/poteto-mode`. DSH’s skill tool can load the skill by catalog name on hosts without that route.
 
@@ -40,4 +40,4 @@ Three profile fixtures passed the package skill-catalog conflict audit. This doe
 
 ## Local validation
 
-The recorded local run passed 767 tests, with 765 passing and 2 skipped. `npm run check`, TUI tests 14/14, the TUI manifest check, prepublish checks, three-profile conflict audit, 27-tool parity and 371 pstack watcher tests passed. See [TEST_REPORT.md](TEST_REPORT.md) for commands and detailed validation limits.
+The current reliability follow-up passed 776 of 778 tests, with 2 skipped. Both DSH 0.3.0-rc.3 and rc.4 passed the ten-scenario host matrix, live settings updates and saved-session upgrade, injected-failure and rollback replay. See [TEST_REPORT.md](TEST_REPORT.md) and [fusion architecture](docs/fusion-architecture.md) for commands and validation limits.

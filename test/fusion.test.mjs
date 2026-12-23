@@ -3,9 +3,14 @@ import assert from 'node:assert/strict'
 import { readFileSync, existsSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { deriveDeepPtc, PRESET_META } from '../lib/model.mjs'
+import { deriveDeepPtc, personaFrom, PRESET_META } from '../lib/model.mjs'
 import { deepGroupSkillsDir, pstackSkillsDir } from '../lib/core/settings.mjs'
+import { DEFAULT_MODE_INSTRUCTIONS } from '../lib/preset/fusion.mjs'
+import { serviceFor } from '../lib/core/preset-service.mjs'
+import { rewritePresetConfig } from '../live-compact/gate.js'
+import { owns, installHybrid } from '../live-compact/penro-host.js'
 import snapshot from '../lib/preset/preset.json' with { type: 'json' }
+import lock from '../upstreams.lock.json' with { type: 'json' }
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const pstackDir = join(root, 'pstack-skills')
@@ -16,23 +21,25 @@ test('runtime settings resolve the separate Deep Group and pstack skill roots', 
   assert.equal(pstackSkillsDir(), pstackDir)
 })
 
-test('the single DSH preset uses poteto-mode by default', () => {
+test('the base persona excludes default-mode instructions, including repeated legacy suffixes', () => {
   assert.equal(PRESET_META.id, 'deep-ptc-stack')
   assert.equal(PRESET_META.name, '深度PTC模式')
 
   const { preset } = deriveDeepPtc(structuredClone(snapshot), { deepGroupSkillsDir: deepGroupDir, pstackSkillsDir: pstackDir })
   const persona = preset.plugins.find(row => row.name === '@deepseek-ai/dsh-persona').config
-  const prompt = `${persona.prefix}\n${persona.suffix}`
-  assert.match(prompt, /load it with the DSH `skill` tool by the exact catalog name `poteto-mode`/u)
-  assert.match(prompt, /user-facing slash form is `\/poteto-mode`/u)
-  assert.match(prompt, /Deep PTC `run_code` tool contract/u)
+  assert.doesNotMatch(persona.suffix, /## Default working mode/u)
+  const legacy = structuredClone(snapshot)
+  const base = legacy.plugins.find(row => row.name === '@deepseek-ai/dsh-persona').config
+  base.suffix = base.suffix.trimEnd() + ('\n\n' + DEFAULT_MODE_INSTRUCTIONS).repeat(3)
+  assert.equal(personaFrom(legacy).suffix, persona.suffix.trimEnd())
+  assert.equal(preset.plugins.find(row => row.id === 'skill-manager').config.fusion.planned.pstackSkills, 'mounted')
 
   const skills = preset.plugins.find(row => row.id === 'skill-filesystem')
   assert.deepEqual(skills.config.customSkillDirs, [
     ...snapshot.plugins.find(row => row.id === 'skill-filesystem').config.customSkillDirs,
     deepGroupDir,
-    pstackDir,
   ])
+  assert.equal(skills.config.bundledSkillDir, pstackDir)
   assert.equal(preset.plugins.some(row => /stack-loop|skill-i18n/u.test(row.name)), false)
 })
 
@@ -44,13 +51,13 @@ test('only pstack skills remain in the bundled skill roots', () => {
   assert.ok(existsSync(join(root, 'skills/deep-group-member/SKILL.md')))
 
   const pstackSkillDirs = readdirSync(pstackDir, { withFileTypes: true }).filter(entry => entry.isDirectory())
-  assert.equal(pstackSkillDirs.length, 69)
-  for (const entry of pstackSkillDirs) assert.ok(existsSync(join(pstackDir, entry.name, 'SKILL.md')))
-  const catalogNames = pstackSkillDirs.map(entry => {
+  const catalog = Object.fromEntries(pstackSkillDirs.map(entry => {
     const body = readFileSync(join(pstackDir, entry.name, 'SKILL.md'), 'utf8')
-    return /^name:\s*([a-z0-9-]+)$/mu.exec(body)?.[1]
-  })
-  assert.equal(new Set(catalogNames).size, 69)
+    return [entry.name, /^name:\s*([a-z0-9-]+)$/mu.exec(body)?.[1]]
+  }))
+  assert.deepEqual(catalog, lock.components.pstack.skills)
+  const catalogNames = Object.values(catalog)
+  assert.equal(new Set(catalogNames).size, catalogNames.length)
   assert.ok(catalogNames.includes('pstack-reflect'))
   assert.ok(catalogNames.includes('pstack-teach'))
   assert.ok(catalogNames.includes('pstack-poteto-help'))
@@ -59,7 +66,7 @@ test('only pstack skills remain in the bundled skill roots', () => {
   assert.equal(catalogNames.includes('poteto-help'), false)
 })
 
-test('a disabled pstack root keeps the Deep Group skill available', () => {
+test('a missing pstack root keeps the Deep Group skill available', () => {
   const { preset, report } = deriveDeepPtc(structuredClone(snapshot), { deepGroupSkillsDir: deepGroupDir, pstackSkillsDir: '' })
   assert.deepEqual(
     preset.plugins.find(row => row.id === 'skill-filesystem').config,
@@ -69,6 +76,18 @@ test('a disabled pstack root keeps the Deep Group skill available', () => {
     },
   )
   assert.match(report.skipped.join(' '), /pstackSkillsDir/u)
+})
+
+test('disabling the pstack bundle removes its inherited root without affecting other skills', () => {
+  const upstream = structuredClone(snapshot)
+  const inherited = upstream.plugins.find(row => row.id === 'skill-filesystem').config.customSkillDirs
+  inherited.push(pstackDir)
+  upstream.plugins.find(row => row.id === 'skill-filesystem').config.bundledSkillDir = pstackDir
+  const { preset, report } = deriveDeepPtc(upstream, { deepGroupSkillsDir: deepGroupDir, pstackSkillsDir: pstackDir, pstackSkills: false })
+  assert.deepEqual(preset.plugins.find(row => row.id === 'skill-filesystem').config.customSkillDirs,
+    [...inherited.filter(dir => dir !== pstackDir), deepGroupDir])
+  assert.equal(preset.plugins.find(row => row.id === 'skill-filesystem').config.bundledSkillDir, undefined)
+  assert.equal(report.fusion.planned.pstackSkills, 'disabled')
 })
 
 test('a preset without the official skill row does not add a second provider', () => {
@@ -95,6 +114,56 @@ test('the official compaction engine remains available when Live Compact is disa
   const engine = preset.plugins.find(row => row.id === 'compaction').config.find(row => row.id === 'compaction-basic')
   assert.equal(engine.name, '@deepseek-ai/dsh-compaction-basic')
   assert.equal(report.compaction, undefined)
+})
+
+test('root takeover targets official preset identities even with a legacy true selector', () => {
+  const stock = '@deepseek-ai/dsh-compaction-basic'
+  const bundled = 'dsh-deep-ptc-stack/live-compact'
+  const group = [{ id: 'compaction-basic', name: stock }]
+  const entry = { group: true, isolate: { compaction: true }, presetId: 'deep-ptc-stack', presetIds: ['deep-ptc-stack', 'ptc'] }
+  assert.equal(rewritePresetConfig(group, true, {}, entry, true), group)
+  assert.equal(rewritePresetConfig(group, true, {}, entry, ['ptc', 'deep-ptc-stack']), group)
+  assert.equal(rewritePresetConfig(group, true, {}, { ...entry, presetId: 'preset-ptc' }, ['ptc'])[0].name, bundled)
+  const other = { id: 'preset-ptc', name: '@deepseek-ai/dsh-agent-preset', config: { id: 'deep-ptc-stack', plugins: group } }
+  assert.equal(rewritePresetConfig(other, true), other)
+  const official = { ...other, config: { ...other.config, id: 'ptc' } }
+  assert.equal(rewritePresetConfig(official, true).config.plugins[0].name, bundled)
+})
+
+test('archive tool visibility and execution follow the leased compaction service', async () => {
+  const stock = {}
+  let active
+  let source
+  const tools = { ctx: { on: () => () => {} }, include: registered => {
+    source = registered
+    return () => { source = undefined }
+  } }
+  const engine = { hostService: name => name === 'tools' ? tools : undefined, standDown: () => false }
+  const other = { ...engine }
+  const makeAgent = leased => ({ session: { id: 'test' }, ctx: { get: name => name === 'agentPresets'
+    ? { serviceFor: () => leased() } : engine } })
+  const agent = makeAgent(() => active)
+  const wrong = makeAgent(() => stock)
+  const oldHost = { ...agent, ctx: { get: name => name === 'compaction' ? engine : undefined } }
+  assert.equal(serviceFor(agent, 'compaction'), undefined, 'the host root service is only a legacy fallback')
+  assert.equal(owns(engine, oldHost), true)
+  const releaseRoot = installHybrid(engine)
+  const releaseOther = installHybrid(other)
+  try {
+    active = { [Symbol.for('cordis.original')]: other }
+    assert.equal(owns(engine, agent), false)
+    assert.equal(owns(other, agent), true)
+    const tool = source.get('live_compact_context', agent)
+    assert.ok(tool)
+    assert.deepEqual(source.getAll(wrong), [])
+    assert.equal(source.get('live_compact_context', wrong), undefined)
+    active = stock
+    assert.equal(source.get('live_compact_context', agent), undefined)
+    assert.throws(() => tool.execute({ action: 'find' }, { agent }), /unavailable/u)
+  } finally {
+    releaseOther()
+    releaseRoot()
+  }
 })
 
 test('the derived preset has no active dsh-stack integration rows', () => {

@@ -92,20 +92,15 @@ function isPreset(node) {
 }
 
 function takeoverSelected(config, entry, selector) {
-  if (typeof selector === "boolean") return selector;
-  if (!Array.isArray(selector)) return Boolean(selector);
-  if (Array.isArray(config)) {
-    return [entry?.presetId, ...(entry?.presetIds ?? [])].some(id => selector.includes(id));
-  }
-  const ids = [
-    config?.id,
-    config?.config?.id,
-    entry?.id,
-    entry?.presetId,
-    ...(Array.isArray(entry?.presetIds) ? entry.presetIds : []),
-    entry?.options?.id,
-  ].filter((id) => typeof id === "string");
-  return ids.some((id) => selector.includes(id));
+  // A legacy true means all stock presets. A mounted id outranks any
+  // include or ancestor id, including the official preset we derived from.
+  const id = Array.isArray(config)
+    ? entry?.presetId ?? entry?.presetIds?.[0]
+    : config?.config?.id ?? config?.id ?? entry?.presetId ?? entry?.id;
+  if (!PRESET_IDS.has(id)) return false;
+  if (selector === true) return true;
+  const canonical = id.replace(/^preset-/u, "");
+  return Array.isArray(selector) && (selector.includes(canonical) || selector.includes("preset-" + canonical));
 }
 
 function outerPresetIds(fiber) {
@@ -368,7 +363,7 @@ export function installPresetGate(ctx, config = {}, { legacy = false, deferCommi
       if (!permitted()) return;
       const fiber = group.ctx.fiber;
       const id = mountedPresetId(root, fiber);
-      if (!id && mounting && Array.isArray(enabled())) continue;
+      if (!id && mounting) continue;
       const presetIds = id ? [id] : outerPresetIds(fiber);
       const label = id ?? presetIds[0] ?? entryOf(fiber)?.options?.id;
       for (const options of group.data) {
@@ -403,7 +398,7 @@ export function installPresetGate(ctx, config = {}, { legacy = false, deferCommi
     const entry = entryOf(fiber)?.options;
     const mounted = isolatedGroup(entry) && mountedPresetId(root, fiber);
     // While a generation is mounting, an include id is not proof of selection.
-    if (isolatedGroup(entry) && !mounted && Array.isArray(selector) && afterRegistration()) return resolved;
+    if (isolatedGroup(entry) && !mounted && afterRegistration()) return resolved;
     const loadable = packageLoadable();
     const presetIds = mounted ? [mounted] : outerPresetIds(fiber);
     const selectedEntry = presetIds.length ? { ...entry, presetId: presetIds[0], presetIds } : entry;

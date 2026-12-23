@@ -178,7 +178,8 @@ for (const profile of profiles) {
         const key = canonicalPath(path);
         if (!packageRoots.has(key)) {
           packageRoots.add(key);
-          roots.push({ path, rank: 300, label: `${label}:${folder}`, packageOwned });
+          const rank = packageOwned && folder === 'pstack-skills' ? 600 : 300;
+          roots.push({ path, rank, label: `${label}:${folder}`, packageOwned });
         }
       }
     }
@@ -209,9 +210,9 @@ for (const profile of profiles) {
       const winner = owners.filter(owner => owner.rank === ranks[0]).map(owner => owner.label).join(', ');
       const description = `技能 catalog 名称 ${name} 出现在多个根（${owners.map(o => `${o.label}@${o.rank}`).join(', ')}），较低 rank ${ranks[0]} 优先：${winner}`;
       const packageOwner = owners.find(owner => owner.packageOwned);
-      const lowerPriorityCopies = owners.filter(owner => !owner.packageOwned && owner.rank > (packageOwner?.rank ?? -1));
-      if (packageOwner && name === 'poteto-mode' && lowerPriorityCopies.length === owners.length - 1) {
-        note(`默认工作模式由本包固定为 bundled pstack 的 poteto-mode：${description}`);
+      const localCopies = owners.filter(owner => /^(project|user)-/u.test(owner.label) && owner.rank < packageOwner?.rank);
+      if (packageOwner && name === 'poteto-mode' && localCopies.length === owners.length - 1) {
+        note(`本地 poteto-mode 优先，省略包内默认模式提示：${description}`);
       } else if (packageOwner) {
         packageSkillClashes.push(name);
         bad(description);

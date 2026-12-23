@@ -179,6 +179,7 @@ async function collect() {
 
   // Derived presets from the pinned official declaration, for every platform and environment.
   const { availableEnvironments, BASE_SNAPSHOT, deriveDeepPtc, personaFrom } = await import(new URL('preset/model.mjs', libUrl));
+  const { DEFAULT_MODE_INSTRUCTIONS } = await import(new URL('preset/fusion.mjs', libUrl));
   const { parseOfficialPreset } = await import(new URL('preset/upstream.mjs', libUrl));
   const { sshGuidance } = await import(new URL('environment/ssh.mjs', libUrl));
   const provenance = JSON.parse(readFileSync(new URL('compatibility.json', root), 'utf8'));
@@ -203,7 +204,8 @@ async function collect() {
       }
     }
   }
-  prompts.push(['Persona prefix', persona.prefix], ['Persona suffix', persona.suffix]);
+  prompts.push(['Persona prefix', persona.prefix], ['Persona suffix', persona.suffix],
+    ['Default working mode (bundled skill)', DEFAULT_MODE_INSTRUCTIONS]);
 
   // Registrations: the profile-level plugin, then every preset row module with its derived config.
   const record = { sections: [], contexts: [], tools: [], commands: [], projections: [], skills: [], published: [], hooks: new Set(), failures: [] };

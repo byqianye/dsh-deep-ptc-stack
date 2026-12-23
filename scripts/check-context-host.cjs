@@ -18,7 +18,7 @@ process.env.APPDATA = path.join(isolatedHome, 'AppData', 'Roaming');
 process.env.LOCALAPPDATA = path.join(isolatedHome, 'AppData', 'Local');
 process.env.DSH_HOME = path.join(isolatedHome, '.dsh');
 process.once('exit', () => fs.rmSync(isolatedHome, { recursive: true, force: true }));
-const root = process.env.PTC_RUNTIME_MODULES || path.join(path.dirname(process.execPath), 'resources/app.asar/dsh/node_modules');
+const root = path.resolve(process.env.PTC_RUNTIME_MODULES || path.join(path.dirname(process.execPath), 'resources/app.asar/dsh/node_modules'));
 const runtime = createRequire(path.join(root, 'probe.cjs'));
 const load = name => runtime('@deepseek-ai/dsh-' + name);
 const { Context } = runtime('@deepseek-ai/cordis');

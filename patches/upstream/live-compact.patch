@@ -1,0 +1,217 @@
+diff --git a/live-compact/gate.js b/live-compact/gate.js
+index 3772c99e34fecd5225c15ead559719bac2120690..a2129c0d584beef7b194630d81f2fa899b67af8e 100644
+--- a/live-compact/gate.js
++++ b/live-compact/gate.js
+@@ -1 +1,2 @@
+-import { createRequire } from "node:module";
++import { statSync } from "node:fs";
++import { fileURLToPath } from "node:url";
+@@ -5 +6,3 @@ import { configSnapshot, engineConfig } from "./settings.js";
+-const OURS = "dsh-live-compact";
++// 融合版：引擎随主包发布，preset 行与官方预设接管都引用主包的子路径导出。
++const OURS = "dsh-deep-ptc-stack/live-compact";
++const SELF_SHELL = fileURLToPath(new URL("./shell.js", import.meta.url));
+@@ -58,10 +61,5 @@ export function warnCompactionStandDown(ctx, logger = contextProperty(ctx, "logg
+-const require = createRequire(import.meta.url);
+-
+-export function packageLoadable(load = (name) => require(name)) {
+-  try {
+-    load(OURS);
+-    return true;
+-  } catch (error) {
+-    // The shell uses top-level await so a failed engine does not fail this package.
+-    // require() refuses that shape even when import() can load it.
+-    if (error?.code !== "ERR_REQUIRE_ASYNC_MODULE" && error?.code !== "ERR_REQUIRE_ESM") return false;
++export function packageLoadable(load) {
++  // 融合版：引擎已经打进主包的 live-compact/ 子目录。子目录自带的 package.json（不含 dsh.client）
++  // 会遮住父包作用域，原生 require.resolve(OURS) 在这里解析不到父包的自引用；改为直接检查
++  // 同目录的 shell.js 是否存在。宿主加载 preset 行时由宿主模块路由解析 OURS 这个子路径导出。
++  if (typeof load === "function") {
+@@ -69 +67 @@ export function packageLoadable(load = (name) => require(name)) {
+-      require.resolve(OURS);
++      load(OURS);
+@@ -72 +70,5 @@ export function packageLoadable(load = (name) => require(name)) {
+-      return false;
++      try {
++        return typeof load.resolve === "function" ? Boolean(load.resolve(OURS)) : false;
++      } catch {
++        return false;
++      }
+@@ -74,0 +77,5 @@ export function packageLoadable(load = (name) => require(name)) {
++  try {
++    return statSync(SELF_SHELL).isFile();
++  } catch {
++    return false;
++  }
+@@ -88,14 +95,9 @@ function takeoverSelected(config, entry, selector) {
+-  if (typeof selector === "boolean") return selector;
+-  if (!Array.isArray(selector)) return Boolean(selector);
+-  if (Array.isArray(config)) {
+-    return [entry?.presetId, ...(entry?.presetIds ?? [])].some(id => selector.includes(id));
+-  }
+-  const ids = [
+-    config?.id,
+-    config?.config?.id,
+-    entry?.id,
+-    entry?.presetId,
+-    ...(Array.isArray(entry?.presetIds) ? entry.presetIds : []),
+-    entry?.options?.id,
+-  ].filter((id) => typeof id === "string");
+-  return ids.some((id) => selector.includes(id));
++  // A legacy true means all stock presets. A mounted id outranks any
++  // include or ancestor id, including the official preset we derived from.
++  const id = Array.isArray(config)
++    ? entry?.presetId ?? entry?.presetIds?.[0]
++    : config?.config?.id ?? config?.id ?? entry?.presetId ?? entry?.id;
++  if (!PRESET_IDS.has(id)) return false;
++  if (selector === true) return true;
++  const canonical = id.replace(/^preset-/u, "");
++  return Array.isArray(selector) && (selector.includes(canonical) || selector.includes("preset-" + canonical));
+@@ -364 +366 @@ export function installPresetGate(ctx, config = {}, { legacy = false, deferCommi
+-      if (!id && mounting && Array.isArray(enabled())) continue;
++      if (!id && mounting) continue;
+@@ -376,2 +378,2 @@ export function installPresetGate(ctx, config = {}, { legacy = false, deferCommi
+-          if (success) ctx.logger?.info?.(`spine: 已接管已挂载预设 ${label}，压缩引擎 dsh-live-compact。`);
+-          else ctx.logger?.warn?.(`spine: 本会话未接管预设 ${label}，请检查 dsh-live-compact 加载和激活状态。`);
++          if (success) ctx.logger?.info?.(`spine: 已接管已挂载预设 ${label}，压缩引擎 ${OURS}。`);
++          else ctx.logger?.warn?.(`spine: 本会话未接管预设 ${label}，请检查 ${OURS} 加载和激活状态。`);
+@@ -399 +401 @@ export function installPresetGate(ctx, config = {}, { legacy = false, deferCommi
+-    if (isolatedGroup(entry) && !mounted && Array.isArray(selector) && afterRegistration()) return resolved;
++    if (isolatedGroup(entry) && !mounted && afterRegistration()) return resolved;
+diff --git a/live-compact/index.js b/live-compact/index.js
+index 400b96e7988948bf8d20cb1e4649c53005bcbeb6..b95564d4c3847fefb98507ca205ba60383777eac 100644
+--- a/live-compact/index.js
++++ b/live-compact/index.js
+@@ -15 +15 @@
+-import { installHybrid } from "./penro-host.js";
++import { installHybrid, owns } from "./penro-host.js";
+@@ -2324 +2324,2 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+-          if (this.standDown?.()) return;
++          const agent = this.hostService("agents")?.get?.(session.id) ?? liveAgentOf(this.sessionState.get(session.id));
++          if (!owns(this, agent)) return;
+@@ -2358 +2359 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+-                if (this.disposed || !hybridSettings(this.liveConfig).localCut || this.standDown?.()) return;
++                if (!owns(this, agent) || !hybridSettings(this.liveConfig).localCut) return;
+@@ -2384 +2385 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+-        if (this.standDown?.()) return;
++        if (!owns(this, agent)) return;
+@@ -2389 +2390 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+-        if (this.standDown?.()) return;
++        if (!owns(this, agent)) return;
+@@ -2403,0 +2405 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
++        if (!owns(this, agent)) return next?.();
+@@ -2426,0 +2429 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
++        if (!owns(this, agent)) return;
+@@ -4187 +4190 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+-    if (this.standDown?.()) return null;
++    if (!owns(this, agent)) return null;
+@@ -4327 +4330 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+-    if (this.standDown?.()) return null;
++    if (!owns(this, agent)) return null;
+@@ -4415 +4418 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+-    if (this.standDown?.()) return null;
++    if (!owns(this, agent)) return null;
+diff --git a/live-compact/penro-host.js b/live-compact/penro-host.js
+index 0c038cfe3733c4404216a5de3c4dc5bcb79b11f8..61861e9cda2871a4205aa080cee4ca0aafbc23ee 100644
+--- a/live-compact/penro-host.js
++++ b/live-compact/penro-host.js
+@@ -5,0 +6,2 @@ import { offload } from "./penro-ingress.js";
++import { offer } from "../lib/core/rc-host.mjs";
++import { serviceFor } from "../lib/core/preset-service.mjs";
+@@ -36,4 +38,3 @@ const parameters = {
+-function owns(engine, agent) {
+-  if (!agent?.session?.id || engine.disposed || engine.standDown()) return false;
+-  const active = agent.ctx?.get?.("compaction") ?? agent.ctx?.compaction;
+-  return original(active) === original(engine);
++export function owns(engine, agent) {
++  if (!agent?.session?.id || engine.disposed) return false;
++  return original(serviceFor(agent, "compaction")) === original(engine) && !engine.standDown();
+@@ -46 +47 @@ function register(tools, engines, pairing) {
+-  const unregister = tools.register({
++  const tool = {
+@@ -60 +61,2 @@ function register(tools, engines, pairing) {
+-  });
++  };
++  const unregister = offer({ tools }, tool, agent => Boolean(owner(agent)));
+@@ -165 +167 @@ export function installHybrid(engine, pairing) {
+-  if (!tools?.register || !tools.ctx?.on) return;
++  if (!tools?.include || !tools.ctx?.on) return;
+diff --git a/live-compact/shadow-search.js b/live-compact/shadow-search.js
+index 45894e444e4a2b53352f2527e1392d4d77d72929..67b6ef324d9972b8b4facf4ddec5447dc0e690f4 100644
+--- a/live-compact/shadow-search.js
++++ b/live-compact/shadow-search.js
+@@ -134 +133,0 @@ function resolveTargetDirectory(options) {
+-
+diff --git a/live-compact/shell.js b/live-compact/shell.js
+index d7e5820a927299f30bf3d2adcae5d50ea84ca305..23f65f7c481cb8e287ee024d7b12415b4da43f8c 100644
+--- a/live-compact/shell.js
++++ b/live-compact/shell.js
+@@ -21,11 +21 @@ let Schema = null;
+-
+-if (process.env.SPINE_ENGINE_FAIL === "import") {
+-  loadError = new Error("spine: engine import refused");
+-} else {
+-  try {
+-    const engine = await import("./index.js");
+-    Engine = engine.default;
+-  } catch (error) {
+-    loadError = error instanceof Error ? error : new Error(String(error));
+-  }
+-}
++let engineLoadPromise = null;
+@@ -48,7 +37,0 @@ try {
+-if (loadError) {
+-  const code = typeof loadError.code === "string" && /^[A-Z][A-Z0-9_]{0,63}$/.test(loadError.code)
+-    ? `${loadError.code} ` : "";
+-  const reason = reasonText(loadError).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 400);
+-  console.error(`spine: 引擎模块加载失败。${code}${reason}`);
+-}
+-
+@@ -66,0 +50,25 @@ function reasonText(error) {
++function ensureEngineLoaded() {
++  if (!engineLoadPromise) {
++    engineLoadPromise = (async () => {
++      if (process.env.SPINE_ENGINE_FAIL === "import") {
++        loadError = new Error("spine: engine import refused");
++      } else {
++        try {
++          const engine = await import("./index.js");
++          Engine = engine.default;
++        } catch (error) {
++          loadError = error instanceof Error ? error : new Error(String(error));
++        }
++      }
++
++      if (loadError) {
++        const code = typeof loadError.code === "string" && /^[A-Z][A-Z0-9_]{0,63}$/.test(loadError.code)
++          ? `${loadError.code} ` : "";
++        const reason = reasonText(loadError).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 400);
++        console.error(`spine: 引擎模块加载失败。${code}${reason}`);
++      }
++    })();
++  }
++  return engineLoadPromise;
++}
++
+@@ -234,4 +242,6 @@ export default class LiveCompactEntry {
+-    if (stock && (stock._initTask || (stock.fiber?.state === 1 && sameCompactionRealm(ctx, stock)))) {
+-      // Loader mounts siblings in parallel. Wait for the configured stock
+-      // entry to finish publishing before choosing the owner to replace.
+-      return { [CORDIS_INIT]: async () => {
++    const waitsForStock = stock && (stock._initTask ||
++      (stock.fiber?.state === 1 && sameCompactionRealm(ctx, stock)));
++    return { [CORDIS_INIT]: async () => {
++      if (waitsForStock) {
++        // Loader mounts siblings in parallel. Wait for the configured stock
++        // entry to finish publishing before choosing the owner to replace.
+@@ -244,5 +254,5 @@ export default class LiveCompactEntry {
+-        const engine = this.activate(ctx, config, isCurrent);
+-        return engine[CORDIS_INIT]?.();
+-      } };
+-    }
+-    return this.activate(ctx, config, isCurrent);
++      } else if (!isCurrent()) return;
++      await ensureEngineLoaded();
++      const engine = this.activate(ctx, config, isCurrent);
++      return engine[CORDIS_INIT]?.();
++    } };

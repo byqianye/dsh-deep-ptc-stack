@@ -1,0 +1,160 @@
+diff --git a/pstack-skills/automate-me/SKILL.md b/pstack-skills/automate-me/SKILL.md
+index e2697c47d49ab8507083e7c312426290df1e1d39..bb1c76a066ec6aeb0289ace1bda9884e3f65fc95 100644
+--- a/pstack-skills/automate-me/SKILL.md
++++ b/pstack-skills/automate-me/SKILL.md
+@@ -113 +112,0 @@ Run a description-optimization loop only if the skill's trigger accuracy turns o
+-
+diff --git a/pstack-skills/poteto-help/SKILL.md b/pstack-skills/poteto-help/SKILL.md
+index 8388ffdee263d2c7b542adc95bb0b41a2795655c..882257598512c7f575a77d2d5970599648f49d9b 100644
+--- a/pstack-skills/poteto-help/SKILL.md
++++ b/pstack-skills/poteto-help/SKILL.md
+@@ -2 +2 @@
+-name: poteto-help
++name: pstack-poteto-help
+@@ -63 +63 @@ The default answer is `/poteto-mode`, which runs most of the others when its ste
+-| Understand a change or subsystem, explained plainly | [`/teach`](../teach/SKILL.md) |
++| Understand a change or subsystem, explained plainly | [`/pstack-teach`](../teach/SKILL.md) |
+@@ -88 +88 @@ The default answer is `/poteto-mode`, which runs most of the others when its ste
+-| Turn what a finished task taught into skill edits | [`/reflect`](../reflect/SKILL.md) |
++| Turn what a finished task taught into skill edits | [`/pstack-reflect`](../reflect/SKILL.md) |
+@@ -97 +97 @@ Close calls:
+-- `/how` explains what the code does. `/why` explains the reasons. `/teach` runs one or both and explains the result plainly.
++- `/how` explains what the code does. `/why` explains the reasons. `/pstack-teach` runs one or both and explains the result plainly.
+@@ -145 +145 @@ For a run that drifts, [`references/prompting.md`](references/prompting.md) has
+-- [`/reflect`](../reflect/SKILL.md) after a session turns its lessons into skill edits the user approves.
++- [`/pstack-reflect`](../reflect/SKILL.md) after a session turns its lessons into skill edits the user approves.
+diff --git a/pstack-skills/poteto-help/references/prompting.md b/pstack-skills/poteto-help/references/prompting.md
+index 6b72b2e6081fdb78a3261bd77cf7334596d1ee20..4a83c20104129126c213d3de53f7156448b4837b 100644
+--- a/pstack-skills/poteto-help/references/prompting.md
++++ b/pstack-skills/poteto-help/references/prompting.md
+@@ -24 +24 @@ A prompt states the intent and the check for done. The playbook supplies the ste
+-- Ask `/teach` to make the case for a choice, as in "convince me it fixes the cause and not the symptom". A case is easier to check than a summary.
++- Ask `/pstack-teach` to make the case for a choice, as in "convince me it fixes the cause and not the symptom". A case is easier to check than a summary.
+diff --git a/pstack-skills/poteto-help/references/recipes.md b/pstack-skills/poteto-help/references/recipes.md
+index 8e30486934d0d40d565371a9ffc1d7fb9249ce56..4990bf56069787b6e075018413cc404d08bdc8ac 100644
+--- a/pstack-skills/poteto-help/references/recipes.md
++++ b/pstack-skills/poteto-help/references/recipes.md
+@@ -14 +14 @@ Swap in the real paths, skills, and done checks. Informal wording works.
+-- `/teach me why you implemented it this way and not <other way>. what did you trade off?`
++- `/pstack-teach me why you implemented it this way and not <other way>. what did you trade off?`
+@@ -30 +30 @@ Swap in the real paths, skills, and done checks. Informal wording works.
+-- `/poteto-mode write a tutorial for how i would use <new package> first. then /teach me why it beats the current one.`
++- `/poteto-mode write a tutorial for how i would use <new package> first. then /pstack-teach me why it beats the current one.`
+@@ -52 +52 @@ Swap in the real paths, skills, and done checks. Informal wording works.
+-- `/reflect capture what we learned so the next run doesn't repeat it.` Approve only edits that change a future decision.
++- `/pstack-reflect capture what we learned so the next run doesn't repeat it.` Approve only edits that change a future decision.
+diff --git a/pstack-skills/poteto-mode/scripts/shared/script-lib.mjs b/pstack-skills/poteto-mode/scripts/shared/script-lib.mjs
+index 53962ce6deb4495a7df418dd2311960e076fc3b5..6880b47282c1b0f4b19c162e3097d2d4574b4412 100644
+--- a/pstack-skills/poteto-mode/scripts/shared/script-lib.mjs
++++ b/pstack-skills/poteto-mode/scripts/shared/script-lib.mjs
+@@ -1,3 +0,0 @@
+-// Helpers that the skills' standalone scripts share. The generator copies this
+-// file to poteto-mode/scripts/shared/, because a skill can be installed without
+-// the others, so a script imports only from its own skill.
+diff --git a/pstack-skills/poteto-mode/scripts/watch-pr/cancel-confirm.ts b/pstack-skills/poteto-mode/scripts/watch-pr/cancel-confirm.ts
+index fa400e46f2f17f3b29325e0315b99b820d9e227a..3bb4f50a36b5a0b905257935346b81e11f6a3ba6 100644
+--- a/pstack-skills/poteto-mode/scripts/watch-pr/cancel-confirm.ts
++++ b/pstack-skills/poteto-mode/scripts/watch-pr/cancel-confirm.ts
+@@ -11 +10,0 @@ export type CancelId = `unfollowed:${number}:${number}` | "replaced-rollup";
+-/** A cancelled check that counts as pending because a later run may still replace it. */
+@@ -101,2 +99,0 @@ export function readCancelLag(args: {
+-    // A held cancel can itself make the rollup FAILURE. resolveHeadChecks read
+-    // the suites beside it, so a failed one would already be a failed check.
+diff --git a/pstack-skills/poteto-mode/scripts/watch-pr/check-suites.port.test.ts b/pstack-skills/poteto-mode/scripts/watch-pr/check-suites.port.test.ts
+index 6b3fb285652fc61e0a29a94b6a9a8eaca740a729..48a93ad5a22ccbf195faf691bcca9365b4ce8a6e 100644
+--- a/pstack-skills/poteto-mode/scripts/watch-pr/check-suites.port.test.ts
++++ b/pstack-skills/poteto-mode/scripts/watch-pr/check-suites.port.test.ts
+@@ -330 +329,0 @@ describe("a suite read whose workflow-run answer is malformed", () => {
+-    // now is 12:00:00, so these sit on and just past the two-minute limit.
+diff --git a/pstack-skills/poteto-mode/scripts/watch-pr/check-suites.ts b/pstack-skills/poteto-mode/scripts/watch-pr/check-suites.ts
+index 976331023e013c6a1fcd9878190160324d0e1734..300527766969047732913fbe62c9e5a068761758 100644
+--- a/pstack-skills/poteto-mode/scripts/watch-pr/check-suites.ts
++++ b/pstack-skills/poteto-mode/scripts/watch-pr/check-suites.ts
+@@ -121,4 +120,0 @@ function nonNegativeInteger(value: unknown): number | null {
+-// Suites with runs have already been removed beside reported checks. With a
+-// null rollup, even a suite with runs can be the only visible evidence of CI.
+-// "uncounted" marks an unfinished suite with no runs from an app that may
+-// never run, which the caller lists rather than waits on.
+@@ -216,2 +211,0 @@ export function parseSuiteRead(
+-        // Reported checks already cover these runs, including superseded ones,
+-        // but workflow-run correlation still needs their suite IDs.
+diff --git a/pstack-skills/poteto-mode/scripts/watch-pr/cloud-reader.test.ts b/pstack-skills/poteto-mode/scripts/watch-pr/cloud-reader.test.ts
+index 6767116659089575d0240e380b5805f4f0616a12..7bb19613247c4c98c30928f41f551de2e24b2f55 100644
+--- a/pstack-skills/poteto-mode/scripts/watch-pr/cloud-reader.test.ts
++++ b/pstack-skills/poteto-mode/scripts/watch-pr/cloud-reader.test.ts
+@@ -18 +17,0 @@ import { join } from "node:path";
+-// Each watch starts about ten processes, which takes seconds on a loaded machine.
+diff --git a/pstack-skills/poteto-mode/scripts/watch-pr/head-checks.ts b/pstack-skills/poteto-mode/scripts/watch-pr/head-checks.ts
+index f097306b2cd6280b5dfeb3643e8f267d32d07319..dc801176c6b155ac863db6b615a8eda843d811e6 100644
+--- a/pstack-skills/poteto-mode/scripts/watch-pr/head-checks.ts
++++ b/pstack-skills/poteto-mode/scripts/watch-pr/head-checks.ts
+@@ -24,4 +24,2 @@ export type HeadChecks = CheckRead & {
+-// No check read shows a suite with no runs, such as a fork workflow waiting for
+-// maintainer approval, so the head's suites are read before its CI counts as
+-// clean or absent. They are also read while a cancel is held, whatever else is
+-// pending, since a hold can last as long as the run that may replace it.
++// GitHub's check-run list exposes runs, so zero-run suites need a separate read.
++// See https://docs.github.com/en/rest/checks/runs#list-check-runs-for-a-git-reference.
+diff --git a/pstack-skills/poteto-mode/scripts/watch-pr/types.compile.ts b/pstack-skills/poteto-mode/scripts/watch-pr/types.compile.ts
+index 57f3ba2d189fc4f40ba0bc004aa7f1bed6d1f671..1621a50f3724cd1db46c1b6692325b08b0ee98ce 100644
+--- a/pstack-skills/poteto-mode/scripts/watch-pr/types.compile.ts
++++ b/pstack-skills/poteto-mode/scripts/watch-pr/types.compile.ts
+@@ -69,2 +68,0 @@ void ready;
+-// PR 179929's shape. Each assertion below stays a single short statement so a
+-// reformat cannot drift the directive away from the line that actually errors.
+diff --git a/pstack-skills/poteto-mode/scripts/watch-pr/workflow-runs.ts b/pstack-skills/poteto-mode/scripts/watch-pr/workflow-runs.ts
+index 1d6921d4f22db5dc1e625e98bfeebfd958bb0b7b..a955c7fe42a3fb48f566718babc6af0eebf9d082 100644
+--- a/pstack-skills/poteto-mode/scripts/watch-pr/workflow-runs.ts
++++ b/pstack-skills/poteto-mode/scripts/watch-pr/workflow-runs.ts
+@@ -132,6 +131,0 @@ function parseWorkflowRun(run: Record<string, unknown>): WorkflowRun {
+-// A re-run attempt keeps attempt 1's created_at while advancing run_started_at
+-// (falling back to updated_at only when run_started_at is null, such as a
+-// queued re-run or a zero-job startup_failure). Attempt 1 keeps created_at so
+-// runner scheduling delay does not reorder two initial runs, and updated_at is
+-// never used once run_started_at is set so late cancel updates cannot move an
+-// older re-run ahead of the run that cancelled it.
+@@ -148,5 +141,0 @@ function runOrderTime(run: RunOrderKey): number {
+-// Strict total-order tie-break key within the same second: attempt-1 runs
+-// (and cancelled re-runs) sort by monotonic id in bucket 0; a non-cancelled
+-// re-run (older id, attempt > 1) sorts in bucket 1 so it follows a same-second
+-// cancelled attempt-1 run without breaking transitivity or reordering two
+-// attempt-1 runs.
+@@ -218,4 +206,0 @@ export interface HeadRunStates {
+-// The runs whose outcome a later run of the same workflow and event decides, or
+-// may still decide. resolveWorkflowRunChecks also counts a run still in progress
+-// as superseding, and hides a cancelled suite beside an earlier success; this
+-// does neither.
+@@ -257,5 +241,0 @@ export function agentSuiteIds(headRuns: HeadRuns): ReadonlySet<number> {
+-// GitHub can list a run seconds after its suite, and until then a later run
+-// that replaced it may be missing too, so the read is retried. It also stops
+-// listing some runs for good: of 679 grafana/grafana heads with a cancelled
+-// run, 29 had a suite that failed to start and no run for it (2026-12-22). Past
+-// this age the suite is reported by itself.
+@@ -269,4 +249 @@ export const UNLISTED_RUN_GRACE_MS = 120_000;
+-// same workflow, event, and head. now is the local clock against GitHub's
+-// timestamps: a clock fast by more than UNLISTED_RUN_GRACE_MS reports an
+-// unlisted run without a retry, and a slow one retries that much longer, which
+-// can use up the watch's query-error limit.
++// same workflow, event, and head.
+diff --git a/pstack-skills/reflect/SKILL.md b/pstack-skills/reflect/SKILL.md
+index 1610a0cf536f809efe86487827d69b601e7d6049..102098ed484283f4b08d9a962bf2a269976e9f9a 100644
+--- a/pstack-skills/reflect/SKILL.md
++++ b/pstack-skills/reflect/SKILL.md
+@@ -2 +2 @@
+-name: reflect
++name: pstack-reflect
+diff --git a/pstack-skills/reflect/scripts/script-lib.mjs b/pstack-skills/reflect/scripts/script-lib.mjs
+index 53962ce6deb4495a7df418dd2311960e076fc3b5..6880b47282c1b0f4b19c162e3097d2d4574b4412 100644
+--- a/pstack-skills/reflect/scripts/script-lib.mjs
++++ b/pstack-skills/reflect/scripts/script-lib.mjs
+@@ -1,3 +0,0 @@
+-// Helpers that the skills' standalone scripts share. The generator copies this
+-// file to poteto-mode/scripts/shared/, because a skill can be installed without
+-// the others, so a script imports only from its own skill.
+diff --git a/pstack-skills/teach/SKILL.md b/pstack-skills/teach/SKILL.md
+index 5e153e190d13bf298c842ea2e35580b8e88a2bd9..51577efbcd8e3aac991756ab5dace0b650b2bdfe 100644
+--- a/pstack-skills/teach/SKILL.md
++++ b/pstack-skills/teach/SKILL.md
+@@ -2 +2 @@
+-name: teach
++name: pstack-teach

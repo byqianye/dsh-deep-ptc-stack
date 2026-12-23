@@ -1,5 +1,23 @@
 # Deep PTC test report
 
+## 3.0.2 fusion reliability · 2026-12-23
+
+Linux x86_64 with Node.js 26.15.1. Checks used fresh npm-installed DSH rc.3 and rc.4 modules, an isolated Web profile per scenario, and a deterministic recording-model adapter. No active profile, desktop GUI, account or live model was used.
+
+| Check | Result |
+|---|---|
+| `npm test` | 778 tests, 776 passed, 2 skipped, 0 failed |
+| `npm run check` | Passed client generation, hot-update export compatibility, contract snapshots and official preset derivation across 10 environments |
+| TUI and package precheck | `npm run check:tui`, `npm run test:tui` (14/14), and `npm run prepublish:check` passed |
+| Pinned upstreams | Offline verification and patch replay passed for Deep PTC 2.9.9, pstack 1.0.1 and Live Compact 1.2.0. The isolated sync worktree independently checked 1,034 rebuilt files, hashes and executable bits |
+| Package and release gate | `npm run check:release` packed one real candidate tarball, verified every locked runtime file and package entry point, then tested both host versions |
+| DSH host matrix | rc.3 and rc.4 each passed ten isolated scenarios, including all four fusion switch combinations, official PTC comparison, skill-source priority, hidden/missing skills and live settings updates |
+| Old-session recovery | Both hosts replayed a saved session through old package → candidate → injected package-load failure → rollback. The task stayed intact, compaction ran before and after the candidate, and event counts were 48 → 80 → 95 |
+| Context engine | `check-context-host.cjs` passed one actual compaction through the host AgentLoop, six further AgentLoop requests, module rebasing and persisted-session replay |
+| Source and docs | `pandoc --from=gfm --to=html README.md` and `git diff --check` passed |
+
+The release gate used registry-installed DSH package dependencies with lifecycle scripts disabled. Its host checks ran the actual DSH Web runtime and package archive in isolated temporary profiles. Real account requests and GUI rendering remain outside this test surface.
+
 ## 3.0.1 release verification · 2026-12-23
 
 Linux x86_64 with Node.js 26.15.1.

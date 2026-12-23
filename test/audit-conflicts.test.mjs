@@ -28,7 +28,7 @@ test('the conflict audit uses DSH catalog names and distinguishes expected overr
     const env = { ...process.env, DSH_HOME: dshHome, DSH_AGENTS_HOME: agentsHome }
     const expectedOverride = spawnSync(process.execPath, [script], { cwd: root, env, encoding: 'utf8' })
     assert.equal(expectedOverride.status, 0, expectedOverride.stderr + expectedOverride.stdout)
-    assert.match(expectedOverride.stdout, /默认工作模式由本包固定为 bundled pstack 的 poteto-mode/u)
+    assert.match(expectedOverride.stdout, /本地 poteto-mode 优先，省略包内默认模式提示/u)
 
     const howFile = join(agentsSkills, 'how/SKILL.md')
     writeFileSync(howFile, `${readFileSync(howFile, 'utf8')}\n`)

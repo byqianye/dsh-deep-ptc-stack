@@ -11,6 +11,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installLayers as apply, Config } from '../lib/index.mjs';
+import { publishPreset } from '../lib/preset/preset-watch.mjs';
 
 const never = () => new Promise(() => {});
 function deferred() {
@@ -74,4 +75,98 @@ test('a Deep PTC resolve waits for the first publication; other presets do not',
   registry.resolve();
   assert.deepEqual(await deep, { id: 'deep-ptc-stack' });
   assert.deepEqual(resolved, ['ptc', 'deep-ptc-stack']);
+});
+
+test('a failed publication retries on the same declarations at the next Deep PTC resolve', async () => {
+  let attempts = 0;
+  let registered;
+  const agentPresets = {
+    resolve() { return registered; },
+    async register(definition) {
+      if (++attempts === 1) throw new Error('transient register failure');
+      registered = definition;
+      return () => { registered = undefined; };
+    },
+    readDocument: async () => presetDocument(), list: async () => [], compositionInventory: async () => [],
+  };
+  const { ctx } = context({ agentPresets });
+  publishPreset(ctx, Config({}), { safeMode: false, reason: '', keepsExecution: false });
+  assert.equal((await agentPresets.resolve('deep-ptc-stack')).id, 'deep-ptc-stack');
+  assert.equal(attempts, 2);
+  await agentPresets.resolve('deep-ptc-stack');
+  assert.equal(attempts, 2, 'an unchanged successfully published generation is kept');
+});
+
+test('a resolve sees settings changed during an in-flight preset check', async () => {
+  const reading = deferred();
+  const resume = deferred();
+  const document = { content: JSON.stringify([
+    { id: 'compaction-basic', name: '@deepseek-ai/dsh-compaction-basic' },
+    { id: 'skill-filesystem', name: '@deepseek-ai/dsh-skill-filesystem' },
+  ]) };
+  let registered;
+  let notify;
+  const agentPresets = {
+    resolve() { return registered; },
+    register(definition) {
+      registered = definition;
+      return () => { registered = undefined; };
+    },
+    readDocument: async () => document,
+  };
+  const { ctx } = context({ agentPresets });
+  ctx.on = (name, handler) => { if (name === 'loader/volatile-update') notify = handler; };
+  const config = Config({});
+  publishPreset(ctx, config, { safeMode: false, reason: '', keepsExecution: false });
+  const original = await agentPresets.resolve('deep-ptc-stack');
+  agentPresets.readDocument = async () => {
+    reading.resolve();
+    await resume.promise;
+    return document;
+  };
+  notify();
+  await reading.promise;
+  Object.assign(config, Config({ liveCompact: false, pstackSkills: false }));
+  notify();
+  const opening = agentPresets.resolve('deep-ptc-stack');
+  resume.resolve();
+  const updated = await opening;
+  const engine = preset => preset.plugins.find(row => row.id === 'compaction-basic').name;
+  const bundle = preset => preset.plugins.find(row => row.id === 'skill-filesystem').config?.bundledSkillDir;
+  assert.equal(engine(original), 'dsh-deep-ptc-stack/live-compact');
+  assert.ok(bundle(original));
+  assert.equal(engine(updated), '@deepseek-ai/dsh-compaction-basic');
+  assert.equal(bundle(updated), undefined);
+});
+
+test('switches changed and restored during startup cannot leave a stale first generation', async () => {
+  const read = deferred();
+  const registering = deferred();
+  const resume = deferred();
+  let registered;
+  let notify;
+  const agentPresets = {
+    resolve() { return registered; },
+    readDocument: async () => { await read.promise; return presetDocument(); },
+    async register(definition) {
+      registering.resolve();
+      await resume.promise;
+      registered = definition;
+      return () => { registered = undefined; };
+    },
+  };
+  const { ctx } = context({ agentPresets });
+  ctx.on = (name, handler) => { if (name === 'loader/volatile-update') notify = handler; };
+  const config = Config({});
+  publishPreset(ctx, config, { safeMode: false, reason: '', keepsExecution: false });
+  Object.assign(config, Config({ liveCompact: false, pstackSkills: false }));
+  notify();
+  read.resolve();
+  await registering.promise;
+  Object.assign(config, Config({ liveCompact: true, pstackSkills: true }));
+  notify();
+  resume.resolve();
+  const updated = await agentPresets.resolve('deep-ptc-stack');
+  const { fusion } = updated.plugins.find(row => row.id === 'skill-manager').config;
+  assert.deepEqual(fusion.requested, { liveCompact: true, pstackSkills: true });
 });

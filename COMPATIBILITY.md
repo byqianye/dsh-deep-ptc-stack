@@ -1,6 +1,12 @@
 # 插件协作与验证范围 / Plugin workflows and verification
 
-## Current 3.0.0 scope · 2026-12-22 recheck
+## 3.0.2 fusion reliability follow-up · 2026-12-23
+
+- **Current hosts:** Both registry DSH `0.3.0-rc.3` and `0.3.0-rc.4` passed the real Web-host ten-scenario matrix using the same candidate tarball. Each covered the four fusion switch combinations, official PTC, skill-source precedence, live settings updates, saved-session replay, injected package-load failure and rollback.
+- **Runtime boundary:** Checks used isolated profiles and an offline deterministic recording-model adapter. The active desktop profile, GUI rendering, account and live-model behavior remain untested.
+- **Full evidence:** See the dated fusion reliability follow-up in [TEST_REPORT.md](TEST_REPORT.md).
+
+## Historical 3.0.0 scope · 2026-12-22 recheck
 
 - **Current hosts:** DSH Desktop Next 2.0.29-next with bundled DSH 0.3.0-rc.3 was checked by loading its extracted application modules. The original DSH source contract was checked at commit 9e7a0955611d0ce6ad198b8b750cbb90ee1d120b. A standalone original DSH installation was not launched.
 - **Skill roots:** the package appends pstack-skills/ through customSkillDirs and registers one Deep PTC preset. The adapted catalog names are pstack-reflect, pstack-teach and pstack-poteto-help. The bundled poteto-mode intentionally takes precedence over lower-ranked user roots.

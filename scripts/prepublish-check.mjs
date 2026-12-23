@@ -19,6 +19,7 @@ import { execFileSync } from 'node:child_process';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+const lock = JSON.parse(readFileSync(join(root, 'upstreams.lock.json'), 'utf8'));
 
 let problems = 0;
 let warnings = 0;
@@ -175,8 +176,11 @@ else bad(`skills 根有散落文件：${looseFiles.map(e => e.name).join(', ')}`
 
 const pstackDir = join(root, 'pstack-skills');
 const pstackDirs = existsSync(pstackDir) ? readdirSync(pstackDir, { withFileTypes: true }).filter(entry => entry.isDirectory()) : [];
-if (pstackDirs.length === 69) ok('69 个 pstack 技能目录');
-else bad(`pstack 技能目录数 ${pstackDirs.length}，期望 69`);
+const expectedSkills = Object.keys(lock.components.pstack.skills);
+const actualSkills = new Set(pstackDirs.map(entry => entry.name));
+const missingSkills = expectedSkills.filter(name => !actualSkills.delete(name));
+if (missingSkills.length === 0 && actualSkills.size === 0) ok(expectedSkills.length + ' 个 pstack 技能目录与上游清单一致');
+else bad('pstack 技能目录漂移。缺少 ' + JSON.stringify(missingSkills) + '，额外 ' + JSON.stringify([...actualSkills]));
 if (files.includes('pstack-skills')) ok('files 含 pstack-skills');
 else bad('files 缺 pstack-skills —— 发布包不会带 pstack 技能');
 if (existsSync(join(root, 'LICENSE-PSTACK'))) ok('pstack 上游许可随包附带');

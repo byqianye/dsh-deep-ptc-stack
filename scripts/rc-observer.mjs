@@ -1,19 +1,116 @@
-// Loaded only by check-rc-web in its throwaway copy of the profile. No model provider is contacted.
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+// Mounted by check-rc-web as a separate Cordis row in the isolated profile.
+import { renameSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
+import { agentEvents } from '@deepseek-ai/dsh-agent';
+import { createUserMessage, LlmAdapter } from '@deepseek-ai/dsh-llm';
 import { ToolStep, ToolExecutionPipeline, executeToolBatch } from '@deepseek-ai/dsh-tools/pipeline';
-import { bindingsOf, executeBindings } from './tools/bindings.mjs';
-import { hostCapabilities } from './core/rc-host.mjs';
-import { ledgerRuntime } from './interaction/ledger.mjs';
-import { taskRuntime } from './tasks/task-tool.mjs';
-import { groupRuntime } from './group/group-context.mjs';
+import { hostCapabilities } from './node_modules/dsh-deep-ptc-stack/lib/core/rc-host.mjs';
+import { ledgerRuntime } from './node_modules/dsh-deep-ptc-stack/lib/interaction/ledger.mjs';
+import { taskRuntime } from './node_modules/dsh-deep-ptc-stack/lib/tasks/task-tool.mjs';
+import { currentVersion, records } from './node_modules/dsh-deep-ptc-stack/lib/tasks/task-state.mjs';
+import { groupRuntime } from './node_modules/dsh-deep-ptc-stack/lib/group/group-context.mjs';
 
-export function observe(ctx) {
+export const name = 'test-observer';
+export const inject = ['agentPresets', 'agents', 'tools', 'systemPrompt', 'llm'];
+
+const bundledSkills = join(dirname(import.meta.filename), 'node_modules', 'dsh-deep-ptc-stack', 'pstack-skills');
+const skills = {
+  personal: 'MATRIX_PERSONAL_POTETO_MODE',
+  package: '# Poteto mode',
+};
+function sourceOf(result) {
+  if (result.isError) {
+    return { source: /hidden by/.test(result.error?.message) ? 'hidden' :
+      /unknown or no longer available/.test(result.error?.message) ? 'unavailable' : 'error', error: result.error?.message };
+  }
+  const { content, provider, resourceBase } = result.value;
+  const resource = resourceBase?.kind === 'directory' ? relative(bundledSkills, resourceBase.path) : '';
+  if (resource === 'poteto-mode' && typeof provider === 'string' && provider && content.includes(skills.package)) {
+    return { source: 'package', provider };
+  }
+  if (resource.startsWith('..' + sep) && typeof provider === 'string' && provider && content.includes(skills.personal)) {
+    return { source: 'personal', provider };
+  }
+  return { source: 'unexpected', provider, resource };
+}
+
+const model = 'matrix-replay';
+const replaySummary = 'MATRIX_COMPACTION_SUMMARY';
+function userMessage(text) {
+  return createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text }] });
+}
+
+function observeReplay(ctx, { stage, sessionId }) {
+  const requests = [];
+  class RecordingAdapter extends LlmAdapter {
+    async resolveModel(provider, id) { return { provider, id, name: id, context: { contextWindow: 131072 } }; }
+    async *stream(options) {
+      const purpose = options.purpose;
+      requests.push({ purpose, messages: options.messages.map(({ role, content }) => ({ role, content })) });
+      const text = purpose === 'compaction' ? '<summary>' + replaySummary + '</summary>' : 'MATRIX_TURN_COMPLETE';
+      yield { type: 'block-start', index: 0, blockType: 'text' };
+      yield { type: 'block-end', index: 0, block: { type: 'text', text } };
+      yield { type: 'finish', reason: { kind: 'stop' } };
+    }
+  }
+  ctx.effect(() => ctx.llm.registerAdapter([model], new RecordingAdapter()));
   ctx.on('agent/created', ({ agent }) => {
-    const preset = ctx.get('agentPresets').presetForSession(agent.session);
+    const { session } = agent;
+    const presets = ctx.get('agentPresets');
+    if (presets.presetForSession(session) !== 'deep-ptc-stack' || (sessionId && sessionId !== session.id)) return;
+    saveFactsLater(session.id, async () => {
+      const engine = typeof presets.serviceFor === 'function' ? presets.serviceFor(agent, 'compaction') : agent.ctx.get('compaction');
+      const snapshot = () => ({
+        events: session.snapshotEvents(), messages: session.deriveMessages(),
+        task: currentVersion(taskRuntime.api.read(session)),
+      });
+      const before = snapshot();
+      async function turn(text) {
+        const prior = requests.length;
+        agent.followup(userMessage(text));
+        await agent.whenIdle();
+        if (!requests.slice(prior).some(request => request.purpose !== 'compaction')) {
+          const errors = session.snapshotEvents().slice(-12).filter(event => event.type.includes('error'));
+          throw Error('Recording adapter did not receive the turn: ' + JSON.stringify(errors));
+        }
+      }
+      if (stage === 'old') {
+        await turn('MATRIX_LEGACY_FIRST');
+        await taskRuntime.api.append(session, records.confirm([{ id: 'G1', section: 'goal', text: 'Keep the saved matrix task' }], 'new'));
+        await turn('MATRIX_LEGACY_SECOND');
+      } else {
+        await turn('MATRIX_CONTINUE_' + stage.toUpperCase());
+      }
+      let compacted = false;
+      if (stage !== 'rollback') {
+        compacted = !!await engine.compactNow(agent, AbortSignal.timeout(15000));
+        await turn('MATRIX_AFTER_' + stage.toUpperCase());
+      }
+      return { engine: engine.constructor.name, compacted, before, after: snapshot(),
+        chatRequests: requests.filter(request => request.purpose !== 'compaction'),
+        compactionRequests: requests.filter(request => request.purpose === 'compaction').length };
+    });
+  }, { global: true });
+}
+
+function saveFactsLater(id, getFacts) {
+  const path = join(process.env.DSH_HOME, id + '-facts.json');
+  setTimeout(async () => {
+    let facts;
+    try { facts = await getFacts(); }
+    catch (error) { facts = { error: error.stack }; }
+    writeFileSync(path + '.tmp', JSON.stringify(facts));
+    renameSync(path + '.tmp', path);
+  }, 400);
+}
+
+export function apply(ctx) {
+  if (process.env.PTC_MATRIX_REPLAY) return observeReplay(ctx, JSON.parse(process.env.PTC_MATRIX_REPLAY));
+  ctx.on('agent/created', ({ agent }) => {
+    const presets = ctx.get('agentPresets');
+    const preset = presets.presetForSession(agent.session);
     if (!['ptc', 'deep-ptc-stack'].includes(preset)) return;
-    const path = join(process.env.DSH_HOME, preset + '-facts.json');
-    setTimeout(async () => {
+    saveFactsLater(agent.session.id, async () => {
       const facts = { preset };
       try {
         const tools = agent.ctx.tools;
@@ -27,14 +124,52 @@ export function observe(ctx) {
         const input = { agent, session: agent.session, scope: agent, signal, toolStep };
         const prompt = await agent.ctx.systemPrompt.assemble(input);
         const sdk = prompt.sections.find(s => s.name === 'tools:sdk')?.text ?? '';
-        const promptText = prompt.sections.map(section => section.text ?? '').join('\n');
+        const defaultModeCount = assembly => assembly.sections
+          .map(section => section.text ?? '').join('\n').split('## Default working mode').length - 1;
         facts.direct = toolStep.declarations.map(t => t.name);
-        facts.modePrompt = promptText.includes('Use the `poteto-mode` skill as the default working mode');
+        facts.modePrompts = [defaultModeCount(prompt), defaultModeCount(await agent.ctx.systemPrompt.assemble(input))];
         facts.groupVisible = sdk.includes('deep_group');
         facts.updates = prompt.systemUpdates(false).length;
+        const engine = typeof presets.serviceFor === 'function' ? presets.serviceFor(agent, 'compaction') : agent.ctx.get('compaction');
+        facts.compaction = engine?.constructor.name;
+        facts.rootCompaction = ctx.get('compaction')?.constructor.name;
+        const ptc = tools.selectBaseRoot(agent);
+        facts.bindings = ptc.bindings(agent, toolStep).map(d => d.name);
+        const dispatch = async (name, args, suffix = '') => {
+          const batch = await executeToolBatch({ agent, signal, toolStep, maxParallelToolCalls: 1,
+            calls: [{ type: 'tool-call', name, id: 'probe-' + name + suffix, arguments: JSON.stringify(args) }] },
+          new ToolExecutionPipeline(agent.ctx, { get: (name, scope, step) => ptc.binding(name, scope, step) }));
+          return batch.results[0].result;
+        };
+        const execute = async (name, args) => {
+          const result = await dispatch(name, args);
+          if (result.isError) throw Error(name + ': ' + result.error?.message);
+          return result.value;
+        };
+        facts.archiveInSdk = sdk.includes('live_compact_context');
+        const seq = agent.session.seq;
+        facts.archive = {};
+        for (const [action, options] of Object.entries({
+          read: { target: 'ingress:matrix' }, find: { queries: ['matrix'] },
+          fold: { changes: [{ start_id: 'matrix', text: 'probe' }] },
+          replace: { changes: [{ start_id: 'matrix', text: 'probe' }] },
+        })) {
+          const result = await dispatch('live_compact_context', { action, ...options }, '-' + action);
+          facts.archive[action] = result.isError ? { ok: false, code: result.error?.info?.code, error: result.error?.message } : { ok: true };
+          if (facts.archive[action].code === 'UNKNOWN_TOOL') delete facts.archive[action].error;
+        }
+        facts.archiveMutated = agent.session.seq !== seq;
+        facts.skillSources = [];
+        for (const suffix of ['-first', '-repeat']) {
+          facts.skillSources.push(sourceOf(await dispatch('skill', { name: 'poteto-mode' }, suffix)));
+        }
+        const message = userMessage('/poteto-mode');
+        const gesture = await agentEvents(agent.ctx, agent).waterfall('agent/pre-step', { messages: [message], signal },
+          () => Promise.resolve({ kind: 'enter', messages: [message] }));
+        const invocation = gesture.messages?.find(row => row.source?.kind === 'skill-invocation');
+        const text = invocation?.content.map(block => block.text).join('\n') ?? '';
+        facts.userSkill = text.includes(skills.personal) ? 'personal' : text.includes(skills.package) ? 'package' : 'unavailable';
         if (preset === 'deep-ptc-stack') {
-          const defs = bindingsOf(tools, agent, toolStep);
-          facts.bindings = defs.map(d => d.name);
           facts.timeline = !!ctx.get('timeline');
           facts.autoResume = !!ctx.get('sessionAutoResume');
           facts.kind = hostCapabilities(ctx).sessionKind(agent.session);
@@ -43,15 +178,7 @@ export function observe(ctx) {
           facts.missing = ['task', 'ask_user', 'ui_card', 'deep_ptc_tools', 'skill', 'deep_group']
             .filter(name => !facts.bindings.includes(name) || !sdk.includes(name));
           facts.deferred = !sdk.includes('probe_rc_extension') && facts.bindings.includes('probe_rc_extension');
-          const execute = async (name, args) => {
-            const batch = await executeBindings(agent.ctx, { agent, signal,
-              calls: [{ type: 'tool-call', name, id: 'probe-' + name, arguments: JSON.stringify(args) }] },
-            { ToolExecutionPipeline, executeToolBatch });
-            const result = batch.results[0].result;
-            if (result.isError) throw Error(name + ': ' + result.error?.message);
-            return result.value;
-          };
-          await execute('deep_ptc_tools', {action:'load', names:['probe_rc_extension']});
+          await execute('deep_ptc_tools', { action: 'load', names: ['probe_rc_extension'] });
           const updated = await agent.ctx.systemPrompt.assemble({ ...input, toolStep: ToolStep.capture(tools, agent) });
           facts.disclosed = updated.sections.find(s => s.name === 'tools:sdk')?.text.includes('probe_rc_extension');
           const control = async (op, rev) => {
@@ -65,16 +192,16 @@ export function observe(ctx) {
           const stale = await control('resume', revision - 1);
           const stillHeld = !!task().hold;
           facts.writeDenied = false;
-          try { await execute('task', { action:'complete', verdicts:[{id:'G1',pass:true}] }); }
+          try { await execute('task', { action: 'complete', verdicts: [{ id: 'G1', pass: true }] }); }
           catch (error) { facts.writeDenied = /paused|hold/i.test(error.message); }
           const resumed = await control('resume', revision);
           facts.control = [paused, stale, stillHeld, resumed, !!task().hold];
           facts.skillSize = (await execute('skill', { name: 'deep-ptc-project-cards' })).content.length;
-          facts.potetoModeSize = (await execute('skill', { name: 'poteto-mode' })).content.length;
+          facts.groupSkillSize = (await execute('skill', { name: 'deep-group-member' })).content.length;
           facts.matches = (await execute('deep_ptc_tools', { action: 'search', query: 'task' })).total;
         }
       } catch (error) { facts.error = error.stack; }
-      writeFileSync(path, JSON.stringify(facts));
-    }, 400);
+      return facts;
+    });
   }, { global: true });
 }

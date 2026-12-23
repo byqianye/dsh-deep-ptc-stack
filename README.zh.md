@@ -1,6 +1,6 @@
 # dsh-deep-ptc-stack — 深度 PTC 模式
 
-[English](README.md) · [集成说明](README.en.md) · MIT · [更新日志](CHANGELOG.md) · [测试报告](TEST_REPORT.md) · [来源与许可](NOTICE.md) · [终端版说明](tui/README.md)
+[English](README.md) · [集成说明](README.en.md) · MIT · [更新日志](CHANGELOG.md) · [测试报告](TEST_REPORT.md) · [来源与许可](NOTICE.md) · [终端版说明](https://github.com/byqianye/dsh-deep-ptc-stack/blob/main/tui/README.md)
 
 3.0.0 将 pstack 和 Live Compact 集成到 Deep PTC。包只注册一个 DSH preset，ID 为 **deep-ptc-stack**，默认工作模式为 pstack 的 **poteto-mode**。包名和 preset ID 保持不变，供已链接的 DSH profile 使用。
 
@@ -9,7 +9,7 @@
 ## 3.0.0 集成内容
 
 - **一个 preset。** 包从运行中宿主提供的 PTC 声明派生 `deep-ptc-stack`。profile 仍由 DSH 管理默认 preset 的选择。
-- **pstack。** 包含 69 个技能，位于 `pstack-skills/`，并追加到 DSH 现有技能文件系统。DSH skill manager 按需加载技能正文。支持斜杠技能路由的宿主可提供 `/poteto-mode`。包内技能根 rank 为 `300`，优先于 `user-dsh` 的 `400` 和 `user-agents` 的 `500`。三个适配过名称的技能使用 `pstack-` 前缀。
+- **pstack。** 包含 69 个技能，位于 `pstack-skills/`，由 DSH skill manager 按需加载。技能根 rank 为 `600`，位于项目技能根 `100/200`、`user-dsh` 的 `400` 和 `user-agents` 的 `500` 之后。包内 `poteto-mode` 实际胜出且可加载时才加入默认提示。三个适配过名称的技能使用 `pstack-` 前缀。
 - **Live Compact 1.2.0。** 包注册上下文压缩引擎，并让派生的 Deep PTC preset 使用包内导出。Live Compact 会压缩对话历史、归档过大的入站输出，并支持折叠较早的上下文。模型可用 `live_compact_context` 读取或搜索归档。
 - **Deep PTC。** 保留任务确认、交互卡片、暂停和恢复、项目卡及 Deep Group。关闭 pstack 后，独立的 deep-group-member 技能根仍可用。
 - **移除 dsh-stack 模式。** 包内没有 st-* 技能目录、stack-loop turn guard 或 skill-i18n runtime。
@@ -34,8 +34,8 @@ plugin_manager({ action: "install_bundle", target: "/path/to/dsh-deep-ptc-stack"
 
 - **原版 DSH。** 核对源码提交 `9e7a0955611d0ce6ad198b8b750cbb90ee1d120b`，检查 additive `customSkillDirs`、技能根优先级、`selectedDefault` 和 `/name` 技能路由。本轮没有启动独立原版 DSH 安装。
 - **DSH Desktop Next。** 从 DSH Desktop Next `2.0.29-next` 提取应用模块并进行隔离检查，验证 preset 派生、默认 `poteto-mode` 发现、技能正文加载、`live_compact_context` 绑定和一次 Live Compact AgentLoop 压缩。
-- **冲突审计。** 三个 profile fixture 通过技能 catalog 审计。包内 `poteto-mode` 按 DSH 优先级覆盖较低优先级的用户根。包将三个适配名称发布为 `pstack-reflect`、`pstack-teach` 和 `pstack-poteto-help`。
-- **本地检查。** 共运行 767 项测试，765 项通过、2 项跳过。`npm run check`、TUI 14/14、TUI manifest、prepublish、冲突审计、27 项工具 parity 和 371 项 pstack watcher 测试通过。证据和边界见 [TEST_REPORT.md](TEST_REPORT.md)。
+- **冲突审计。** 三个 profile fixture 通过技能 catalog 审计。包内 `poteto-mode` 只有在实际胜出且可加载时才注入默认提示，个人和项目技能保留更高优先级。包将三个适配名称发布为 `pstack-reflect`、`pstack-teach` 和 `pstack-poteto-help`。
+- **本地检查。** 可靠性复核通过 778 项测试中的 776 项，2 项按环境跳过。DSH rc.3 和 rc.4 各通过十场景矩阵、动态设置更新、旧会话升级、故障注入与回滚。见 [TEST_REPORT.md](TEST_REPORT.md) 与 [融合架构](docs/fusion-architecture.md)。
 
 隔离测试没有验收 Desktop Next GUI、活动 profile 设置页、真实账号或真实模型请求。审计范围以外的第三方插件尚未验证。带日期的插件记录见 [COMPATIBILITY.md](COMPATIBILITY.md)。
 

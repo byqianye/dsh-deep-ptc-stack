@@ -15,7 +15,7 @@
 
 ## 当前融合实现
 
-- pstack 的 69 个技能保留上游目录结构，位于 `pstack-skills/`。为避免与 DSH 用户技能重名，三个 catalog 名称改为 `pstack-reflect`、`pstack-teach` 和 `pstack-poteto-help`。默认 persona 要求模型在新会话开始工作前，通过 DSH `skill` 工具按 catalog 名称加载 `poteto-mode`。
+- pstack 的 69 个技能保留上游目录结构，位于 `pstack-skills/`。为避免与 DSH 用户技能重名，三个 catalog 名称改为 `pstack-reflect`、`pstack-teach` 和 `pstack-poteto-help`。会话提示根据实际可加载的 `poteto-mode` 来源动态生成，模型通过 DSH `skill` 工具按 catalog 名称加载它。
 - `deep-group-member` 是本项目的外部成员技能，独立留在 `skills/`。`lib/core/settings.mjs` 分别提供这两个技能根，关闭 pstack 不会关闭 Deep Group 技能。
 - Live Compact 运行时位于 `live-compact/`。为适配主包子路径，`live-compact/gate.js` 的 `OURS` 改为 `dsh-deep-ptc-stack/live-compact`，可加载性检查使用同目录的 `shell.js`。`live-compact/package.json` 不声明 `dsh.client`，避免它成为第二个 DSH 客户端来源。
 - `lib/guard-lifecycle.mjs` 只为禁用或卸载本包时清理 preset 指针。它不注册工作模式、工具回合守卫或 Stack 技能。包名和 preset ID 保持 `dsh-deep-ptc-stack` / `deep-ptc-stack`，以兼容已有 DSH Desktop profile。

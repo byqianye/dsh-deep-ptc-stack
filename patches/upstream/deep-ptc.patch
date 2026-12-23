@@ -1,0 +1,2610 @@
+diff --git a/cordis.patch.yml b/cordis.patch.yml
+index 4ce957eca268a990ed6c80864800dc9fc3378fe8..94c0a7b13ab96c19ebf95246f270e76af1dbb89f 100644
+--- a/cordis.patch.yml
++++ b/cordis.patch.yml
+@@ -1 +1,25 @@
+-# Host-side settings register a scoped deep-ptc preset.
++# 深度PTC模式 —— 一个包、一个预设。
++#
++# 这三行都挂在 PROFILE 根：
++#
++#   1) deep-ptc-settings 注册预设派生器。它 inject `agentPresets`，在 apply 里
++#      读宿主已安装的官方 ptc 预设，派生出 `deep-ptc-stack` 并注册。
++#   2) compaction-spine 只接管列出的官方预设。深度 PTC 的压缩行由派生器决定。
++#   3) deep-ptc-stack-uninstall-guard 收悬空指针。宿主把「当前默认预设」记在
++#      profile 的 cordis.patch.yml（agent-preset-registry 的 config.selectedDefault），
++#      这个值只在用户换预设时才改写；插件被停用/卸载时宿主只删 bundles 项，
++#      指针留在原地 → 下一次 presets.resolve() 抛 agent-preset/not-found，
++#      新建会话在模型开始第一步之前就失败。崩溃发生在会话被创建之前，所以
++#      修它的行必须挂在 profile 根，挂在预设里等于修不到。
++#
++# `insert[].name` 的相对路径以**patch 文件所在目录**（即包目录）为基准被重写成
++# file URL（dsh-app-boot/lib/index.js:4718-4725 的 anchorInsertedPluginNames），
++# 所以 `./lib/uninstall-guard/index.mjs` 是对的。本包不使用 cordis:include，因此
++# 不存在「include 的 config.path 按 profile 目录解析」那类路径歧义。
++#
++# 守卫必须落在 `lib/uninstall-guard/` 这个自带 package.json 的子目录里，不能挪回
++# `lib/` 顶层：宿主 @deepseek-ai/dsh-client-modules 会把**每一行**解析到最近的
++# package.json，凡是该包声明了 dsh.client（本包有 ./client 浏览器半边），同一包被
++# 第二行引用就抛「resolves from multiple active Loader sources」并让整个桌面端
++# 启动失败（dsh-client-modules/lib/index.js:946-951）。子目录的 package.json 不带
++# dsh.client，这一行因此不是客户端来源。详见 lib/uninstall-guard/index.mjs 头注释。
+@@ -7,0 +32,11 @@
++
++    - id: compaction-spine
++      name: "./live-compact/shell.js"
++      config:
++        takeoverPresets: [standard, ptc, minimal, cordis]
++
++    - id: deep-ptc-stack-uninstall-guard
++      name: "./lib/uninstall-guard/index.mjs"
++      config:
++        presetId: deep-ptc-stack
++        fallbackId: standard
+diff --git a/lib/core/lifecycle.mjs b/lib/core/lifecycle.mjs
+index 674b97c687078697cc1dbdd764276e724276dd2d..6bdf9abe029d494ce42e7fb977bb994489bd3151 100644
+--- a/lib/core/lifecycle.mjs
++++ b/lib/core/lifecycle.mjs
+@@ -7 +7 @@ export function presetLifecycle(register, getDefinition, onError) {
+-  const refresh = () => {
++  const refresh = (...args) => {
+@@ -10 +10 @@ export function presetLifecycle(register, getDefinition, onError) {
+-      const definition = await getDefinition(); // Validate before removing the last good definition.
++      const definition = await getDefinition(...args); // Validate before removing the last good definition.
+diff --git a/lib/core/preset-service.mjs b/lib/core/preset-service.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..2de04fdfba675794e296f8ca9f4e8f0933a38469
+--- /dev/null
++++ b/lib/core/preset-service.mjs
+@@ -0,0 +1,12 @@
++// Isolated preset services belong to the generation the agent leased. An
++// absent service on a capable host must not select an unrelated root engine.
++export function serviceFor(agent, name) {
++  const ctx = agent?.ctx;
++  try {
++    const registry = ctx?.get ? ctx.get('agentPresets') : ctx?.agentPresets;
++    if (typeof registry?.serviceFor === 'function') return registry.serviceFor(agent, name);
++    return ctx?.get?.(name) ?? ctx?.[name];
++  } catch {
++    return undefined;
++  }
++}
+diff --git a/lib/core/session-preset.mjs b/lib/core/session-preset.mjs
+index b834aeaa0361c507c7c4fe61f7818634a8000eee..e4d4763ae886f6e2e495d383d9c8a5a6e4ca8cc0 100644
+--- a/lib/core/session-preset.mjs
++++ b/lib/core/session-preset.mjs
+@@ -8 +8 @@ export function isDeepPtcSession(ctx, session) {
+-  return preset === 'deep-ptc';
++  return preset === 'deep-ptc-stack';
+diff --git a/lib/core/settings.mjs b/lib/core/settings.mjs
+index 89de86a392dc3a1b8d059ed7abc5b435bfe6a8de..44734d3a5189834f293976b3b0f9fdebc91a37ef 100644
+--- a/lib/core/settings.mjs
++++ b/lib/core/settings.mjs
+@@ -2,0 +3,2 @@
++import { existsSync } from 'node:fs';
++import { fileURLToPath } from 'node:url';
+@@ -7,0 +10,18 @@ import { configFeatures } from './features.mjs';
++export function deepGroupSkillsDir() {
++  try {
++    const dir = fileURLToPath(new URL('../../skills', import.meta.url));
++    return existsSync(dir) ? dir : '';
++  } catch {
++    return '';
++  }
++}
++
++export function pstackSkillsDir() {
++  try {
++    const dir = fileURLToPath(new URL('../../pstack-skills', import.meta.url));
++    return existsSync(dir) ? dir : '';
++  } catch {
++    return '';
++  }
++}
++
+@@ -37,0 +58,5 @@ export function settingsOf(ctx, config) {
++    // Fusion settings survive the upstream feature-tree refactor.
++    liveCompact: config.liveCompact?.get?.() !== false,
++    pstackSkills: config.pstackSkills?.get?.() !== false,
++    deepGroupSkillsDir: deepGroupSkillsDir(),
++    pstackSkillsDir: pstackSkillsDir(),
+diff --git a/lib/creative/lab.mjs b/lib/creative/lab.mjs
+index 4a7256d4415c60ed6925e872e98bd8a44afc9966..9c08cae6d624756b972249d54d8c30305ecb9955 100644
+--- a/lib/creative/lab.mjs
++++ b/lib/creative/lab.mjs
+@@ -15 +15 @@ export function apply(ctx) {
+-    'Deep creative mode is on. Inspect the relevant Cordis providers and their schemas with cordis_inspect_list and cordis_inspect_query when available.',
++    'Deep creative mode is on. Inspect Cordis providers with cordis_inspect: omit query to discover providers and methods, then query the exact platform, provider, method and input schema.',
+diff --git a/lib/creative/sleep-virtual-quota.mjs b/lib/creative/sleep-virtual-quota.mjs
+index 1f500eb18fc030425c6f3e8be4b649f8f0d5ceb0..3d22c44f5dcf17fb3afb2c0d92cbe24631eee77c 100644
+--- a/lib/creative/sleep-virtual-quota.mjs
++++ b/lib/creative/sleep-virtual-quota.mjs
+@@ -47 +46,0 @@ export function finish(session) {
+-
+diff --git a/lib/creative/virtual-api.mjs b/lib/creative/virtual-api.mjs
+index bfff65ead576ab25b47ef231e30f756634fe0c27..a997eafca7614fdad0f98784276f1e810d618cfa 100644
+--- a/lib/creative/virtual-api.mjs
++++ b/lib/creative/virtual-api.mjs
+@@ -53,0 +54 @@ export function createApi(options = {}) {
++  const resolveCli = options.cliCommand ?? (() => cliCommand(undefined));
+@@ -66 +67 @@ export function createApi(options = {}) {
+-    try { cli = cliCommand(undefined); } catch (error) { throw new Error(String(error.message)); }
++    try { cli = resolveCli(); } catch (error) { throw new Error(String(error.message)); }
+diff --git a/lib/environment/approval-jobs.mjs b/lib/environment/approval-jobs.mjs
+index e457a325e6e66abf3eb44a49a05fb2d0532ad676..bf9a9645cef3b3d08a4db33447f8a6ff1d889b92 100644
+--- a/lib/environment/approval-jobs.mjs
++++ b/lib/environment/approval-jobs.mjs
+@@ -43 +43,2 @@ export function createApprovalJobs({ loadPipeline = () => importHost('@deepseek-
+-  let watching = false;
++  // 按 ctx 绑定：宿主重挂上下文后旧的 on 已失效，单靠布尔会让新上下文永远不再订阅。
++  const watching = new WeakSet();
+@@ -53,2 +54,2 @@ export function createApprovalJobs({ loadPipeline = () => importHost('@deepseek-
+-    if (watching || typeof ctx.on !== 'function') return;
+-    watching = true;
++    if (!ctx || typeof ctx.on !== 'function' || watching.has(ctx)) return;
++    watching.add(ctx);
+diff --git a/lib/guard-lifecycle.mjs b/lib/guard-lifecycle.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ac34c7f55c140c73007fa6a3f8f1d277ae9f9dfd
+--- /dev/null
++++ b/lib/guard-lifecycle.mjs
+@@ -0,0 +1,498 @@
++/**
++ * lifecycle — 清理本包的 preset 默认指针所需的卸载生命周期 helper。
++ *
++ * 本包向宿主注册的 preset ID 是 `deep-ptc-stack`。DSH 会把 profile 的默认
++ * preset 保存在 `agent-preset-registry` 的 `config.selectedDefault` 中。停用或
++ * 卸载 bundle 时，如果宿主保留了指向 `deep-ptc-stack` 的默认值，后续会话可能
++ * 无法解析该 preset。
++ *
++ */
++
++import { existsSync, readFileSync, writeFileSync, renameSync, readdirSync, mkdirSync, rmSync } from 'node:fs'
++import { dirname, join } from 'node:path'
++import { homedir } from 'node:os'
++
++/** 本包注册的预设 id；与 `cordis.patch.yml` 的 `config.id` 必须一致。 */
++export const PRESET_ID = 'deep-ptc-stack'
++
++/** 指针失效时回落的预设 id；宿主内置，永远存在。 */
++export const FALLBACK_PRESET_ID = 'standard'
++
++/** npm 包名；profile 的 `node_modules/<包名>` 与 `dsh.profile.bundles` 都用它。 */
++export const PACKAGE_NAME = 'dsh-deep-ptc-stack'
++
++/** 收指针时留下的备忘文件名，写在 profile 目录里（不是仓库）。 */
++export const GUARD_MEMO = '.dsh-deep-ptc-stack-guard.json'
++
++/** profile 内承载「当前默认预设」的那一行所在的插件 id。 */
++const REGISTRY_ID = 'agent-preset-registry'
++
++/** 顶层条目起始行的形状：`- id: xxx`。缩进由第一个条目决定。 */
++const ENTRY_RE = /^(\s*)-\s/
++
++/**
++ * DSH 的 home 目录。宿主的 `DSH_HOME` 只在 bootstrap 阶段生效
++ * （dsh-app-boot/lib/index.js:4421 的注释），插件运行期读到的就是进程环境
++ * 里那一份；没设时按宿主默认落在 `~/.dsh`。
++ */
++export function resolveDshHome(env = process.env) {
++  const override = typeof env?.DSH_HOME === 'string' ? env.DSH_HOME.trim() : ''
++  return override === '' ? join(homedir(), '.dsh') : override
++}
++
++/** 读文本；不存在返回 null（不抛）。 */
++export function readText(path) {
++  try {
++    return existsSync(path) ? readFileSync(path, 'utf8') : null
++  } catch {
++    return null
++  }
++}
++
++/**
++ * 原子写：先写同目录临时文件再 rename。
++ *
++ * 直接 `writeFileSync` 在进程被杀时会留下半截 YAML，而半截的 profile patch
++ * 会让宿主**整个 profile** 起不来 —— 比我们要修的悬空指针更糟。rename 在同一
++ * 文件系统内是原子的，所以读者要么看到旧的完整文件，要么看到新的完整文件。
++ */
++export function writeTextAtomic(path, text) {
++  const tmp = `${path}.dsh-deep-ptc-stack-${process.pid}.tmp`
++  writeFileSync(tmp, text, 'utf8')
++  try {
++    renameSync(tmp, path)
++  } catch (error) {
++    try { rmSync(tmp, { force: true }) } catch { /* 临时文件清不掉也不影响原文件 */ }
++    throw error
++  }
++}
++
++/** 列出 `$DSH_HOME/profiles/*` 里的 profile 目录（跳过 node_modules）。 */
++export function listProfiles(home) {
++  const root = join(home, 'profiles')
++  let names
++  try {
++    names = readdirSync(root, { withFileTypes: true })
++  } catch {
++    return []
++  }
++  return names
++    .filter(entry => entry.isDirectory() && entry.name !== 'node_modules')
++    .map(entry => ({
++      name: entry.name,
++      dir: join(root, entry.name),
++      patchPath: join(root, entry.name, 'cordis.patch.yml'),
++      manifestPath: join(root, entry.name, 'package.json'),
++      memoPath: join(root, entry.name, GUARD_MEMO),
++    }))
++    .sort((a, b) => a.name.localeCompare(b.name))
++}
++
++/**
++ * 定位某个顶层条目的行区间 `[start, end)`。
++ *
++ * 只按缩进切块：条目起始 = 顶格（或该文件里最浅缩进）的 `- `；块结束 = 下一个
++ * 同级条目或文件末尾。注释行与空行都归当前块，因为用户常把说明写在条目上方
++ * 与下方，重写值时必须原样保留。
++ */
++export function blockRange(lines, id, baseIndent = 0) {
++  const startRe = new RegExp(`^${' '.repeat(baseIndent)}-\\s`)
++  let start = -1
++  for (let index = 0; index < lines.length; index += 1) {
++    if (!startRe.test(lines[index])) continue
++    const rest = lines[index].slice(baseIndent + 2)
++    if (new RegExp(`^\\s*id:\\s*["']?${id}["']?\\s*(?:#.*)?$`).test(rest)) {
++      start = index
++      break
++    }
++  }
++  if (start === -1) return null
++  let end = lines.length
++  for (let index = start + 1; index < lines.length; index += 1) {
++    if (startRe.test(lines[index])) {
++      end = index
++      break
++    }
++  }
++  return { start, end }
++}
++
++/** 找到第一个顶层条目的缩进；空文件按 0 处理。 */
++function baseIndentOf(lines) {
++  for (const line of lines) {
++    const match = ENTRY_RE.exec(line)
++    if (match !== null) return match[1].length
++  }
++  return 0
++}
++
++/** 读 registry 行里的 `selectedDefault`；没有该键返回 null。 */
++export function readSelectedDefault(text) {
++  if (typeof text !== 'string') return null
++  const lines = text.split('\n')
++  const block = blockRange(lines, REGISTRY_ID, baseIndentOf(lines))
++  if (block === null) return null
++  for (let index = block.start; index < block.end; index += 1) {
++    const match = /^\s*selectedDefault:\s*(.+?)\s*(?:#.*)?$/.exec(lines[index])
++    if (match !== null) return match[1].replace(/^["']|["']$/g, '')
++  }
++  return null
++}
++
++/**
++ * 把 `selectedDefault` 从 `from` 改写成 `to`。返回 `{ text, changed }`。
++ *
++ * 只改值，不删键：删键会让「默认预设」回落到 `config.default`，行为上等价，
++ * 但用户下次打开设置页看不到自己选过什么；把值改成回落预设则留下了可读的
++ * 痕迹，也让恢复逻辑有一个确定的锚点（值仍等于 `to` 就说明没人另选过）。
++ */
++export function rewriteSelectedDefault(text, from, to) {
++  if (typeof text !== 'string') return { text, changed: false }
++  const lines = text.split('\n')
++  const block = blockRange(lines, REGISTRY_ID, baseIndentOf(lines))
++  if (block === null) return { text, changed: false }
++  for (let index = block.start; index < block.end; index += 1) {
++    const match = /^(\s*selectedDefault:\s*)(.+?)(\s*(?:#.*)?)$/.exec(lines[index])
++    if (match === null) continue
++    const value = match[2].replace(/^["']|["']$/g, '')
++    if (value !== from) continue
++    lines[index] = `${match[1]}${to}${match[3]}`
++    return { text: lines.join('\n'), changed: true }
++  }
++  return { text, changed: false }
++}
++
++/** 补丁里本包的预设声明行是否被 `disabled: true` 停用。 */
++export function patchDisablesPreset(text, presetId = PRESET_ID) {
++  if (typeof text !== 'string') return false
++  const lines = text.split('\n')
++  const block = blockRange(lines, `preset-${presetId}`, baseIndentOf(lines))
++  if (block === null) return false
++  for (let index = block.start; index < block.end; index += 1) {
++    if (/^\s*disabled:\s*true\s*(?:#.*)?$/.test(lines[index])) return true
++  }
++  return false
++}
++
++/** profile manifest：`{ raw, bundles, dependencies }`；读不到时给空壳。 */
++export function readProfileManifest(dir) {
++  const raw = readText(join(dir, 'package.json'))
++  if (raw === null) return { raw: null, bundles: [], dependencies: {} }
++  let parsed
++  try {
++    parsed = JSON.parse(raw)
++  } catch {
++    return { raw, bundles: [], dependencies: {} }
++  }
++  const bundles = Array.isArray(parsed?.dsh?.profile?.bundles) ? parsed.dsh.profile.bundles : []
++  const dependencies = parsed?.dependencies && typeof parsed.dependencies === 'object' ? parsed.dependencies : {}
++  return { raw, bundles, dependencies }
++}
++
++/**
++ * 本包在这个 profile 里是否**仍然可用**。三项全部为真才算可用：
++ *
++ *   1. profile 的 `node_modules/<包名>/package.json` 在 —— 包被卸载时这里先消失；
++ *   2. `dsh.profile.bundles` 里有包名 —— 停用 bundle 时宿主删的是这一项；
++ *   3. profile patch 里预设声明行没有被 `disabled: true` —— 停用单行时改的是这里。
++ *
++ * 只看磁盘是刻意的：宿主 dispose 我们的那一刻，内存状态已经不可信（注册表
++ * 可能正在拆），而磁盘上的安装状态在 reload 之前就写完了。
++ */
++export function inspectProfile(profile, packageName = PACKAGE_NAME) {
++  const manifest = readProfileManifest(profile.dir)
++  const patchText = readText(profile.patchPath)
++  const packagePresent = existsSync(join(profile.dir, 'node_modules', packageName, 'package.json'))
++  const bundleListed = manifest.bundles.includes(packageName)
++  const disabled = patchDisablesPreset(patchText)
++  return {
++    ...profile,
++    patchText,
++    manifest,
++    packagePresent,
++    bundleListed,
++    disabled,
++    usable: packagePresent && bundleListed && !disabled,
++  }
++}
++
++/** 备忘：我们收过哪些 profile 的指针，以及收之前它指向什么。 */
++export function readMemo(path) {
++  const raw = readText(path)
++  if (raw === null) return null
++  try {
++    const parsed = JSON.parse(raw)
++    return typeof parsed === 'object' && parsed !== null ? parsed : null
++  } catch {
++    return null
++  }
++}
++
++export function writeMemo(path, memo) {
++  try {
++    const dir = dirname(path)
++    if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
++    writeTextAtomic(path, `${JSON.stringify(memo, null, 2)}\n`)
++    return true
++  } catch {
++    return false
++  }
++}
++
++export function clearMemo(path) {
++  try {
++    if (existsSync(path)) rmSync(path, { force: true })
++    return true
++  } catch {
++    return false
++  }
++}
++
++/**
++ * 收走一个 profile 里指向本预设、但本预设已不可用的悬空指针。
++ *
++ * 返回 `{ changed, reason }`。**只有真的改了才返回 changed: true**，
++ * 所以这个函数可以无脑重复调用（doctor 每次跑、guard 每次加载都调用）。
++ */
++export function repairProfile(profile, options = {}) {
++  const presetId = options.presetId ?? PRESET_ID
++  const fallbackId = options.fallbackId ?? FALLBACK_PRESET_ID
++  const packageName = options.packageName ?? PACKAGE_NAME
++  const state = inspectProfile(profile, packageName)
++
++  if (state.usable) return { changed: false, reason: 'still-installed', state }
++  if (typeof state.patchText !== 'string') return { changed: false, reason: 'no-patch-file', state }
++
++  const current = readSelectedDefault(state.patchText)
++  if (current !== presetId) {
++    return { changed: false, reason: current === null ? 'no-pointer' : `points-elsewhere:${current}`, state }
++  }
++
++  const { text, changed } = rewriteSelectedDefault(state.patchText, presetId, fallbackId)
++  if (!changed) return { changed: false, reason: 'rewrite-missed', state }
++
++  writeTextAtomic(profile.patchPath, text)
++  writeMemo(profile.memoPath, {
++    presetId,
++    fallbackId,
++    clearedAt: new Date().toISOString(),
++    note: '默认预设指针已回落到 fallbackId；重新启用本插件后会自动恢复。',
++  })
++  return { changed: true, reason: 'pointer-cleared', state, from: presetId, to: fallbackId }
++}
++
++/**
++ * 反向操作：插件回到可用状态后，把指针恢复成用户原本的选择。
++ *
++ * 只在**用户没有另选过**时恢复 —— 也就是说 patch 里的值仍然等于我们当初写下的
++ * `fallbackId`。用户如果在这期间挑过别的预设，值就不是它，我们不覆盖用户的选择，
++ * 只把备忘删掉。
++ */
++export function restoreProfile(profile, options = {}) {
++  const presetId = options.presetId ?? PRESET_ID
++  const packageName = options.packageName ?? PACKAGE_NAME
++  const state = inspectProfile(profile, packageName)
++  const memo = readMemo(profile.memoPath)
++
++  if (memo === null) return { changed: false, reason: 'no-memo', state }
++  if (!state.usable) return { changed: false, reason: 'still-unusable', state }
++  if (typeof state.patchText !== 'string') return { changed: false, reason: 'no-patch-file', state }
++
++  const fallbackId = typeof memo.fallbackId === 'string' ? memo.fallbackId : FALLBACK_PRESET_ID
++  const current = readSelectedDefault(state.patchText)
++  if (current !== fallbackId) {
++    clearMemo(profile.memoPath)
++    return { changed: false, reason: `user-chose:${current ?? 'none'}`, state }
++  }
++
++  const { text, changed } = rewriteSelectedDefault(state.patchText, fallbackId, presetId)
++  if (!changed) {
++    clearMemo(profile.memoPath)
++    return { changed: false, reason: 'rewrite-missed', state }
++  }
++  writeTextAtomic(profile.patchPath, text)
++  clearMemo(profile.memoPath)
++  return { changed: true, reason: 'pointer-restored', state, from: fallbackId, to: presetId }
++}
++
++/**
++ * 对一个 DSH home 里的每个 profile 跑同一个动作，单个 profile 失败不影响其他。
++ *
++ * 为什么全扫而不是只处理「当前 profile」：guard 拿不到自己所属 profile 的名字
++ * （宿主不把它交给插件），而同一个悬空指针在两个 profile 上是同一个 bug。每个
++ * profile 的处理是「读、判断、只在真需要时写一行」，误伤面等于零。
++ */
++export function forEachProfile(home, action) {
++  const results = []
++  for (const profile of listProfiles(home)) {
++    try {
++      results.push({ profile: profile.name, ...action(profile) })
++    } catch (error) {
++      results.push({ profile: profile.name, changed: false, reason: `error:${(error && error.message) || error}` })
++    }
++  }
++  return results
++}
++
++/** 收指针（guard 卸载时 + doctor 修复时用）。 */
++export function clearDanglingPointers(home, options = {}) {
++  return forEachProfile(home, profile => repairProfile(profile, options))
++}
++
++/** 恢复指针（guard 加载时 + doctor 在重装后用）。 */
++export function restorePointers(home, options = {}) {
++  return forEachProfile(home, profile => restoreProfile(profile, options))
++}
++
++// ── profile manifest 与投影缓存的定向修复 ────────────────────────────────────
++//
++// 悬空指针是唯一会让宿主崩的一项，但停用/卸载留下的残留不止它：bundles 数组、
++// dependencies、pnpm workspace/lock、node_modules 目录、以及会话投影缓存里
++// 记着 `agentPreset: dsh-stack` 的行。它们单独都不致命，合在一起会让「重装一次
++// 就好了」变成「重装后旧会话仍然打不开」。下面这几个函数负责把这些一并收敛，
++// 全部是「只改真需要改的那一处」。
++
++/** 推断 JSON 的缩进：取第一条缩进行的空格数，默认 2。 */
++function detectIndent(text) {
++  for (const line of text.split('\n')) {
++    const match = /^( +)\S/.exec(line)
++    if (match !== null) return match[1].length
++  }
++  return 2
++}
++
++/**
++ * 对 profile 的 `package.json` 做一次结构化编辑。
++ *
++ * `mutate(parsed)` 返回 `{ changed, reason, detail? }`；只有 `changed === true`
++ * 才写盘。JSON 的键顺序在 parse/stringify 之后保持不变，缩进按原文件推断，
++ * 所以 diff 里只会出现被删掉的那几行。
++ */
++export function editProfileManifest(profile, mutate) {
++  const raw = readText(profile.manifestPath)
++  if (raw === null) return { changed: false, reason: 'no-manifest' }
++  let parsed
++  try {
++    parsed = JSON.parse(raw)
++  } catch {
++    return { changed: false, reason: 'manifest-not-json' }
++  }
++  let outcome
++  try {
++    outcome = mutate(parsed)
++  } catch (error) {
++    return { changed: false, reason: `mutate-failed:${(error && error.message) || error}` }
++  }
++  if (outcome?.changed !== true) return { changed: false, reason: outcome?.reason ?? 'no-change', detail: outcome?.detail }
++  writeTextAtomic(profile.manifestPath, `${JSON.stringify(parsed, null, detectIndent(raw))}\n`)
++  return { changed: true, reason: outcome.reason, detail: outcome.detail }
++}
++
++/**
++ * 从会话投影缓存里把 `agentPreset: <presetId>` 改成 `fallbackId`。
++ *
++ * 为什么需要：会话的「用哪个预设」存在投影缓存里（`record.rows.agentPreset.val`），
++ * 打开旧会话时宿主把这个值读回来再 `resolve()` —— 插件走了、缓存里还留着 id，
++ * 旧会话照样打不开。这是同一个悬空指针的第二处落点。
++ *
++ * 只认 `agentPreset.val` 这一个精确形状，不做关键词替换：缓存里出现
++ * `dsh-stack` 的地方可能还有会话标题、用户消息正文，那些是用户数据，一个字
++ * 都不该被改。
++ */
++export function pruneProjectionFile(path, presetId = PRESET_ID, fallbackId = FALLBACK_PRESET_ID) {
++  const raw = readText(path)
++  if (raw === null) return { changed: false, reason: 'missing' }
++  let parsed
++  try {
++    parsed = JSON.parse(raw)
++  } catch {
++    return { changed: false, reason: 'not-json' }
++  }
++  let hits = 0
++  const walk = node => {
++    if (Array.isArray(node)) {
++      for (const item of node) walk(item)
++      return
++    }
++    if (typeof node !== 'object' || node === null) return
++    const slot = node.agentPreset
++    if (typeof slot === 'object' && slot !== null && slot.val === presetId) {
++      slot.val = fallbackId
++      hits += 1
++    }
++    for (const value of Object.values(node)) walk(value)
++  }
++  walk(parsed)
++  if (hits === 0) return { changed: false, reason: 'no-hit' }
++  const indent = raw.includes('\n') ? detectIndent(raw) : null
++  const serialized = indent === null ? JSON.stringify(parsed) : JSON.stringify(parsed, null, indent)
++  writeTextAtomic(path, raw.endsWith('\n') ? `${serialized}\n` : serialized)
++  return { changed: true, reason: 'rewritten', hits }
++}
++
++/** 列出所有会话投影缓存文件（两处落点：storages 下的单会话、workspace 下的索引）。 */
++export function listProjectionFiles(home) {
++  const files = []
++  const storages = join(home, 'storages', 'session_projcache', 'sessions')
++  try {
++    for (const entry of readdirSync(storages, { withFileTypes: true })) {
++      if (entry.isFile() && entry.name.endsWith('.json')) files.push(join(storages, entry.name))
++    }
++  } catch {
++    // 没有这个目录说明宿主还没写过投影缓存，属于正常情况。
++  }
++  const sessions = join(home, 'sessions')
++  try {
++    for (const entry of readdirSync(sessions, { withFileTypes: true })) {
++      if (!entry.isDirectory()) continue
++      const index = join(sessions, entry.name, 'projcache.json')
++      if (existsSync(index)) files.push(index)
++    }
++  } catch {
++    // 同上。
++  }
++  return files
++}
++
++/** 批量清投影缓存；`dryRun` 时只统计不写。 */
++export function pruneProjections(home, options = {}) {
++  const presetId = options.presetId ?? PRESET_ID
++  const fallbackId = options.fallbackId ?? FALLBACK_PRESET_ID
++  const dryRun = options.dryRun === true
++  const results = []
++  for (const path of listProjectionFiles(home)) {
++    try {
++      if (dryRun) {
++        const raw = readText(path)
++        const hits = raw === null ? 0 : (raw.match(new RegExp(`"val"\\s*:\\s*"${presetId}"`, 'g')) ?? []).length
++        results.push({ path, changed: false, reason: hits > 0 ? `would-rewrite:${hits}` : 'no-hit' })
++        continue
++      }
++      results.push({ path, ...pruneProjectionFile(path, presetId, fallbackId) })
++    } catch (error) {
++      results.push({ path, changed: false, reason: `error:${(error && error.message) || error}` })
++    }
++  }
++  return results
++}
++
++/**
++ * 强制收指针：不看「插件是否可用」，直接改。
++ *
++ * `repairProfile` 的判断是「插件已经不可用了才收」，这是给**运行期**用的
++ * （正常退出时不能动用户的默认）。卸载是另一回事：卸载者在一秒之后就会让
++ * 插件变成不可用，所以必须在删包**之前**把指针收走，否则中间那一瞬间它就是
++ * 悬空的。这个函数就是这个「先收再删」的入口。
++ */
++export function forceClearPointer(profile, options = {}) {
++  const presetId = options.presetId ?? PRESET_ID
++  const fallbackId = options.fallbackId ?? FALLBACK_PRESET_ID
++  const text = readText(profile.patchPath)
++  if (text === null) return { changed: false, reason: 'no-patch-file' }
++  const current = readSelectedDefault(text)
++  if (current !== presetId) return { changed: false, reason: current === null ? 'no-pointer' : `points-elsewhere:${current}` }
++  const { text: next, changed } = rewriteSelectedDefault(text, presetId, fallbackId)
++  if (!changed) return { changed: false, reason: 'rewrite-missed' }
++  writeTextAtomic(profile.patchPath, next)
++  return { changed: true, reason: 'pointer-cleared', from: presetId, to: fallbackId }
++}
+diff --git a/lib/index.mjs b/lib/index.mjs
+index 4122c94634b0b46aa4a0d5e513d525c0e2ec232c..d0c4a6ea2bdd480b9fdb9292d3c2a8b704150489 100644
+--- a/lib/index.mjs
++++ b/lib/index.mjs
+@@ -74,2 +74 @@ export const Config = z.object({
+-  // No default: a profile that turned the old task brief off keeps the task system off until the user
+-  // turns it on (features.mjs reads `taskBrief` while this is unset).
++  // Preserve the earlier taskBrief setting for migration; taskSystem is its current control.
+@@ -77,0 +77,2 @@ export const Config = z.object({
++  liveCompact: z.boolean().default(true).volatile(),
++  pstackSkills: z.boolean().default(true).volatile(),
+diff --git a/lib/interaction/ledger.mjs b/lib/interaction/ledger.mjs
+index a750eb6a691225c86d6f919ff34c2dbe96a7676e..0b3b595c7ba90b49a25bffe2db24df23f2649119 100644
+--- a/lib/interaction/ledger.mjs
++++ b/lib/interaction/ledger.mjs
+@@ -227 +226,0 @@ function parseCommand(rawInput) {
+-
+diff --git a/lib/model.mjs b/lib/model.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..abe291008ff1528936a4ed6b71ac549077fbf34e
+--- /dev/null
++++ b/lib/model.mjs
+@@ -0,0 +1 @@
++export * from './preset/model.mjs';
+diff --git a/lib/notify/assets/popup.ps1 b/lib/notify/assets/popup.ps1
+index afaf66f85396353facc40ac7b7a3f31a738ea07b..3921f1e6495bdb121c5e5399424f1d2c7b95cff4 100644
+--- a/lib/notify/assets/popup.ps1
++++ b/lib/notify/assets/popup.ps1
+@@ -419,2 +419 @@ function FocusApp([string]$name, [int]$owner = 0) {
+-    }
+-    if ($handle -eq [IntPtr]::Zero) {
++    } else {
+diff --git a/lib/preset/freshness.mjs b/lib/preset/freshness.mjs
+index 9167d736965807e873ca12519d670f9440cb2422..e0618f677b7665ee56a51092c2821ca863c562cc 100644
+--- a/lib/preset/freshness.mjs
++++ b/lib/preset/freshness.mjs
+@@ -12 +12 @@ export const CHECK_TIMEOUT_MS = 5000;
+-export function checkBeforeResolve(registry, check, { ids = ['deep-ptc'], timeoutMs = CHECK_TIMEOUT_MS } = {}) {
++export function checkBeforeResolve(registry, check, { ids = ['deep-ptc-stack'], timeoutMs = CHECK_TIMEOUT_MS } = {}) {
+diff --git a/lib/preset/fusion.mjs b/lib/preset/fusion.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..954a1d94519f938946accfd689b76c1e663678e5
+--- /dev/null
++++ b/lib/preset/fusion.mjs
+@@ -0,0 +1,19 @@
++export const DEFAULT_MODE_SKILL = 'poteto-mode';
++export const DEFAULT_MODE_SECTION = 'deep-ptc:default-mode';
++export const DEFAULT_MODE_INSTRUCTIONS = [
++  '## Default working mode',
++  '',
++  'Use the `poteto-mode` skill as the default working mode. Before acting on a new conversation, load it with the DSH `skill` tool by the exact catalog name `poteto-mode`. The user-facing slash form is `/poteto-mode` when the host supports slash-form skill invocation.',
++  '',
++  'Keep the Deep PTC `run_code` tool contract and the live host tool schemas authoritative when applying the skill.',
++].join('\n');
++
++export function basePersonaSuffix(suffix) {
++  const appended = '\n\n' + DEFAULT_MODE_INSTRUCTIONS;
++  while (suffix.trimEnd().endsWith(appended)) suffix = suffix.trimEnd().slice(0, -appended.length);
++  return suffix;
++}
++
++export function fusionLog(ctx, facts) {
++  ctx.logger?.info?.('Deep PTC fusion %s', JSON.stringify(facts));
++}
+diff --git a/lib/preset/model.mjs b/lib/preset/model.mjs
+index 4c1719de160df6b9d1862a473cd178863ea09860..d3ee84665d0831d2b61bfbe6c56f713840a5e8ad 100644
+--- a/lib/preset/model.mjs
++++ b/lib/preset/model.mjs
+@@ -13,0 +14,3 @@ import { normalizeToolOverrides } from '../tools/tool-overrides.mjs';
++import { basePersonaSuffix } from './fusion.mjs';
++import { STOCK_ENGINE } from '../../live-compact/adapter.js';
++import { ENGINE_DEFAULTS } from '../../live-compact/settings.js';
+@@ -135,3 +138,3 @@ export const PRESET_META = {
+-  id: 'deep-ptc',
+-  name: 'Deep PTC',
+-  order: typeof snapshot.order === 'number' ? snapshot.order : 5,
++  id: 'deep-ptc-stack',
++  name: '深度PTC模式',
++  order: 7,
+@@ -141,0 +145,5 @@ export const STATUS_SEPARATOR = ' · ';
++
++export const LIVE_COMPACT_ENGINE = 'dsh-deep-ptc-stack/live-compact';
++
++export const CATALOG_DESCRIPTION_MAX = 480;
++
+@@ -175 +183,4 @@ export function personaFrom(template = snapshot) {
+-  return { prefix: config.prefix, suffix: config.suffix };
++  return {
++    prefix: config.prefix,
++    suffix: basePersonaSuffix(config.suffix),
++  };
+@@ -291,0 +303,28 @@ export function deriveDeepPtc(upstream, options = {}, platform = process.platfor
++  const requested = { liveCompact: options.liveCompact !== false, pstackSkills: options.pstackSkills !== false };
++  const compactRow = findRow(plugins, { names: [STOCK_ENGINE, LIVE_COMPACT_ENGINE] });
++  const liveCompact = !requested.liveCompact ? 'disabled' : safe ? 'safe-mode'
++    : compactRow === undefined || compactRow.disabled === true ? 'missing-official-row' : 'planned';
++  if (liveCompact === 'planned') {
++    compactRow.name = LIVE_COMPACT_ENGINE;
++    compactRow.config = { ...ENGINE_DEFAULTS, takeoverPresets: false };
++    report.compaction = LIVE_COMPACT_ENGINE;
++  } else if (compactRow?.name === LIVE_COMPACT_ENGINE) {
++    // An official composition read from an already-running host can expose a rewritten row.
++    compactRow.name = STOCK_ENGINE;
++    delete compactRow.config;
++  }
++  if (liveCompact === 'missing-official-row') {
++    report.skipped.push('compaction-basic row (no enabled official row; live-compact not applied)');
++  }
++  const pstackRoot = typeof options.pstackSkillsDir === 'string' ? options.pstackSkillsDir : '';
++  const skillRow = findRow(plugins, { ids: ['skill-filesystem'], names: ['@deepseek-ai/dsh-skill-filesystem'] });
++  const pstackSkills = !requested.pstackSkills ? 'disabled' : safe ? 'safe-mode'
++    : !pstackRoot ? 'missing-package' : skillRow === undefined || skillRow.disabled === true ? 'missing-provider' : 'mounted';
++  const customRoots = skillRow?.config?.customSkillDirs;
++  if (pstackRoot && Array.isArray(customRoots) && customRoots.includes(pstackRoot)) {
++    skillRow.config.customSkillDirs = customRoots.filter(dir => dir !== pstackRoot);
++  }
++  if (pstackRoot && pstackSkills !== 'mounted' && skillRow?.config?.bundledSkillDir === pstackRoot) {
++    delete skillRow.config.bundledSkillDir;
++  }
++  report.fusion = { generation: options.generation ?? null, requested, planned: { liveCompact, pstackSkills } };
+@@ -378,4 +417,6 @@ export function deriveDeepPtc(upstream, options = {}, platform = process.platfor
+-  if (!safe) rows.push({
+-    id: uniqueRowId([...plugins, ...rows], 'reachability'),
+-    name: 'dsh-deep-ptc-stack/guard', config: { foregroundSeconds, ...questionCardsOn(options) ? { questionCards: true } : {} },
+-  });
++  if (!safe) {
++    rows.push({
++      id: uniqueRowId([...plugins, ...rows], 'reachability'),
++      name: 'dsh-deep-ptc-stack/guard', config: { foregroundSeconds, ...questionCardsOn(options) ? { questionCards: true } : {} },
++    });
++  }
+@@ -461 +502,2 @@ export function deriveDeepPtc(upstream, options = {}, platform = process.platfor
+-  plugins.push({ id: uniqueRowId(plugins, 'skill-manager'), name: 'dsh-deep-ptc-stack/skill-manager' });
++  plugins.push({ id: uniqueRowId(plugins, 'skill-manager'), name: 'dsh-deep-ptc-stack/skill-manager',
++    config: { fusion: report.fusion, pstackRoot, skillToolDisabled: overrides.some(entry => entry.tool === 'skill') } });
+@@ -463,0 +506,32 @@ export function deriveDeepPtc(upstream, options = {}, platform = process.platfor
++  const deepGroupRoot = typeof options.deepGroupSkillsDir === 'string' ? options.deepGroupSkillsDir : '';
++  if (skillRow === undefined) {
++    report.skipped.push('skill-filesystem row (official preset has none; package skills are not mounted)');
++  } else {
++    const existing = Array.isArray(skillRow.config?.customSkillDirs) ? skillRow.config.customSkillDirs : [];
++    if (deepGroupRoot && !existing.includes(deepGroupRoot)) {
++      skillRow.config = { ...(skillRow.config ?? {}), customSkillDirs: [...existing, deepGroupRoot] };
++    }
++    if (deepGroupRoot !== '') report.deepGroupSkillRoot = deepGroupRoot;
++    if (pstackSkills === 'mounted') {
++      // The host ranks a bundled root below personal and project skill roots.
++      const bundled = skillRow.config?.bundledSkillDir;
++      if (!bundled || bundled === pstackRoot) {
++        skillRow.config = { ...(skillRow.config ?? {}), bundledSkillDir: pstackRoot };
++      } else {
++        plugins.push({ id: uniqueRowId(plugins, 'pstack-filesystem'), name: '@deepseek-ai/dsh-skill-filesystem',
++          config: { providerName: 'deep-ptc-pstack', includeDefaultRoots: false, bundledSkillDir: pstackRoot } });
++      }
++      report.pstackSkillRoot = pstackRoot;
++    }
++    else if (!pstackRoot) report.skipped.push('pstack skills (no pstackSkillsDir supplied)');
++    if (deepGroupRoot === '') report.skipped.push('Deep Group member skill (no deepGroupSkillsDir supplied)');
++  }
++
++  const catalogRow = findRow(plugins, { ids: ['tool-skill'], names: ['@deepseek-ai/dsh-tool-skill'] });
++  if (catalogRow === undefined) {
++    report.skipped.push('tool-skill row (official preset has none; catalog cap not applied)');
++  } else {
++    catalogRow.config = { ...(catalogRow.config ?? {}), catalogDescriptionMaxLength: CATALOG_DESCRIPTION_MAX };
++    report.catalogCap = CATALOG_DESCRIPTION_MAX;
++  }
++
+diff --git a/lib/preset/preset-build.mjs b/lib/preset/preset-build.mjs
+index c326ada34317f80e009085ac207ec04d81ad41c7..94e4f599c6e410d1f6017f344bf048a14d80f3b6 100644
+--- a/lib/preset/preset-build.mjs
++++ b/lib/preset/preset-build.mjs
+@@ -16,0 +17 @@ import { configFeatures } from '../core/features.mjs';
++import { fusionLog } from './fusion.mjs';
+@@ -74 +75 @@ export function creativeLabEnabled(config, safeMode = false) {
+-export async function buildPreset(ctx, config, health) {
++export async function buildPreset(ctx, config, health, generation) {
+@@ -77 +78 @@ export async function buildPreset(ctx, config, health) {
+-    safeKeepsExecution: health.keepsExecution === true };
++    safeKeepsExecution: health.keepsExecution === true, generation };
+@@ -103,0 +105 @@ export async function buildPreset(ctx, config, health) {
++  let fallback;
+@@ -108,0 +111 @@ export async function buildPreset(ctx, config, health) {
++    fallback = 'official-declaration-unavailable';
+@@ -112,0 +116 @@ export async function buildPreset(ctx, config, health) {
++    fusionLog(ctx, { phase: 'plan', ...report.fusion, source, fallback, safeMode });
+@@ -122 +126,3 @@ export async function buildPreset(ctx, config, health) {
+-    return deriveDeepPtc(snapshot, settings).preset;
++    const { preset, report } = deriveDeepPtc(snapshot, settings);
++    fusionLog(ctx, { phase: 'plan', ...report.fusion, source: 'bundled snapshot', fallback: 'official-derivation-failed', safeMode });
++    return preset;
+diff --git a/lib/preset/preset-compat.mjs b/lib/preset/preset-compat.mjs
+index 79ea5207cb0e22cf390fdf29eb1871ea02535f53..441122f27583d1c9c5b18aaed51ebb0b2effcbf9 100644
+--- a/lib/preset/preset-compat.mjs
++++ b/lib/preset/preset-compat.mjs
+@@ -107 +107 @@ const BASE_PRESET_IDS = ['ptc', 'standard', 'minimal', CREATIVE_PRESET_ID];
+-const KNOWN_PRESET_IDS = ['deep-ptc', CREATIVE_PRESET_ID, 'ptc', 'standard', 'minimal'];
++const KNOWN_PRESET_IDS = ['deep-ptc-stack', CREATIVE_PRESET_ID, 'ptc', 'standard', 'minimal'];
+@@ -226 +226 @@ export function decidePresetId(exact, options = {}, info = {}) {
+-    ? options.nativeIds : ['deep-ptc'];
++    ? options.nativeIds : ['deep-ptc-stack'];
+@@ -333 +333 @@ export function installPresetCompat(ctx, options) {
+-    const nativeIds = Array.isArray(now.nativeIds) && now.nativeIds.length > 0 ? now.nativeIds : ['deep-ptc'];
++    const nativeIds = Array.isArray(now.nativeIds) && now.nativeIds.length > 0 ? now.nativeIds : ['deep-ptc-stack'];
+@@ -370 +370 @@ export function apply(ctx, config) {
+-    nativeIds: ['deep-ptc'],
++    nativeIds: ['deep-ptc-stack'],
+diff --git a/lib/preset/preset-watch.mjs b/lib/preset/preset-watch.mjs
+index 839f089c8df8507e7138ff134e03b6fb0744b4a8..310fdfcc582923d2ff5c8af95df605ab6b62e284 100644
+--- a/lib/preset/preset-watch.mjs
++++ b/lib/preset/preset-watch.mjs
+@@ -28,0 +29 @@ export function publishPreset(ctx, config, health) {
++  let generation = 0;
+@@ -31 +32 @@ export function publishPreset(ctx, config, health) {
+-    () => buildPreset(ctx, config, health),
++    target => buildPreset(ctx, config, target, ++generation),
+@@ -44 +45 @@ export function publishPreset(ctx, config, health) {
+-    return { enabled: true, nativeIds: ['deep-ptc'], fallback: config.presetFallback.get() || 'ptc', support };
++    return { enabled: true, nativeIds: ['deep-ptc-stack'], fallback: config.presetFallback.get() || 'ptc', support };
+@@ -51,2 +52,3 @@ export function publishPreset(ctx, config, health) {
+-  const verify = async () => {
+-    const row = (await ctx.agentPresets.compositionInventory?.())?.find(candidate => candidate.id === 'deep-ptc');
++  const verify = async ticket => {
++    const row = (await ctx.agentPresets.compositionInventory?.())?.find(candidate => candidate.id === 'deep-ptc-stack');
++    if (!active || ticket !== revision) return;
+@@ -55 +57 @@ export function publishPreset(ctx, config, health) {
+-    if (health.safeMode || failed.length === 0) return;
++    if (failed.length === 0) return;
+@@ -58,2 +59,0 @@ export function publishPreset(ctx, config, health) {
+-    health.safeMode = true;
+-    health.reason = reason;
+@@ -62,2 +62,2 @@ export function publishPreset(ctx, config, health) {
+-    health.keepsExecution = !failed.some(touchesExecution);
+-    await lifecycle.refresh();
++    candidate = { safeMode: true, reason, keepsExecution: !failed.some(touchesExecution) };
++    await refreshed(observed);
+@@ -65 +64,0 @@ export function publishPreset(ctx, config, health) {
+-  const refreshed = () => lifecycle.refresh().then(() => { void verify().catch(() => {}); });
+@@ -80,0 +80,25 @@ export function publishPreset(ctx, config, health) {
++  let observed;
++  let revision = 0;
++  let retry = false;
++  let active = true;
++  let candidate = { ...health };
++  const refreshed = async current => {
++    if (!active) return;
++    if (current !== observed) candidate = { safeMode: false, reason: '', keepsExecution: false };
++    observed = current;
++    const target = candidate;
++    const ticket = ++revision;
++    try {
++      await lifecycle.refresh(target);
++      if (!active) return;
++      Object.assign(health, target);
++      if (ticket !== revision) return;
++      previous = current;
++      retry = false;
++      if (!target.safeMode) void verify(ticket).catch(error => {
++        ctx.logger.warn('Deep PTC: preset health inspection failed (%s)', error.message);
++      });
++    } catch {
++      if (ticket === revision) retry = true;
++    }
++  };
+@@ -82,0 +107 @@ export function publishPreset(ctx, config, health) {
++  let dirty = false;
+@@ -84 +109,2 @@ export function publishPreset(ctx, config, health) {
+-    try { previous = await signature(); } catch (error) {
++    let current;
++    try { current = await signature(); } catch (error) {
+@@ -87,2 +113,2 @@ export function publishPreset(ctx, config, health) {
+-    // A failed publication is reported by the lifecycle and retried on the next change.
+-    await refreshed().catch(() => {});
++    // A notification has already queued a fresh check if this signature went stale.
++    if (!dirty) await refreshed(current);
+@@ -91,2 +117,2 @@ export function publishPreset(ctx, config, health) {
+-  let active = true;
+-  // Concurrent callers share one check, so several conversations opening together read once.
++  // Concurrent resolves share a check. A settings update during a read or publication
++  // must be observed before those callers lease the next preset.
+@@ -96,7 +122,6 @@ export function publishPreset(ctx, config, health) {
+-      const current = await signature();
+-      if (!active || current === previous) return;
+-      previous = current;
+-      health.safeMode = false;
+-      health.reason = '';
+-      health.keepsExecution = false;
+-      await refreshed().catch(() => {});
++      do {
++        dirty = false;
++        const current = await signature();
++        if (!active) return;
++        if (!dirty && (current !== previous || retry)) await refreshed(current);
++      } while (active && dirty);
+@@ -109 +134,4 @@ export function publishPreset(ctx, config, health) {
+-  ctx.on('loader/volatile-update', () => { void detect(); });
++  ctx.on('loader/volatile-update', () => {
++    dirty = true;
++    void detect();
++  });
+diff --git a/lib/preset/preset.json b/lib/preset/preset.json
+index ea0e2250f3713ee52b1d0499bad029b4d85e26d3..39e6615dd57f70723c3e0021ce797512392e12db 100644
+--- a/lib/preset/preset.json
++++ b/lib/preset/preset.json
+@@ -2,2 +2,2 @@
+-  "id": "deep-ptc",
+-  "order": 5,
++  "id": "deep-ptc-stack",
++  "order": 7,
+@@ -217 +217 @@
+-  "name": "Deep PTC"
++  "name": "深度PTC模式 (Stack)"
+diff --git a/lib/project/project-polish.mjs b/lib/project/project-polish.mjs
+index 2e5e351805c40c77d7cc21da98f6f5c19a3e143c..7314605a61ecfcbfad1170de48da8b4228855dfa 100644
+--- a/lib/project/project-polish.mjs
++++ b/lib/project/project-polish.mjs
+@@ -75 +75 @@ export function projectPolisher(ctx, store, publish) {
+-          request: { parent: agent, agentPreset: 'deep-ptc', maxDepth: host.resolveMaxDepth(), prompt: [{ type: 'text', text: polishInstruction(draft) }] } });
++          request: { parent: agent, agentPreset: 'deep-ptc-stack', maxDepth: host.resolveMaxDepth(), prompt: [{ type: 'text', text: polishInstruction(draft) }] } });
+diff --git a/lib/skill-catalog-cap.mjs b/lib/skill-catalog-cap.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4d746eb883ef5b1c586ff2821591f69f24769e83
+--- /dev/null
++++ b/lib/skill-catalog-cap.mjs
+@@ -0,0 +1,29 @@
++// What one catalog publishes, and how many candidates it had.
++//
++// Split out of skill-catalog.mjs on purpose: a live update keeps the previous version's modules in
++// memory, so a name imported from a file that already existed in an earlier release must exist in
++// that release too. scripts/check-live-update.mjs enforces exactly that, and the entry cap is newer
++// than skill-catalog.mjs.
++
++import { MAX_DESCRIPTION, MAX_ENTRIES } from './skill-catalog.mjs';
++
++const clean = value => typeof value === 'string' ? value.replace(/[\u0000-\u001f]/gu, ' ').trim() : '';
++
++/**
++ * The entries one catalog publishes, and how many candidates it had.
++ *
++ * The entry list alone cannot say whether it is everything: the cap is applied
++ * inside this module, so a caller that only sees `entries` would quietly
++ * describe a cut-down list as the complete catalog. `truncated` is that fact,
++ * and every consumer of the catalog message carries it through to the text.
++ */
++export function catalogSelection(skills, hidden = [], maxDescription = MAX_DESCRIPTION, maxEntries = MAX_ENTRIES) {
++  const blocked = new Set(Array.isArray(hidden) ? hidden : []);
++  const eligible = (Array.isArray(skills) ? skills : [])
++    .filter(skill => skill !== null && typeof skill === 'object' && typeof skill.name === 'string' && skill.name !== '' && !blocked.has(skill.name));
++  const entries = eligible
++    .slice(0, maxEntries)
++    .map(skill => ({ name: skill.name, description: clean(skill.description).slice(0, maxDescription) }))
++    .sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
++  return { entries, total: eligible.length, truncated: eligible.length > maxEntries };
++}
+diff --git a/lib/skill-catalog.mjs b/lib/skill-catalog.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4605d89e714cac1c0865b7578d4a3e721e728247
+--- /dev/null
++++ b/lib/skill-catalog.mjs
+@@ -0,0 +1 @@
++export * from './skill/skill-catalog.mjs';
+diff --git a/lib/skill/skill-card.mjs b/lib/skill/skill-card.mjs
+index e17439ef1ec20d5f9ca01d2171516a6e05c97879..95d6645c227f7919f040e53e167269f8470941a2 100755
+--- a/lib/skill/skill-card.mjs
++++ b/lib/skill/skill-card.mjs
+@@ -58 +58 @@ export function blankSkillState(header) {
+-  const active = header === undefined ? true : header.agentPreset === 'deep-ptc';
++  const active = header === undefined ? true : header.agentPreset === 'deep-ptc-stack';
+@@ -111 +111 @@ export function foldSkillState(state, event) {
+-    const active = event.data.agentPreset === 'deep-ptc';
++    const active = event.data.agentPreset === 'deep-ptc-stack';
+diff --git a/lib/skill/skill-catalog-cap.mjs b/lib/skill/skill-catalog-cap.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4d746eb883ef5b1c586ff2821591f69f24769e83
+--- /dev/null
++++ b/lib/skill/skill-catalog-cap.mjs
+@@ -0,0 +1,29 @@
++// What one catalog publishes, and how many candidates it had.
++//
++// Split out of skill-catalog.mjs on purpose: a live update keeps the previous version's modules in
++// memory, so a name imported from a file that already existed in an earlier release must exist in
++// that release too. scripts/check-live-update.mjs enforces exactly that, and the entry cap is newer
++// than skill-catalog.mjs.
++
++import { MAX_DESCRIPTION, MAX_ENTRIES } from './skill-catalog.mjs';
++
++const clean = value => typeof value === 'string' ? value.replace(/[\u0000-\u001f]/gu, ' ').trim() : '';
++
++/**
++ * The entries one catalog publishes, and how many candidates it had.
++ *
++ * The entry list alone cannot say whether it is everything: the cap is applied
++ * inside this module, so a caller that only sees `entries` would quietly
++ * describe a cut-down list as the complete catalog. `truncated` is that fact,
++ * and every consumer of the catalog message carries it through to the text.
++ */
++export function catalogSelection(skills, hidden = [], maxDescription = MAX_DESCRIPTION, maxEntries = MAX_ENTRIES) {
++  const blocked = new Set(Array.isArray(hidden) ? hidden : []);
++  const eligible = (Array.isArray(skills) ? skills : [])
++    .filter(skill => skill !== null && typeof skill === 'object' && typeof skill.name === 'string' && skill.name !== '' && !blocked.has(skill.name));
++  const entries = eligible
++    .slice(0, maxEntries)
++    .map(skill => ({ name: skill.name, description: clean(skill.description).slice(0, maxDescription) }))
++    .sort((left, right) => left.name < right.name ? -1 : left.name > right.name ? 1 : 0);
++  return { entries, total: eligible.length, truncated: eligible.length > maxEntries };
++}
+diff --git a/lib/skill/skill-catalog-changes.mjs b/lib/skill/skill-catalog-changes.mjs
+index 311945c03d557bdbee516af4210b34a753bdfe38..e57b8aba90dbf3acef61728853b1e9f70fd33f06 100644
+--- a/lib/skill/skill-catalog-changes.mjs
++++ b/lib/skill/skill-catalog-changes.mjs
+@@ -22 +22 @@ export function catalogChanges(before, after) {
+-export function catalogChangesText(changes, { incomplete = false } = {}) {
++export function catalogChangesText(changes, { incomplete = false, truncated = false, listed = 0, total = 0 } = {}) {
+@@ -32,0 +33,3 @@ export function catalogChangesText(changes, { incomplete = false } = {}) {
++    // A capped catalog says so here too: an amended list that silently stops at the cap reads as the
++    // whole catalog, and a skill past the cap looks uninstalled.
++    ...truncated ? [`Only the first ${listed} of ${total} matching skills are covered by this catalog. It is capped, so a skill missing from it may still be installed: call the \`skill\` tool with the exact name, or hide skills you do not use to make room for others.`, ''] : [],
+diff --git a/lib/skill/skill-catalog-history.mjs b/lib/skill/skill-catalog-history.mjs
+index f318a4fb8f5e537291274a5f2431f5b598c8f1f8..0b5789b8af835005943a77992fb8095af114a40d 100755
+--- a/lib/skill/skill-catalog-history.mjs
++++ b/lib/skill/skill-catalog-history.mjs
+@@ -31 +31 @@ export function sessionCatalogHistory(session) {
+-    if (visible.has(seq)) return { published, digest: catalogDigest(read.entries, read.incomplete), entries: read.entries, incomplete: read.incomplete };
++    if (visible.has(seq)) return { published, digest: catalogDigest(read.entries, read.incomplete, read.truncated), entries: read.entries, incomplete: read.incomplete, truncated: read.truncated === true };
+diff --git a/lib/skill/skill-catalog.mjs b/lib/skill/skill-catalog.mjs
+index 033e96812e0564ffc72fae7453cd0a102953d90b..0ee97c0d143094fcea6ee15337b93cd4de21f53f 100644
+--- a/lib/skill/skill-catalog.mjs
++++ b/lib/skill/skill-catalog.mjs
+@@ -17 +17 @@ const esc = value => value.replace(/&/gu, '&amp;').replace(/</gu, '&lt;').replac
+-export function catalogEntries(skills, hidden = [], maxDescription = MAX_DESCRIPTION) {
++export function catalogEntries(skills, hidden = [], maxDescription = MAX_DESCRIPTION, maxEntries = MAX_ENTRIES) {
+@@ -21 +21 @@ export function catalogEntries(skills, hidden = [], maxDescription = MAX_DESCRIP
+-    .slice(0, MAX_ENTRIES)
++    .slice(0, maxEntries)
+@@ -26,2 +26,2 @@ export function catalogEntries(skills, hidden = [], maxDescription = MAX_DESCRIP
+-/** Identity of one catalog: entries plus discovery completeness. */
+-export function catalogDigest(entries, incomplete = false) {
++/** Identity of one catalog: entries plus how complete the discovery was. */
++export function catalogDigest(entries, incomplete = false, truncated = false) {
+@@ -29 +29,2 @@ export function catalogDigest(entries, incomplete = false) {
+-  return createHash('sha256').update(incomplete ? 'incomplete\n' : '').update(canonical).digest('hex');
++  const salts = [incomplete ? 'incomplete' : '', truncated ? 'truncated' : ''].filter(Boolean);
++  return createHash('sha256').update(salts.length === 0 ? '' : salts.join(',') + '\n').update(canonical).digest('hex');
+@@ -33 +34 @@ export function catalogDigest(entries, incomplete = false) {
+-export function catalogText(entries, { incomplete = false, update = false } = {}) {
++export function catalogText(entries, { incomplete = false, truncated = false, total = 0, update = false } = {}) {
+@@ -38 +39,3 @@ export function catalogText(entries, { incomplete = false, update = false } = {}
+-      : 'The available skill catalog changed. This complete catalog replaces every earlier available-skills list in this session:')
++      : truncated
++        ? 'The available skill catalog changed. This catalog replaces every earlier available-skills list in this session:'
++        : 'The available skill catalog changed. This complete catalog replaces every earlier available-skills list in this session:')
+@@ -50,0 +54,3 @@ export function catalogText(entries, { incomplete = false, update = false } = {}
++    // A capped catalog says so. Without this line the message reads as the whole
++    // catalog, and a skill past the cap looks uninstalled.
++    ...truncated ? [`Only the first ${Array.isArray(entries) ? entries.length : 0} of ${total} matching skills are listed here. The catalog is capped, so a skill missing from this list may still be installed: call the \u0060skill\u0060 tool with the exact name, or hide skills you do not use to make room for others.`, ''] : [],
+@@ -64,2 +70,9 @@ export function catalogText(entries, { incomplete = false, update = false } = {}
+-export function catalogSource(entries, { incomplete = false, update = false } = {}) {
+-  return { kind: CATALOG_KIND, form: 'catalog', ...update ? { update: true } : {}, entries, ...incomplete ? { incomplete: true } : {} };
++export function catalogSource(entries, { incomplete = false, truncated = false, update = false } = {}) {
++  return {
++    kind: CATALOG_KIND,
++    form: 'catalog',
++    ...update ? { update: true } : {},
++    entries,
++    ...incomplete ? { incomplete: true } : {},
++    ...truncated ? { truncated: true } : {},
++  };
+@@ -77 +90 @@ export function readCatalogSource(source) {
+-  return { entries, incomplete: source.incomplete === true };
++  return { entries, incomplete: source.incomplete === true, truncated: source.truncated === true };
+diff --git a/lib/skill/skill-manager.mjs b/lib/skill/skill-manager.mjs
+index acf6dbc3e45a5947154f423bb7e85a980b5eced8..871b5646b287be9d1b650085cd101de1826f1e65 100644
+--- a/lib/skill/skill-manager.mjs
++++ b/lib/skill/skill-manager.mjs
+@@ -11,0 +12 @@ import { randomUUID } from 'node:crypto';
++import { resolve } from 'node:path';
+@@ -14,0 +16,2 @@ import { isDeepPtcSession } from '../core/session-preset.mjs';
++import { serviceFor } from '../core/preset-service.mjs';
++import { DEFAULT_MODE_INSTRUCTIONS, DEFAULT_MODE_SECTION, DEFAULT_MODE_SKILL, fusionLog } from '../preset/fusion.mjs';
+@@ -18,0 +22 @@ import { catalogDigest, catalogEntries, catalogMessageOf, catalogSource, catalog
++import { catalogSelection } from './skill-catalog-cap.mjs';
+@@ -33,2 +37,2 @@ function userTextOf(message) {
+-export function apply(ctx) {
+-  return installSkillManager(ctx);
++export function apply(ctx, config) {
++  return installSkillManager(ctx, {}, { config });
+@@ -38 +42 @@ export function apply(ctx) {
+-export function installSkillManager(ctx, helpers = {}, { store = createSkillStore() } = {}) {
++export function installSkillManager(ctx, helpers = {}, { store = createSkillStore(), config = {} } = {}) {
+@@ -113,0 +118,55 @@ export function installSkillManager(ctx, helpers = {}, { store = createSkillStor
++  if (config.fusion) {
++    const observed = new WeakMap();
++    const fromPackage = skill => {
++      const base = skill?.resourceBase;
++      return skill?.source === 'bundled' && base?.kind === 'directory' && base.host === undefined &&
++        typeof base.path === 'string' && resolve(base.path) === resolve(config.pstackRoot, DEFAULT_MODE_SKILL);
++    };
++    async function defaultMode(agent, context) {
++      const planned = config.fusion.planned.pstackSkills;
++      if (planned !== 'mounted') return planned;
++      if (config.skillToolDisabled || bindingOf(ctx.tools, 'skill', agent, context.toolStep) !== skillTool) return 'skill-tool-unavailable';
++      if (store.hidden().includes(DEFAULT_MODE_SKILL) || managedSkill(DEFAULT_MODE_SKILL)?.hidden) return 'hidden';
++      const lookup = await lookupOf(ctx, agent, context.signal);
++      const summary = (await ctx.skills.list(lookup)).find(row => row.name === DEFAULT_MODE_SKILL);
++      if (summary === undefined) return 'missing-skill';
++      if (!fromPackage(summary)) return 'shadowed';
++      if (!usable(ctx, lookup, summary) || !isModelInvocable(summary)) return 'unavailable';
++      const skill = await ctx.skills.get(DEFAULT_MODE_SKILL, lookup);
++      if (skill === undefined) return 'missing-skill';
++      if (!fromPackage(skill)) return 'shadowed';
++      return usable(ctx, lookup, skill) && isModelInvocable(skill) ? 'active' : 'unavailable';
++    }
++    ctx.effect(() => ctx.on('system-prompt/assemble', async (_input, context, next) => {
++      const assembly = await next();
++      const agent = context.agent ?? context.scope;
++      if (!agent?.session) return assembly;
++      const composed = agent.ctx && ctx.get?.('agentPresets')?.composedPreset?.(agent.ctx);
++      if (composed !== undefined ? composed !== 'deep-ptc-stack' : !isDeepPtcSession(ctx, agent.session)) return assembly;
++      let mode = await defaultMode(agent, context).catch(() => 'discovery-failed');
++      const sections = assembly.sections.filter(section => section.name !== DEFAULT_MODE_SECTION);
++      if (mode === 'active') {
++        if (sections.some(section => section.complete === true)) mode = 'complete-prompt';
++        else sections.push({ name: DEFAULT_MODE_SECTION, order: 10201, text: DEFAULT_MODE_INSTRUCTIONS, interpolate: false });
++      }
++      try {
++        const compaction = serviceFor(agent, 'compaction');
++        const engine = compaction?.constructor?.name ?? null;
++        const archiveTool = Boolean(bindingOf(ctx.tools, 'live_compact_context', agent, context.toolStep));
++        const liveCompact = typeof compaction?.recordDecision === 'function'
++          ? compaction.standDown?.() === true ? 'stand-down' : 'active'
++          : !compaction ? 'service-unavailable' : config.fusion.planned.liveCompact === 'planned' ? 'engine-fallback' : 'official';
++        const effective = { liveCompact, engine, archiveTool, defaultMode: mode };
++        const observation = JSON.stringify(effective);
++        if (observed.get(agent) !== observation) {
++          fusionLog(ctx, { phase: 'session', ...config.fusion, session: agent.session.id, effective });
++          observed.set(agent, observation);
++        }
++      } catch (error) {
++        ctx.logger.warn('Deep PTC: session fusion inspection failed (%s)', error.message);
++      }
++      return sections.length === assembly.sections.length && sections.every((section, index) => section === assembly.sections[index])
++        ? assembly : { ...assembly, sections };
++    }), 'Deep PTC: effective fusion prompt');
++  }
++
+@@ -131,2 +190,4 @@ export function installSkillManager(ctx, helpers = {}, { store = createSkillStor
+-      const entries = catalogEntries(snapshot.skills.filter(skill => isModelInvocable(skill) && usable(ctx, lookup, skill)), store.hidden());
+-      const digest = catalogDigest(entries, incomplete);
++      // Filter skills by current source scope first, then cap the visible catalog.
++      const { entries, total, truncated } = catalogSelection(
++        snapshot.skills.filter(skill => isModelInvocable(skill) && usable(ctx, lookup, skill)), store.hidden());
++      const digest = catalogDigest(entries, incomplete, truncated);
+@@ -148,4 +209,4 @@ export function installSkillManager(ctx, helpers = {}, { store = createSkillStor
+-        ? userMessage({ content: [{ type: 'text', text: catalogChangesText(changes, { incomplete }) }],
+-          source: { ...catalogSource(entries, { incomplete, update: true }), form: 'changes' } })
+-        : userMessage({ content: [{ type: 'text', text: catalogText(entries, { incomplete, update }) }],
+-          source: catalogSource(entries, { incomplete, update }) });
++        ? userMessage({ content: [{ type: 'text', text: catalogChangesText(changes, { incomplete, truncated, listed: entries.length, total }) }],
++          source: { ...catalogSource(entries, { incomplete, truncated, update: true }), form: 'changes' } })
++        : userMessage({ content: [{ type: 'text', text: catalogText(entries, { incomplete, truncated, total, update }) }],
++          source: catalogSource(entries, { incomplete, truncated, update }) });
+diff --git a/lib/tools/tool-policy.mjs b/lib/tools/tool-policy.mjs
+index 662ed389db798c6dd07cba9b387b41486d809049..6db4c19f4a17ecda0ee0f628d9d81528e9c21f55 100644
+--- a/lib/tools/tool-policy.mjs
++++ b/lib/tools/tool-policy.mjs
+@@ -14,0 +15,2 @@ export const compatibilityPolicy = `## Efficient tool cooperation
++- When GenUI is installed and a visual or interactive reply is useful, find the 'genui' skill with deep_ptc_tools(action=skills), then load it with the returned official loader. Search and load validate_dsh_ui or render_ui only when needed; never assume an undiscovered tool is callable. Use GenUI for visual presentation and local exploration. Use Deep PTC's own cards for task approval, task changes, project changes, and other decisions that must update PTC state.
++- Treat [genui-action] as a structured UI event and follow its action and payload. It does not approve or update a pending Deep PTC card. After compaction, use the latest re-sent Deep PTC state as authoritative and rebuild a GenUI view from current state when its earlier fence is no longer present.
+diff --git a/lib/uninstall-guard/index.mjs b/lib/uninstall-guard/index.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..8b8b05897261d6a37f59caedf5778e381fd4c97a
+--- /dev/null
++++ b/lib/uninstall-guard/index.mjs
+@@ -0,0 +1,165 @@
++/**
++ * uninstall-guard — 让 deep-ptc-stack 可以被安全地停用或卸载。
++ *
++ * ## 它修的是什么
++ *
++ * 本包向宿主注册一个 agent preset（id `deep-ptc-stack`）。用户在会话选择器里把它
++ * 设为默认后，宿主会把 `selectedDefault: deep-ptc-stack` 写进 profile 的
++ * `cordis.patch.yml`（`agent-preset-registry` 行的 config）。这个指针的**写**
++ * 只发生在用户换预设时，而插件被停用/卸载时宿主只改两处：
++ *
++ *   - `selectBundle(false)` 删 `dsh.profile.bundles` 里的包名
++ *     （dsh-plugin-manager/lib/index.js:3064-3080）；
++ *   - 卸载时再 `pnpm remove` 掉 `node_modules/<包名>`。
++ *
++ * 两处都不碰 `selectedDefault`。于是下一次新建会话会在
++ * `presets.resolve('deep-ptc-stack')` 抛 `agent-preset/not-found`
++ * （dsh-agent-preset-registry/lib/index.js:612-622），而新建会话的调用点
++ * （dsh-api-session-controller/lib/index.js:269）没有兜底 —— 用户看到的是
++ * 「插件装了/卸了之后，整个应用新建不了会话」。
++ *
++ * ## 它做两件事，都在磁盘上判断
++ *
++ * 1. **加载时自愈**：如果某个 profile 的指针指向本预设，但本预设在该 profile
++ *    里已经不可用（包不在、bundles 不在、或预设行被 disabled），把指针回落到
++ *    `standard`。这是给「宿主已经崩过、用户手动删了目录、现在重启」这一类的
++ *    事后补救 —— 崩溃之后再启动，本插件若还随其他 bundle 一起加载（例如用户
++ *    只是删了目录还没删 bundles 项），这一步会在任何人新建会话之前修好。
++ * 2. **离开前收尾**：`ctx.effect` 的 disposer 在 fiber 销毁时执行，也就是
++ *    「停用 bundle」「卸载插件」「热重载」都会走这里。disposer 里再判一次
++ *    「本预设还有效吗」—— 有效就什么都不做（正常退出时必须不能动用户的默认），
++ *    失效才收指针。
++ *
++ * 判据永远是磁盘，不是宿主当前的内存状态：正常退出时磁盘上包还在、bundles
++ * 还有、补丁没 disabled，三项为真 → 不动；被停用/卸载时宿主**先写盘再
++ * reload**，所以 disposer 看到的已经是「不可用」的那份磁盘状态。
++ *
++ * ## 恢复
++ *
++ * 收指针时在 profile 目录留一份 `.deep-ptc-stack-guard.json` 备忘。插件重新可用后，
++ * 加载时若备忘在、且指针仍停在我们写下的回落值（说明用户没另选过），就把它
++ * 恢复成 `deep-ptc-stack`。用户期间换过预设则只删备忘，不覆盖用户的选择。
++ *
++ * ## 为什么这个文件自己带一个 package.json
++ *
++ * 本包同时有浏览器半边（`dsh.client` → `./client`），而宿主 0.2.2-rc.1 的
++ * `@deepseek-ai/dsh-client-modules` 会**按 Loader 行**找客户端包：
++ * `ClientModuleRegistry.locatePkgJson` 对路径式行（`./lib/xxx.mjs`）取
++ * 「模块所在目录向上最近的 package.json」，再把该包当成一个客户端来源
++ * （`lib/index.js:815-862`、`:946-951`）。同一包被两行引用时它直接抛
++ *
++ *   client-modules: package <name> resolves from multiple active Loader sources
++ *
++ * 于是宿主根本起不来 —— 比我们要修的悬空指针更糟。
++ *
++ * 修法不是拆包，而是给这个宿主侧的守卫**自己的 manifest**：`lib/uninstall-guard/
++ * package.json` 声明一个不带 `dsh.client` 的包名，最近的 manifest 换人，
++ * 它就不再被算成 `dsh-deep-ptc-stack` 的第二个客户端来源。
++ * **删掉这个 package.json 会让整个桌面端启动失败**，别当垃圾清理。
++ *
++ * ## 边界
++ *
++ * 只写一个 YAML 标量的值，不解析、不重排、不新增/删除键；任何异常只
++ * `warnOnce`，绝不抛出 —— 一个生命周期工具的失败不该让宿主的 profile 起不来。
++ */
++
++import {
++  PRESET_ID,
++  FALLBACK_PRESET_ID,
++  PACKAGE_NAME,
++  resolveDshHome,
++  clearDanglingPointers,
++  restorePointers,
++} from '../guard-lifecycle.mjs'
++
++/** Cordis 插件名，用于 loader 诊断。 */
++export const name = 'deep-ptc-stack-uninstall-guard'
++
++/** 读字符串配置，空值回落默认。 */
++function textOption(config, key, fallback) {
++  const value = config?.[key]
++  return typeof value === 'string' && value.trim() !== '' ? value.trim() : fallback
++}
++
++export function apply(ctx, config = {}) {
++  const presetId = textOption(config, 'presetId', PRESET_ID)
++  const fallbackId = textOption(config, 'fallbackId', FALLBACK_PRESET_ID)
++  const packageName = textOption(config, 'packageName', PACKAGE_NAME)
++  const home = textOption(config, 'dshHome', resolveDshHome())
++  const options = { presetId, fallbackId, packageName }
++
++  let warned = false
++  const warnOnce = message => {
++    if (warned) return
++    warned = true
++    try {
++      ctx.logger.warn(message)
++    } catch {
++      // 日志服务不可用时静默：本插件存在的意义是消除崩溃，不是制造崩溃。
++    }
++  }
++
++  /** 把一次批量结果压成一行可读日志；没有变化时返回 null。 */
++  const describe = results => {
++    const changed = results.filter(result => result.changed)
++    if (changed.length === 0) return null
++    return changed
++      .map(result => `${result.profile}: ${result.from} → ${result.to}（${result.reason}）`)
++      .join('；')
++  }
++
++  /**
++   * 启动期一次对账。先恢复（插件回到可用），再收指针（插件不可用）。
++   *
++   * 两个动作都是「只在真需要时写一行」，所以可以无脑连跑；顺序也不影响结果，
++   * 因为 restoreProfile 只在备忘存在且插件可用时生效，repairProfile 只在插件
++   * 不可用时生效，二者互斥。
++   */
++  const reconcile = () => {
++    try {
++      const restored = describe(restorePointers(home, options))
++      if (restored !== null) {
++        try {
++          ctx.logger.info(`${name}: 已恢复默认预设指针 ${restored}`)
++        } catch { /* 同上 */ }
++      }
++      const repaired = describe(clearDanglingPointers(home, options))
++      if (repaired !== null) {
++        warnOnce(
++          `${name}: 检测到指向 ${presetId} 的默认预设指针已悬空，已回落到 ${fallbackId} —— ${repaired}。` +
++          `重新启用本插件后会自动恢复。`
++        )
++      }
++    } catch (error) {
++      warnOnce(`${name}: 启动对账失败，跳过（不影响宿主）：${String((error && error.message) || error)}`)
++    }
++  }
++
++  /** 离开前收尾。同步、只碰一行、永不抛出。 */
++  const cleanup = () => {
++    try {
++      const results = clearDanglingPointers(home, options)
++      const repaired = describe(results)
++      if (repaired !== null) warnOnce(`${name}: 已收走悬空指针 ${repaired}`)
++    } catch {
++      // disposer 里连日志都不可靠（logger 可能已经先被拆掉），静默退出。
++    }
++  }
++
++  reconcile()
++
++  // `ctx.effect` 是 Cordis 的收集器：setup 里返回的 disposer 会在 fiber 销毁时
++  // 被逆序调用，同步函数直接执行。停用 bundle、卸载插件、热重载都走这条路径。
++  if (typeof ctx.effect === 'function') {
++    ctx.effect(() => cleanup, `${name}: clear dangling preset pointer`)
++    return
++  }
++
++  // 老版本宿主没有 effect 时的退路：fiber 自身的 dispose 事件。
++  if (typeof ctx.on === 'function') {
++    ctx.on('dispose', () => cleanup())
++    return
++  }
++
++  warnOnce(`${name}: 宿主没有提供 effect/dispose 钩子，卸载时需要手动执行 npx dsh-deep-ptc-stack doctor --fix`)
++}
+diff --git a/lib/uninstall-guard/package.json b/lib/uninstall-guard/package.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..fbe340eddf514c27957b2034af689f014fb9dd3f
+--- /dev/null
++++ b/lib/uninstall-guard/package.json
+@@ -0,0 +1,7 @@
++{
++  "name": "dsh-deep-ptc-stack-uninstall-guard",
++  "version": "0.0.0",
++  "private": true,
++  "type": "module",
++  "description": "宿主侧卸载守卫的内部 manifest：最近的 package.json 不含 dsh.client，宿主才不会把它算成 dsh-deep-ptc-stack 的第二个客户端来源。不要单独发布，也不要删。"
++}
+diff --git a/scripts/check-context-host.cjs b/scripts/check-context-host.cjs
+index 76861bd0b31787b731c31d572194b681e4c2a328..3acf807261d446462f85bd3deb1f62cd04603ef0 100644
+--- a/scripts/check-context-host.cjs
++++ b/scripts/check-context-host.cjs
+@@ -2 +2,2 @@
+-// recording adapter only. No profile, storage, network or real model.
++// recording adapter only. Loads the bundled Live Compact engine in an isolated
++// home. No active profile, account storage, network or real model.
+@@ -4 +5 @@
+-// Runs Deep PTC's prompt modules in DSH's own AgentLoop and compaction engine and checks that,
++// Runs Deep PTC's prompt modules in DSH's own AgentLoop and bundled Live Compact engine and checks that,
+@@ -8,0 +10,2 @@ const path = require('node:path');
++const fs = require('node:fs');
++const os = require('node:os');
+@@ -11 +14,8 @@ const assert = require('node:assert/strict');
+-const root = process.env.PTC_RUNTIME_MODULES || path.join(path.dirname(process.execPath), 'resources/app.asar/dsh/node_modules');
++const isolatedHome = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ptc-context-host-'));
++process.env.HOME = isolatedHome;
++process.env.USERPROFILE = isolatedHome;
++process.env.APPDATA = path.join(isolatedHome, 'AppData', 'Roaming');
++process.env.LOCALAPPDATA = path.join(isolatedHome, 'AppData', 'Local');
++process.env.DSH_HOME = path.join(isolatedHome, '.dsh');
++process.once('exit', () => fs.rmSync(isolatedHome, { recursive: true, force: true }));
++const root = path.resolve(process.env.PTC_RUNTIME_MODULES || path.join(path.dirname(process.execPath), 'resources/app.asar/dsh/node_modules'));
+@@ -30,0 +41,2 @@ async function check() {
++  const { default: SpineCompactionEngine } = await import(pathToFileURL(path.join(pkg, 'live-compact', 'index.js')).href);
++  const { default: LiveCompactEntry } = await import(pathToFileURL(path.join(pkg, 'live-compact', 'shell.js')).href);
+@@ -53 +65,2 @@ async function check() {
+-    await ctx.plugin(load('compaction-basic').default, { auto: false, summarizationProvider: 'mock', summarizationModel: 'mock' });
++    await ctx.plugin(LiveCompactEntry, { auto: false, summarizationProvider: 'mock', summarizationModel: 'mock' });
++    assert.ok(ctx.compaction instanceof SpineCompactionEngine, 'the bundled Live Compact engine owns DSH compaction');
+@@ -72 +85 @@ async function check() {
+-    const { agent } = await ctx.agents.create({ sessionId: 'modules', agentOptions: { provider: 'mock', model: 'mock' }, meta: { agentPreset: 'deep-ptc', cwd: __dirname } });
++    const { agent } = await ctx.agents.create({ sessionId: 'modules', agentOptions: { provider: 'mock', model: 'mock' }, meta: { agentPreset: 'deep-ptc-stack', cwd: __dirname } });
+@@ -131 +144 @@ async function check() {
+-    console.log('PASS: ' + chats().length + ' AgentLoop requests each extend the last; one real compaction rebased the system prompt and left one copy of each module; replay matches');
++    console.log('PASS: bundled Live Compact handled one real compaction; ' + chats().length + ' AgentLoop requests extend the last, modules rebase once and replay matches');
+diff --git a/scripts/check-rc-web.mjs b/scripts/check-rc-web.mjs
+index 1d43b1b983b7aa5056a5c32aea7c552930a4e1ec..36c3200b20a706381c39cd28b4cdf71ffd110b39 100644
+--- a/scripts/check-rc-web.mjs
++++ b/scripts/check-rc-web.mjs
+@@ -1,2 +1 @@
+-// Run with a dedicated npm install of @deepseek-ai/dsh. PTC_RUNTIME_MODULES is its node_modules.
+-// Uses a fresh loopback-only profile and an observation hook in a temporary plugin copy.
++// Run with Node and a DSH installation's node_modules in PTC_RUNTIME_MODULES.
+@@ -4 +3 @@ import assert from 'node:assert/strict';
+-import { spawn } from 'node:child_process';
++import { spawn, spawnSync } from 'node:child_process';
+@@ -6,0 +6 @@ import fs from 'node:fs';
++import os from 'node:os';
+@@ -8,0 +9,2 @@ import { setTimeout as wait } from 'node:timers/promises';
++import { pathToFileURL } from 'node:url';
++import { parseArgs } from 'node:util';
+@@ -10 +11,0 @@ import { connect } from '../lib/creative/virtual-client.mjs';
+-import { builtinSkills } from '../lib/skill/skill-routes.mjs';
+@@ -13 +14,5 @@ const src = path.resolve(import.meta.dirname, '..');
+-assert.ok(process.env.PTC_RUNTIME_MODULES, 'Set PTC_RUNTIME_MODULES to the isolated RC npm installation');
++const { values: args } = parseArgs({ options: {
++  package: { type: 'string' }, 'legacy-package': { type: 'string' }, matrix: { type: 'boolean' },
++  timeline: { type: 'boolean' }, resume: { type: 'boolean' },
++} });
++assert.ok(process.env.PTC_RUNTIME_MODULES, 'Set PTC_RUNTIME_MODULES to the DSH installation');
+@@ -16,6 +21,15 @@ const cli = path.join(modules, '@deepseek-ai/dsh/lib/bin.js');
+-assert.ok(fs.existsSync(cli));
+-const test = fs.mkdtempSync(path.join(path.dirname(modules), 'ptc-web-'));
+-const home = path.join(test, 'dsh'), profile = path.join(home, 'profiles/web'), user = path.join(test, 'user');
+-const manifest = JSON.parse(fs.readFileSync(path.join(src, 'package.json'), 'utf8'));
+-const dir = path.join(profile, 'node_modules', manifest.name);
+-const clean = text => text.replace(/https?:\/\/\S+/gu, '[url]').replaceAll(test, '$TEST');
++assert.ok(fs.existsSync(cli), 'Missing DSH CLI: ' + cli);
++const host = JSON.parse(fs.readFileSync(path.join(modules, '@deepseek-ai/dsh/package.json'), 'utf8')).version;
++const source = JSON.parse(fs.readFileSync(path.join(src, 'package.json'), 'utf8'));
++const archive = args.package && path.resolve(args.package);
++const legacyArchive = args['legacy-package'] && path.resolve(args['legacy-package']);
++for (const file of [archive, legacyArchive].filter(Boolean)) {
++  assert.ok(fs.statSync(file).isFile() && file.endsWith('.tgz'), 'Use an npm pack .tgz: ' + file);
++}
++if (args.matrix) assert.ok(archive, '--matrix requires --package');
++const dependencies = ['js-yaml', 'argparse'].map(name => path.join(src, 'node_modules', name));
++const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ptc-package-'));
++const install = path.join(scratch, 'candidate');
++const installed = path.join(install, 'node_modules', source.name);
++const legacy = path.join(scratch, 'legacy');
++const legacyCommit = '622da264c0af7a0071068647af165e051faa211f';
+@@ -23,6 +37,34 @@ const write = (file, object) => fs.writeFileSync(file, JSON.stringify(object));
+-let server, output = '';
+-try {
+-  fs.mkdirSync(user);
+-  fs.mkdirSync(dir, { recursive: true });
+-  for (const f of ['package.json', ...manifest.files, 'node_modules/js-yaml', 'node_modules/argparse']) {
+-    fs.cpSync(path.join(src, f), path.join(dir, f), { recursive: true });
++const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
++const clean = (text, root) => text.replace(/https?:\/\/\S+/gu, '[url]').replaceAll(root, '$TEST');
++const baseCase = { liveCompact: true, pstackSkills: true };
++const cases = args.matrix ? [
++  { liveCompact: false, pstackSkills: false },
++  { liveCompact: false, pstackSkills: true },
++  { liveCompact: true, pstackSkills: false },
++  baseCase,
++  { liveCompact: false, pstackSkills: true, legacyTakeover: true },
++  { ...baseCase, skill: 'project' },
++  { ...baseCase, skill: 'personal' },
++  { ...baseCase, pstackSkills: false, skill: 'personal' },
++  { ...baseCase, skill: 'hidden' },
++  { ...baseCase, skill: 'missing' },
++] : [baseCase];
++
++function run(command, argv, options = {}) {
++  const env = { ...process.env };
++  delete env.npm_config_dry_run;
++  delete env.NPM_CONFIG_DRY_RUN;
++  const result = spawnSync(command, argv, { stdio: 'inherit', timeout: 120000, env, ...options });
++  if (result.error) throw result.error;
++  assert.equal(result.status, 0, command + ' failed (' + (result.signal ?? result.status) + ')');
++}
++
++const npmCli = process.env.npm_execpath;
++const npm = npmCli ? process.execPath : process.platform === 'win32' ? 'npm.cmd' : 'npm';
++const npmArgs = npmCli ? [npmCli] : [];
++
++function installPackage(prefix, packageFile) {
++  if (packageFile) {
++    run(npm, [...npmArgs, 'install', '--offline', '--legacy-peer-deps', '--ignore-scripts', '--no-audit', '--no-fund', '--no-save',
++      '--package-lock=false', '--install-links', '--prefix', prefix, packageFile, ...dependencies]);
++    return;
+@@ -29,0 +72,35 @@ try {
++  fs.mkdirSync(installed, { recursive: true });
++  for (const file of ['package.json', ...source.files]) {
++    fs.cpSync(path.join(src, file), path.join(installed, file), { recursive: true });
++  }
++  for (const dep of dependencies) fs.cpSync(dep, path.join(install, 'node_modules', path.basename(dep)), { recursive: true });
++}
++
++function packLegacy() {
++  const dir = path.join(scratch, 'source');
++  const tar = path.join(scratch, 'source.tar');
++  fs.mkdirSync(dir);
++  run('git', ['archive', '--format=tar', '--output=' + tar, legacyCommit], { cwd: src });
++  run('tar', ['-xf', tar, '-C', dir]);
++  run(npm, [...npmArgs, 'pack', '--ignore-scripts', '--pack-destination', scratch], { cwd: dir, stdio: 'ignore' });
++  return path.join(scratch, source.name + '-3.0.1.tgz');
++}
++
++function profilePaths(root) {
++  const home = path.join(root, 'dsh');
++  return { root, home, profile: path.join(home, 'profiles/web'), user: path.join(root, 'user') };
++}
++
++function deploy(profile, prefix) {
++  const target = path.join(profile, 'node_modules');
++  fs.rmSync(target, { recursive: true, force: true });
++  fs.cpSync(path.join(prefix, 'node_modules'), target, { recursive: true });
++  fs.symlinkSync(path.join(modules, '@deepseek-ai'), path.join(target, '@deepseek-ai'), 'junction');
++  return path.join(target, source.name);
++}
++
++function configure({ root, home, profile, user }, scenario, { prefix = install, replay = false } = {}) {
++  fs.mkdirSync(user);
++  const bundled = deploy(profile, prefix);
++  const manifest = read(path.join(bundled, 'package.json'));
++  assert.equal(manifest.name, source.name);
+@@ -31,2 +108,2 @@ try {
+-  if (process.argv.includes('--timeline')) bundles.push('@deepseek-ai/dsh-timeline');
+-  if (process.argv.includes('--resume')) bundles.push('@deepseek-ai/dsh-session-auto-resume');
++  if (args.timeline) bundles.push('@deepseek-ai/dsh-timeline');
++  if (args.resume) bundles.push('@deepseek-ai/dsh-session-auto-resume');
+@@ -35,9 +112,20 @@ try {
+-  fs.copyFileSync(path.join(src, 'scripts/rc-observer.mjs'), path.join(dir, 'lib/rc-observer.mjs'));
+-  const entry = path.join(dir, 'lib/index.mjs');
+-  const code = fs.readFileSync(entry, 'utf8');
+-  assert.ok(code.includes('installLayers(ctx, config);'));
+-  fs.writeFileSync(entry, "import { observe } from './rc-observer.mjs';\n" +
+-    code.replace('installLayers(ctx, config);', 'installLayers(ctx, config); observe(ctx);'));
+-  const env = { HOME: user, USERPROFILE: user, DSH_HOME: home, APPDATA: user, LOCALAPPDATA: user, NO_COLOR: '1' };
+-  for (const k of ['PATH','SystemRoot','ComSpec','PATHEXT','TEMP','TMP','WINDIR','ProgramFiles','LANG']) {
+-    if (process.env[k]) env[k] = process.env[k];
++  const observer = path.join(profile, 'rc-observer.mjs');
++  fs.copyFileSync(path.join(src, 'scripts/rc-observer.mjs'), observer);
++  const { liveCompact, pstackSkills, skill, legacyTakeover } = scenario;
++  write(path.join(profile, 'cordis.patch.yml'), [
++    { id: 'deep-ptc-settings', config: { liveCompact, pstackSkills } },
++    ...(legacyTakeover ? [{ id: 'compaction-spine', config: { takeoverPresets: true } }] : []),
++    ...(replay ? [{ id: 'agent-default-model', config: { provider: 'matrix-replay', model: 'matrix-replay' } }] : []),
++    { insert: [{ id: 'test-observer', name: pathToFileURL(observer).href }] },
++  ]);
++  if (skill === 'hidden') {
++    const dir = path.join(home, 'storages', 'deep-ptc-skills');
++    fs.mkdirSync(dir, { recursive: true });
++    write(path.join(dir, 'skills.json'), { v: 1, hidden: ['poteto-mode'] });
++  }
++  if (skill === 'missing') fs.unlinkSync(path.join(bundled, 'pstack-skills', 'poteto-mode', 'SKILL.md'));
++  if (skill === 'project' || skill === 'personal') {
++    if (skill === 'project') run('git', ['init', '--quiet', root]);
++    const dir = path.join(skill === 'project' ? root : user, skill === 'project' ? '.dsh' : '.agents', 'skills', 'poteto-mode');
++    fs.mkdirSync(dir, { recursive: true });
++    fs.writeFileSync(path.join(dir, 'SKILL.md'), '---\nname: poteto-mode\ndescription: Isolated test skill.\n---\nMATRIX_PERSONAL_POTETO_MODE\n');
+@@ -45,8 +133,16 @@ try {
+-  server = spawn(process.execPath, [cli, '--profile','web','--port','0','--host','127.0.0.1','--no-open'],
+-    { cwd: test, env, windowsHide: true, stdio: ['ignore','pipe','pipe'] });
+-  for (const stream of [server.stdout, server.stderr]) stream.on('data', b => { output += b.toString(); });
+-  const until = async (probe, n) => {
+-    for (let i = 0; i < n && server.exitCode === null; i++) {
+-      await wait(250);
+-      const ready = probe();
+-      if (ready) return ready;
++}
++
++function assertSession(facts, scenario) {
++  const deep = facts.preset === 'deep-ptc-stack';
++  const live = deep ? scenario.liveCompact : true;
++  const { skill, pstackSkills } = scenario;
++  assert.deepEqual(facts.direct, ['run_code']);
++  assert.equal(facts.groupVisible, deep, 'Deep Group visibility');
++  assert.ok(facts.updates > 0);
++  assert.equal(facts.compaction, live ? 'SpineCompactionEngine' : 'BasicCompactionEngine', 'preset-scoped compaction');
++  assert.equal(facts.bindings.includes('live_compact_context'), live, 'archive tool binding');
++  assert.equal(facts.archiveInSdk, live, 'archive tool in the program SDK');
++  assert.equal(facts.archive.find.ok, live, 'archive search authorization');
++  if (!live) {
++    for (const result of Object.values(facts.archive)) {
++      assert.deepEqual(result, { ok: false, code: 'UNKNOWN_TOOL' }, 'archive dispatch rejected before tool body');
+@@ -54,35 +149,0 @@ try {
+-    throw Error('Host timed out or exited: ' + clean(output).slice(-1600));
+-  };
+-  const url = await until(() => output.match(/http:\/\/(?:127\.0\.0\.1|localhost):\d+[^\s"'<>]*/u)?.[0], 480);
+-  const client = await connect(url);
+-  for (const agentPreset of ['deep-ptc', 'ptc']) {
+-    const created = await client.call('session/create', { request: { agentPreset, cwd: test } }, AbortSignal.timeout(30000));
+-    assert.equal(created.agentPreset, agentPreset);
+-    const file = path.join(home, agentPreset + '-facts.json');
+-    await until(() => fs.existsSync(file), 100);
+-    const facts = JSON.parse(fs.readFileSync(file));
+-    assert.ifError(facts.error ? Error(clean(facts.error)) : null);
+-    console.log(JSON.stringify(facts));
+-    assert.deepEqual(facts.direct, ['run_code']);
+-    assert.equal(facts.groupVisible, agentPreset === 'deep-ptc', agentPreset + ' Deep Group visibility');
+-    assert.ok(facts.updates > 0);
+-    if (agentPreset === 'ptc') continue;
+-    assert.equal(facts.timeline, process.argv.includes('--timeline'));
+-    assert.equal(facts.autoResume, process.argv.includes('--resume'));
+-    assert.deepEqual(facts.layers, [true, true, true]);
+-    assert.equal(facts.writeDenied, true, 'hold denies a closing verdict through the RC tool pipeline');
+-    assert.deepEqual(facts.control, ['success', 'error', true, 'success', false]);
+-    assert.equal(facts.kind, 'main');
+-    assert.equal(facts.workspace, 'local');
+-    assert.deepEqual(facts.missing, []);
+-    assert.equal(facts.deferred, true, 'first SDK hides external schemas');
+-    assert.equal(facts.disclosed, true, 'load makes the selected schema visible');
+-    assert.equal(new Set(facts.bindings).size, facts.bindings.length);
+-    assert.ok(facts.matches > 0 && facts.skillSize > 0);
+-    const res = await fetch(client.origin + '/deep-ptc/skills/list', { signal: AbortSignal.timeout(10000),
+-      headers: { cookie: client.cookie, origin: client.origin } });
+-    assert.equal(res.status, 200);
+-    const { skills, origin } = await res.json();
+-    assert.equal(origin, 'live');
+-    for (const row of builtinSkills()) assert.ok(skills.some(s => s.name === row.name), row.name);
+-    console.log('PASS live skill catalog and binding pipeline');
+@@ -90,5 +151,60 @@ try {
+-} finally {
+-  if (server?.pid && server.exitCode === null && server.signalCode === null) {
+-    const exit = once(server, 'exit');
+-    server.kill();
+-    await exit;
++  assert.equal(facts.archiveMutated, false, 'archive probe leaves session data intact');
++  const personal = skill === 'project' || skill === 'personal';
++  const bundled = deep && pstackSkills && !personal && skill !== 'hidden' && skill !== 'missing';
++  assert.deepEqual(facts.modePrompts, bundled ? [1, 1] : [0, 0], 'default mode during repeated prompt assembly');
++  const expectedSource = personal ? 'personal' : bundled ? 'package' : skill === 'hidden' && deep ? 'hidden' : 'unavailable';
++  assert.deepEqual(facts.skillSources.map(row => row.source), [expectedSource, expectedSource], 'load skill twice with correct source');
++  const expectedUserSkill = personal ? 'personal' : bundled || (skill === 'hidden' && deep) ? 'package' : 'unavailable';
++  assert.equal(facts.userSkill, expectedUserSkill, 'explicit slash invocation source');
++  if (!deep) return;
++  assert.equal(facts.timeline, !!args.timeline);
++  assert.equal(facts.autoResume, !!args.resume);
++  assert.deepEqual(facts.layers, [true, true, true]);
++  assert.equal(facts.writeDenied, true, 'hold denies a closing verdict through the RC tool pipeline');
++  assert.deepEqual(facts.control, ['success', 'error', true, 'success', false]);
++  assert.equal(facts.kind, 'main');
++  assert.equal(facts.workspace, 'local');
++  assert.deepEqual(facts.missing, []);
++  assert.equal(facts.deferred, true, 'first SDK hides external schemas');
++  assert.equal(facts.disclosed, true, 'load makes the selected schema visible');
++  assert.equal(new Set(facts.bindings).size, facts.bindings.length);
++  assert.ok(facts.matches > 0 && facts.skillSize > 0 && facts.groupSkillSize > 0);
++}
++
++async function withHost({ root, home, user }, check, replay) {
++  let server, output = '';
++  try {
++    const env = { HOME: user, USERPROFILE: user, DSH_HOME: home, APPDATA: user, LOCALAPPDATA: user, NO_COLOR: '1' };
++    if (replay) env.PTC_MATRIX_REPLAY = JSON.stringify(replay);
++    for (const key of ['PATH', 'SystemRoot', 'ComSpec', 'PATHEXT', 'TEMP', 'TMP', 'WINDIR', 'ProgramFiles', 'LANG']) {
++      if (process.env[key]) env[key] = process.env[key];
++    }
++    server = spawn(process.execPath, [cli, '--profile', 'web', '--port', '0', '--host', '127.0.0.1', '--no-open'],
++      { cwd: root, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
++    for (const stream of [server.stdout, server.stderr]) stream.on('data', bytes => { output += bytes.toString(); });
++    const until = async (probe, time) => {
++      const end = Date.now() + time;
++      while (Date.now() < end && server.exitCode === null && server.signalCode === null) {
++        const ready = probe();
++        if (ready) return ready;
++        await wait(100);
++      }
++      throw Error('Host timed out or exited: ' + clean(output, root).slice(-1600));
++    };
++    const url = await until(() => output.match(/http:\/\/(?:127\.0\.0\.1|localhost):\d+[^\s"'<>]*/u)?.[0], 60000);
++    const client = await connect(url, { fetchImpl: (url, options) => fetch(url, { ...options, signal: options?.signal ?? AbortSignal.timeout(10000) }) });
++    const sessionFacts = async id => {
++      const file = path.join(home, id + '-facts.json');
++      const facts = await until(() => fs.existsSync(file) && read(file), 30000);
++      assert.ifError(facts.error ? Error(clean(facts.error, root)) : null);
++      return facts;
++    };
++    return await check(client, sessionFacts, () => clean(output, root));
++  } finally {
++    if (server?.pid && server.exitCode === null && server.signalCode === null) {
++      const exited = once(server, 'exit');
++      const timeout = setTimeout(() => server.kill('SIGKILL'), 5000);
++      server.kill();
++      await exited;
++      clearTimeout(timeout);
++    }
+@@ -96 +212,150 @@ try {
+-  fs.rmSync(test, { recursive: true, force: true, maxRetries: 4 });
++}
++
++function remove(root) {
++  fs.rmSync(root, { recursive: true, force: true, maxRetries: 4 });
++}
++
++async function checkSessions(client, sessionFacts, root, scenario) {
++  const failures = [];
++  for (const agentPreset of ['deep-ptc-stack', 'ptc']) {
++    const created = await createSession(client, root, agentPreset);
++    const facts = await sessionFacts(created.sessionId);
++    console.log(clean(JSON.stringify({ host, ...scenario, ...facts }), root));
++    try { assertSession(facts, scenario); }
++    catch (error) { failures.push(new Error(agentPreset + ': ' + error.message)); }
++  }
++  const res = await fetch(client.origin + '/deep-ptc/skills/list', { signal: AbortSignal.timeout(10000),
++    headers: { cookie: client.cookie, origin: client.origin } });
++  assert.equal(res.status, 200);
++  const { skills, origin } = await res.json();
++  assert.equal(origin, 'live');
++  assert.ok(skills.some(row => row.name === 'deep-ptc-project-cards'));
++  assert.ok(skills.some(row => row.name === 'deep-group-member'));
++  if (failures.length > 0) throw new AggregateError(failures, JSON.stringify(scenario));
++}
++
++async function createSession(client, cwd, agentPreset) {
++  const created = await client.call('session/create', { request: { agentPreset, cwd } });
++  assert.equal(created.agentPreset, agentPreset);
++  return created;
++}
++
++async function check(scenario) {
++  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ptc-web-'));
++  const paths = profilePaths(root);
++  try {
++    configure(paths, scenario);
++    await withHost(paths, (client, sessionFacts) => checkSessions(client, sessionFacts, root, scenario));
++  } finally {
++    remove(root);
++  }
++}
++
++async function checkLiveSettings() {
++  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ptc-settings-'));
++  const paths = profilePaths(root);
++  const disabled = { liveCompact: false, pstackSkills: false };
++  try {
++    configure(paths, baseCase);
++    await withHost(paths, async (client, sessionFacts) => {
++      const ns = 'deep-ptc-settings';
++      const { writable, namespaces } = await client.call('settings/describe', {});
++      assert.equal(writable, true);
++      let current = namespaces.find(row => row.ns === ns);
++      assert.ok(current, 'Deep PTC is configurable through the host settings API');
++      for (const scenario of [disabled, baseCase]) {
++        current = await client.call('settings/update', { ns, patch: scenario, expectedRevision: current.revision });
++        assert.equal(current.value.liveCompact, scenario.liveCompact);
++        assert.equal(current.value.pstackSkills, scenario.pstackSkills);
++        await checkSessions(client, sessionFacts, root, { ...scenario, settingsReload: true });
++      }
++    });
++    console.log('PASS DSH ' + host + ' live settings updates through the Web API');
++  } finally {
++    remove(root);
++  }
++}
++
++function assertReplay(previous, next, stage) {
++  assert.equal(next.engine, 'SpineCompactionEngine');
++  assert.deepEqual(next.before.events.slice(0, previous.events.length), previous.events, stage + ' preserved the original log');
++  assert.deepEqual(next.before.messages, previous.messages, stage + ' rebuilt the original prompt surface');
++  assert.deepEqual(next.before.task, previous.task, stage + ' restored the confirmed task');
++  assert.deepEqual(next.after.task, previous.task, stage + ' preserved the task after continuing');
++  assert.equal(next.after.events.some(event => event.type === 'user/message' &&
++    event.data.content?.some(block => block.text === 'MATRIX_CONTINUE_' + stage.toUpperCase())), true);
++  assert.ok(next.chatRequests.length > 0, stage + ' continued through the real AgentLoop');
++}
++
++function assertCompaction(facts, stage) {
++  assert.equal(facts.compacted, true, stage + ' compacted the saved session');
++  assert.equal(facts.compactionRequests, 1, stage + ' invoked the recording model for compaction');
++  assert.ok(facts.after.events.slice(facts.before.events.length).some(event => event.type === 'compaction/summary' &&
++    JSON.stringify(event.data).includes('MATRIX_COMPACTION_SUMMARY')), stage + ' saved the compaction summary');
++}
++
++async function checkUpgrade() {
++  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ptc-replay-'));
++  const paths = profilePaths(root);
++  try {
++    configure(paths, baseCase, { prefix: legacy, replay: true });
++    const old = await withHost(paths, async (client, sessionFacts) => {
++      const { sessionId } = await createSession(client, root, 'deep-ptc-stack');
++      return { sessionId, facts: await sessionFacts(sessionId) };
++    }, { stage: 'old' });
++    assert.equal(old.facts.after.task?.items?.[0]?.text, 'Keep the saved matrix task');
++    assertCompaction(old.facts, '3.0.1');
++    const { sessionId } = old;
++    const resume = stage => withHost(paths, async (client, sessionFacts) => {
++      fs.unlinkSync(path.join(paths.home, sessionId + '-facts.json'));
++      await client.call('session/rename', { request: { sessionId, title: 'Matrix ' + stage } });
++      return sessionFacts(sessionId);
++    }, { sessionId, stage });
++    deploy(paths.profile, install);
++    const upgraded = await resume('upgrade');
++    assertReplay(old.facts.after, upgraded, 'upgrade');
++    assertCompaction(upgraded, 'candidate');
++
++    const broken = path.join(paths.profile, 'node_modules', source.name, 'lib/index.mjs');
++    fs.writeFileSync(broken, 'throw new Error("matrix injected package load failure");\n');
++    const failure = await withHost(paths, async (client, _sessionFacts, output) => {
++      await assert.rejects(createSession(client, root, 'deep-ptc-stack'), /preset|deep-ptc-stack/iu);
++      assert.match(output(), /matrix injected package load failure/u);
++      const { items } = await client.call('session/list', { _request: {} });
++      assert.ok(items.some(row => row.sessionId === sessionId), 'failed load preserved the saved session');
++    }).then(() => undefined, error => error);
++
++    deploy(paths.profile, legacy);
++    const rolledBack = await resume('rollback');
++    assertReplay(upgraded.after, rolledBack, 'rollback');
++    if (failure) throw failure;
++    console.log(JSON.stringify({ host, replay: '3.0.1 → candidate → injected load failure → 3.0.1',
++      eventCounts: [old.facts, upgraded, rolledBack].map(facts => facts.after.events.length),
++      compactions: [old.facts.compactionRequests, upgraded.compactionRequests], taskPreserved: true }));
++  } finally {
++    remove(root);
++  }
++}
++
++try {
++  installPackage(install, archive);
++  const failures = [];
++  for (const scenario of cases) {
++    try { await check(scenario); }
++    catch (error) { failures.push(error); console.error(error); }
++  }
++  if (args.matrix) {
++    try { await checkLiveSettings(); }
++    catch (error) { failures.push(error); console.error(error); }
++    try {
++      installPackage(legacy, legacyArchive ?? packLegacy());
++      assert.equal(read(path.join(legacy, 'node_modules', source.name, 'package.json')).version, '3.0.1');
++      await checkUpgrade();
++    } catch (error) { failures.push(error); console.error(error); }
++    try { run(process.execPath, [path.join(src, 'scripts/check-context-host.cjs'), installed]); }
++    catch (error) { failures.push(error); console.error(error); }
++  }
++  if (failures.length) throw Error(failures.length + ' host scenarios failed');
++  console.log('PASS ' + cases.length + ' isolated DSH profile scenario(s)');
++} finally {
++  remove(scratch);
+diff --git a/scripts/rc-observer.mjs b/scripts/rc-observer.mjs
+index 9c5cf8e78af4c9184ad6f66e1a91969b2a617f57..37af6944a53dc6f364f19db19880054fccab3c45 100644
+--- a/scripts/rc-observer.mjs
++++ b/scripts/rc-observer.mjs
+@@ -1,3 +1,5 @@
+-// Loaded only by check-rc-web in its throwaway copy of the profile. No model provider is contacted.
+-import { writeFileSync } from 'node:fs';
+-import { join } from 'node:path';
++// Mounted by check-rc-web as a separate Cordis row in the isolated profile.
++import { renameSync, writeFileSync } from 'node:fs';
++import { dirname, join, relative, sep } from 'node:path';
++import { agentEvents } from '@deepseek-ai/dsh-agent';
++import { createUserMessage, LlmAdapter } from '@deepseek-ai/dsh-llm';
+@@ -5,5 +7,5 @@ import { ToolStep, ToolExecutionPipeline, executeToolBatch } from '@deepseek-ai/
+-import { bindingsOf, executeBindings } from './tools/bindings.mjs';
+-import { hostCapabilities } from './core/rc-host.mjs';
+-import { ledgerRuntime } from './interaction/ledger.mjs';
+-import { taskRuntime } from './tasks/task-tool.mjs';
+-import { groupRuntime } from './group/group-context.mjs';
++import { hostCapabilities } from './node_modules/dsh-deep-ptc-stack/lib/core/rc-host.mjs';
++import { ledgerRuntime } from './node_modules/dsh-deep-ptc-stack/lib/interaction/ledger.mjs';
++import { taskRuntime } from './node_modules/dsh-deep-ptc-stack/lib/tasks/task-tool.mjs';
++import { currentVersion, records } from './node_modules/dsh-deep-ptc-stack/lib/tasks/task-state.mjs';
++import { groupRuntime } from './node_modules/dsh-deep-ptc-stack/lib/group/group-context.mjs';
+@@ -11 +13,44 @@ import { groupRuntime } from './group/group-context.mjs';
+-export function observe(ctx) {
++export const name = 'test-observer';
++export const inject = ['agentPresets', 'agents', 'tools', 'systemPrompt', 'llm'];
++
++const bundledSkills = join(dirname(import.meta.filename), 'node_modules', 'dsh-deep-ptc-stack', 'pstack-skills');
++const skills = {
++  personal: 'MATRIX_PERSONAL_POTETO_MODE',
++  package: '# Poteto mode',
++};
++function sourceOf(result) {
++  if (result.isError) {
++    return { source: /hidden by/.test(result.error?.message) ? 'hidden' :
++      /unknown or no longer available/.test(result.error?.message) ? 'unavailable' : 'error', error: result.error?.message };
++  }
++  const { content, provider, resourceBase } = result.value;
++  const resource = resourceBase?.kind === 'directory' ? relative(bundledSkills, resourceBase.path) : '';
++  if (resource === 'poteto-mode' && typeof provider === 'string' && provider && content.includes(skills.package)) {
++    return { source: 'package', provider };
++  }
++  if (resource.startsWith('..' + sep) && typeof provider === 'string' && provider && content.includes(skills.personal)) {
++    return { source: 'personal', provider };
++  }
++  return { source: 'unexpected', provider, resource };
++}
++
++const model = 'matrix-replay';
++const replaySummary = 'MATRIX_COMPACTION_SUMMARY';
++function userMessage(text) {
++  return createUserMessage({ source: { kind: 'user' }, content: [{ type: 'text', text }] });
++}
++
++function observeReplay(ctx, { stage, sessionId }) {
++  const requests = [];
++  class RecordingAdapter extends LlmAdapter {
++    async resolveModel(provider, id) { return { provider, id, name: id, context: { contextWindow: 131072 } }; }
++    async *stream(options) {
++      const purpose = options.purpose;
++      requests.push({ purpose, messages: options.messages.map(({ role, content }) => ({ role, content })) });
++      const text = purpose === 'compaction' ? '<summary>' + replaySummary + '</summary>' : 'MATRIX_TURN_COMPLETE';
++      yield { type: 'block-start', index: 0, blockType: 'text' };
++      yield { type: 'block-end', index: 0, block: { type: 'text', text } };
++      yield { type: 'finish', reason: { kind: 'stop' } };
++    }
++  }
++  ctx.effect(() => ctx.llm.registerAdapter([model], new RecordingAdapter()));
+@@ -13,4 +58,56 @@ export function observe(ctx) {
+-    const preset = ctx.get('agentPresets').presetForSession(agent.session);
+-    if (!['ptc', 'deep-ptc'].includes(preset)) return;
+-    const path = join(process.env.DSH_HOME, preset + '-facts.json');
+-    setTimeout(async () => {
++    const { session } = agent;
++    const presets = ctx.get('agentPresets');
++    if (presets.presetForSession(session) !== 'deep-ptc-stack' || (sessionId && sessionId !== session.id)) return;
++    saveFactsLater(session.id, async () => {
++      const engine = typeof presets.serviceFor === 'function' ? presets.serviceFor(agent, 'compaction') : agent.ctx.get('compaction');
++      const snapshot = () => ({
++        events: session.snapshotEvents(), messages: session.deriveMessages(),
++        task: currentVersion(taskRuntime.api.read(session)),
++      });
++      const before = snapshot();
++      async function turn(text) {
++        const prior = requests.length;
++        agent.followup(userMessage(text));
++        await agent.whenIdle();
++        if (!requests.slice(prior).some(request => request.purpose !== 'compaction')) {
++          const errors = session.snapshotEvents().slice(-12).filter(event => event.type.includes('error'));
++          throw Error('Recording adapter did not receive the turn: ' + JSON.stringify(errors));
++        }
++      }
++      if (stage === 'old') {
++        await turn('MATRIX_LEGACY_FIRST');
++        await taskRuntime.api.append(session, records.confirm([{ id: 'G1', section: 'goal', text: 'Keep the saved matrix task' }], 'new'));
++        await turn('MATRIX_LEGACY_SECOND');
++      } else {
++        await turn('MATRIX_CONTINUE_' + stage.toUpperCase());
++      }
++      let compacted = false;
++      if (stage !== 'rollback') {
++        compacted = !!await engine.compactNow(agent, AbortSignal.timeout(15000));
++        await turn('MATRIX_AFTER_' + stage.toUpperCase());
++      }
++      return { engine: engine.constructor.name, compacted, before, after: snapshot(),
++        chatRequests: requests.filter(request => request.purpose !== 'compaction'),
++        compactionRequests: requests.filter(request => request.purpose === 'compaction').length };
++    });
++  }, { global: true });
++}
++
++function saveFactsLater(id, getFacts) {
++  const path = join(process.env.DSH_HOME, id + '-facts.json');
++  setTimeout(async () => {
++    let facts;
++    try { facts = await getFacts(); }
++    catch (error) { facts = { error: error.stack }; }
++    writeFileSync(path + '.tmp', JSON.stringify(facts));
++    renameSync(path + '.tmp', path);
++  }, 400);
++}
++
++export function apply(ctx) {
++  if (process.env.PTC_MATRIX_REPLAY) return observeReplay(ctx, JSON.parse(process.env.PTC_MATRIX_REPLAY));
++  ctx.on('agent/created', ({ agent }) => {
++    const presets = ctx.get('agentPresets');
++    const preset = presets.presetForSession(agent.session);
++    if (!['ptc', 'deep-ptc-stack'].includes(preset)) return;
++    saveFactsLater(agent.session.id, async () => {
+@@ -21 +118 @@ export function observe(ctx) {
+-        if (preset === 'deep-ptc') tools.register({
++        if (preset === 'deep-ptc-stack') tools.register({
+@@ -29,0 +127,2 @@ export function observe(ctx) {
++        const defaultModeCount = assembly => assembly.sections
++          .map(section => section.text ?? '').join('\n').split('## Default working mode').length - 1;
+@@ -30,0 +130 @@ export function observe(ctx) {
++        facts.modePrompts = [defaultModeCount(prompt), defaultModeCount(await agent.ctx.systemPrompt.assemble(input))];
+@@ -33,3 +133,40 @@ export function observe(ctx) {
+-        if (preset === 'deep-ptc') {
+-          const defs = bindingsOf(tools, agent, toolStep);
+-          facts.bindings = defs.map(d => d.name);
++        const engine = typeof presets.serviceFor === 'function' ? presets.serviceFor(agent, 'compaction') : agent.ctx.get('compaction');
++        facts.compaction = engine?.constructor.name;
++        facts.rootCompaction = ctx.get('compaction')?.constructor.name;
++        const ptc = tools.selectBaseRoot(agent);
++        facts.bindings = ptc.bindings(agent, toolStep).map(d => d.name);
++        const dispatch = async (name, args, suffix = '') => {
++          const batch = await executeToolBatch({ agent, signal, toolStep, maxParallelToolCalls: 1,
++            calls: [{ type: 'tool-call', name, id: 'probe-' + name + suffix, arguments: JSON.stringify(args) }] },
++          new ToolExecutionPipeline(agent.ctx, { get: (name, scope, step) => ptc.binding(name, scope, step) }));
++          return batch.results[0].result;
++        };
++        const execute = async (name, args) => {
++          const result = await dispatch(name, args);
++          if (result.isError) throw Error(name + ': ' + result.error?.message);
++          return result.value;
++        };
++        facts.archiveInSdk = sdk.includes('live_compact_context');
++        const seq = agent.session.seq;
++        facts.archive = {};
++        for (const [action, options] of Object.entries({
++          read: { target: 'ingress:matrix' }, find: { queries: ['matrix'] },
++          fold: { changes: [{ start_id: 'matrix', text: 'probe' }] },
++          replace: { changes: [{ start_id: 'matrix', text: 'probe' }] },
++        })) {
++          const result = await dispatch('live_compact_context', { action, ...options }, '-' + action);
++          facts.archive[action] = result.isError ? { ok: false, code: result.error?.info?.code, error: result.error?.message } : { ok: true };
++          if (facts.archive[action].code === 'UNKNOWN_TOOL') delete facts.archive[action].error;
++        }
++        facts.archiveMutated = agent.session.seq !== seq;
++        facts.skillSources = [];
++        for (const suffix of ['-first', '-repeat']) {
++          facts.skillSources.push(sourceOf(await dispatch('skill', { name: 'poteto-mode' }, suffix)));
++        }
++        const message = userMessage('/poteto-mode');
++        const gesture = await agentEvents(agent.ctx, agent).waterfall('agent/pre-step', { messages: [message], signal },
++          () => Promise.resolve({ kind: 'enter', messages: [message] }));
++        const invocation = gesture.messages?.find(row => row.source?.kind === 'skill-invocation');
++        const text = invocation?.content.map(block => block.text).join('\n') ?? '';
++        facts.userSkill = text.includes(skills.personal) ? 'personal' : text.includes(skills.package) ? 'package' : 'unavailable';
++        if (preset === 'deep-ptc-stack') {
+@@ -44,9 +181 @@ export function observe(ctx) {
+-          const execute = async (name, args) => {
+-            const batch = await executeBindings(agent.ctx, { agent, signal,
+-              calls: [{ type: 'tool-call', name, id: 'probe-' + name, arguments: JSON.stringify(args) }] },
+-            { ToolExecutionPipeline, executeToolBatch });
+-            const result = batch.results[0].result;
+-            if (result.isError) throw Error(name + ': ' + result.error?.message);
+-            return result.value;
+-          };
+-          await execute('deep_ptc_tools', {action:'load', names:['probe_rc_extension']});
++          await execute('deep_ptc_tools', { action: 'load', names: ['probe_rc_extension'] });
+@@ -66 +195 @@ export function observe(ctx) {
+-          try { await execute('task', { action:'complete', verdicts:[{id:'G1',pass:true}] }); }
++          try { await execute('task', { action: 'complete', verdicts: [{ id: 'G1', pass: true }] }); }
+@@ -70,0 +200 @@ export function observe(ctx) {
++          facts.groupSkillSize = (await execute('skill', { name: 'deep-group-member' })).content.length;
+@@ -74,2 +204,2 @@ export function observe(ctx) {
+-      writeFileSync(path, JSON.stringify(facts));
+-    }, 400);
++      return facts;
++    });
+diff --git a/src/client/card-drafts.js b/src/client/card-drafts.js
+index bf35a5c4a773fe330c89bbee51302ad9818e6c54..a9658ff9c9b23e62b0866f3520438bc08fe755a0 100644
+--- a/src/client/card-drafts.js
++++ b/src/client/card-drafts.js
+@@ -5,11 +4,0 @@ export function createCardDrafts({ React }) {
+-  const pending = new Set();
+-  function begin(id) {
+-    if (!id || pending.has(id)) return false;
+-    pending.add(id);
+-    bump(id);
+-    return true;
+-  }
+-  function release(id) {
+-    if (pending.delete(id)) bump(id);
+-    if (!listeners.has(id) && !entries.has(id)) forget(id);
+-  }
+@@ -17,0 +7 @@ export function createCardDrafts({ React }) {
++  const pending = new Map();
+@@ -20,0 +11,13 @@ export function createCardDrafts({ React }) {
++  function subscribe(id, fn) {
++    if (!id) return () => {};
++    const set = listeners.get(id) ?? new Set();
++    listeners.set(id, set);
++    set.add(fn);
++    return () => {
++      set.delete(fn);
++      if (!set.size) {
++        listeners.delete(id);
++        if (!entries.has(id) && !pending.has(id)) forget(id);
++      }
++    };
++  }
+@@ -34 +37 @@ export function createCardDrafts({ React }) {
+-    if (!listeners.has(id)) forget(id);
++    if (!listeners.has(id) && !pending.has(id)) forget(id);
+@@ -36,15 +39,25 @@ export function createCardDrafts({ React }) {
+-  function useSubscription(id) {
+-    const subscribe = React.useCallback(fn => {
+-      if (!id) return () => {};
+-      const set = listeners.get(id) ?? new Set();
+-      listeners.set(id, set);
+-      set.add(fn);
+-      return () => {
+-        set.delete(fn);
+-        if (!set.size) {
+-          listeners.delete(id);
+-          if (!entries.has(id)) forget(id);
+-        }
+-      };
+-    }, [id]);
+-    return subscribe;
++  function setPending(id, sessionId, value) {
++    if (!id) return false;
++    if (value) {
++      if (pending.has(id)) return false;
++      pending.set(id, sessionId);
++    } else {
++      if (!pending.delete(id)) return false;
++    }
++    bump(id);
++    if (!listeners.has(id) && !entries.has(id) && !pending.has(id)) forget(id);
++    return true;
++  }
++  function startPending(id, sessionId) {
++    return setPending(id, sessionId, true);
++  }
++  function finishPending(id) {
++    return setPending(id, undefined, false);
++  }
++  function reconcilePending(sessionId, activeIds) {
++    for (const [id, owner] of pending) if (owner === sessionId && !activeIds.has(id)) finishPending(id);
++  }
++  function useRevision(id) {
++    const subscribeToId = React.useCallback(fn => subscribe(id, fn), [id]);
++    const snapshot = React.useCallback(() => id ? revision(id) : 0, [id]);
++    React.useSyncExternalStore(subscribeToId, snapshot, snapshot);
+@@ -53,3 +66,2 @@ export function createCardDrafts({ React }) {
+-    const subscribe = useSubscription(id);
+-    const read = () => !id || pending.has(id);
+-    return React.useSyncExternalStore(subscribe, read, read);
++    useRevision(id);
++    return pending.has(id);
+@@ -59 +70,0 @@ export function createCardDrafts({ React }) {
+-    const subscribe = useSubscription(id);
+@@ -62,2 +73 @@ export function createCardDrafts({ React }) {
+-    const snapshot = () => id ? revision(id) : 0;
+-    React.useSyncExternalStore(subscribe, snapshot, snapshot);
++    useRevision(id);
+@@ -80 +90 @@ export function createCardDrafts({ React }) {
+-        for (const old of entries.keys()) if (!listeners.has(old)) { entries.delete(old); forget(old); break; }
++        for (const old of entries.keys()) if (!listeners.has(old) && !pending.has(old)) { entries.delete(old); forget(old); break; }
+@@ -86 +96,7 @@ export function createCardDrafts({ React }) {
+-  return { key, ledgerKey, useField, clear, begin, release, usePending };
++  function begin(id) {
++    return startPending(id);
++  }
++  function release(id) {
++    return finishPending(id);
++  }
++  return { key, ledgerKey, useField, usePending, startPending, finishPending, reconcilePending, begin, release, clear };
+diff --git a/src/client/cast-panel.js b/src/client/cast-panel.js
+index 52c563af689ff613cfcda7466e2dc33e0e857d84..53a4d60ed09d7b6e481f0aed13e14beeb6877ea1 100644
+--- a/src/client/cast-panel.js
++++ b/src/client/cast-panel.js
+@@ -39 +39 @@ export function createCastPanel({ React, ReactDOM, h, projectionValue }) {
+-    if (preset !== 'deep-ptc' || !sessionId || current !== sessionId ||
++    if (preset !== 'deep-ptc-stack' || !sessionId || current !== sessionId ||
+diff --git a/src/client/conversation-cards.js b/src/client/conversation-cards.js
+index a5f1a241da3b1b04f414b7fb0b4c053d6f232f19..7c8c080dfe4d3ac9e5ee5fc4f65d10a93d601030 100644
+--- a/src/client/conversation-cards.js
++++ b/src/client/conversation-cards.js
+@@ -525 +525,4 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
+-    const latest = latestVersions(state);
++    const versions = state.versions ?? [];
++    const ledger = Object.create(state);
++    Object.defineProperty(ledger, 'versions', { value: versions });
++    const latest = latestVersions(ledger);
+@@ -528 +531 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
+-    for (const row of state.versions ?? []) {
++    for (const row of versions) {
+@@ -532 +535 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
+-      const reason = archivedReason(state, row, latest);
++      const reason = archivedReason(ledger, row, latest);
+@@ -535 +538 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
+-    const index = { anchors, archived, waiting: waiting(state), cleaned: new Set() };
++    const index = { versions, anchors, archived, waiting: waiting(ledger), cleaned: new Set() };
+@@ -556 +559,2 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
+-    const index = useLedgerIndex(useProjection('deepPtcCards'), sessionId);
++    const state = useProjection('deepPtcCards');
++    const index = useLedgerIndex(state, sessionId);
+@@ -557,0 +562 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
++    const versions = index?.versions ?? [];
+@@ -561 +566,2 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
+-    const keys = mine.filter(version => needsDecision(version) && !index.archived.has(version))
++    const archivedFor = version => index?.archived.get(version);
++    const keys = mine.filter(version => needsDecision(version) && !archivedFor(version))
+@@ -563,0 +570,5 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
++    React.useEffect(() => {
++      if (!state || !index) return;
++      const active = new Set(versions.filter(version => needsDecision(version) && !archivedFor(version)).map(versionKey));
++      cardDrafts.reconcilePending(sessionId, active);
++    }, [sessionId, state, index]);
+@@ -570 +581 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
+-          archived: index.archived.get(version), run, t })));
++          archived: archivedFor(version), run, t })));
+@@ -582,6 +593,2 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
+-      if (!cardDrafts.begin(id)) return { ok: false, error: { message: 'unavailable' } };
+-      let result;
+-      try { result = await run(version.id, action, { rev: version.rev, ...extra }); }
+-      catch (error) { result = { ok: false, error }; }
+-      if (!result?.ok || commandError(result, t) !== undefined) cardDrafts.release(id);
+-      return result;
++      try { return await run(version.id, action, { rev: version.rev, ...extra }); }
++      catch (error) { return { ok: false, error }; }
+diff --git a/src/client/effects.js b/src/client/effects.js
+index ae8498cdf1c802d871044b9290f5ffd02c6fc6da..dfba42e16b7c15c90061fa4bd81936bb78c0abbe 100644
+--- a/src/client/effects.js
++++ b/src/client/effects.js
+@@ -90 +90 @@ export function createEffects({ PLUGIN, COMPOSER, BUBBLE, SESSIONS }) {
+-      return { current, on: getEffects() && current?.preset === 'deep-ptc' && !refinedPresent() };
++      return { current, on: getEffects() && current?.preset === 'deep-ptc-stack' && !refinedPresent() };
+diff --git a/src/client/group-header.js b/src/client/group-header.js
+index 203fdfc35932bbe1955afc3d85ee7c88ec2d8ead..e8124d70489a5bf38b3006f3c1dbeee0b85f2aad 100644
+--- a/src/client/group-header.js
++++ b/src/client/group-header.js
+@@ -15 +15 @@ export function createGroupHeader({ React, h, ReactDOM, tf, projectionValue, use
+-    const active = preset === 'deep-ptc' && !sideSession && features.effective('deepGroup');
++    const active = preset === 'deep-ptc-stack' && !sideSession && features.effective('deepGroup');
+diff --git a/src/client/group-ui.js b/src/client/group-ui.js
+index 55455327804a5c97272f0bca0b66c1105823b2d8..e31058812c51a3b86e417c8ecfd9d68e29a79af0 100644
+--- a/src/client/group-ui.js
++++ b/src/client/group-ui.js
+@@ -569 +569 @@ export function createGroupUi({ React, h, ReactDOM, tf, projectionValue, useFeat
+-    const active=preset==='deep-ptc' && !task?.side && !task?.delegated && features.effective('deepGroup');
++    const active=preset==='deep-ptc-stack' && !task?.side && !task?.delegated && features.effective('deepGroup');
+diff --git a/src/client/index.js b/src/client/index.js
+index a6d00a4b8129a7190367d37f2118d10461bb758e..1556e8cfdffd937532bbd836e63457f56bca96e1 100644
+--- a/src/client/index.js
++++ b/src/client/index.js
+@@ -141 +141 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-    const deep = projectionValue(useProjection, 'agentPreset') === 'deep-ptc';
++    const deep = projectionValue(useProjection, 'agentPreset') === 'deep-ptc-stack';
+@@ -185,4 +185,12 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-    const result = await execute(sessionId, `/${CARD_COMMAND_NAME} ` + JSON.stringify({ ...payload, sessionId, via, codedReceipt: true }), []);
+-    const outcome = result?.value?.result ?? result?.value;
+-    if (result?.ok && outcome?.kind !== 'error') cardDrafts.clear(cardDrafts.ledgerKey(sessionId, payload));
+-    return result;
++    const draftKey = cardDrafts.ledgerKey(sessionId, payload);
++    if (!cardDrafts.startPending(draftKey, sessionId)) return { ok: false, error: { message: 'This card action is already in progress.' } };
++    try {
++      const result = await execute(sessionId, `/${CARD_COMMAND_NAME} ` + JSON.stringify({ ...payload, sessionId, via, codedReceipt: true }), []);
++      const outcome = result?.value?.result ?? result?.value;
++      if (result?.ok && outcome?.kind !== 'error') cardDrafts.clear(draftKey);
++      else cardDrafts.finishPending(draftKey);
++      return result;
++    } catch (error) {
++      cardDrafts.finishPending(draftKey);
++      throw error;
++    }
+@@ -316 +324 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-  const TAB_KIND = 'deep-ptc';
++  const TAB_KIND = 'deep-ptc-stack';
+@@ -326,0 +335,3 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
++  // @client live-compact-settings
++  const { LiveCompactSettings, dictionaries: liveCompactDictionaries, defaultNamespace: LIVE_COMPACT_NS } = createLiveCompactSettings({ React, h });
++
+@@ -346 +357 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-    useCardPresence(!preset || preset === 'deep-ptc' ? sessionId : undefined);
++    useCardPresence(!preset || preset === 'deep-ptc-stack' ? sessionId : undefined);
+@@ -392 +403 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-    const t = ctx.locale.bind('deep-ptc');
++    const t = ctx.locale.bind('deep-ptc-stack');
+@@ -408 +419,3 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-    ctx.effect(() => ctx.locale.register('deep-ptc', dictionaries));
++    Object.assign(dictionaries.zh, liveCompactDictionaries.zh);
++    Object.assign(dictionaries.en, liveCompactDictionaries.en);
++    ctx.effect(() => ctx.locale.register('deep-ptc-stack', dictionaries));
+@@ -418 +431 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-        setting: key => formValue(ctx.configForms.get(NS), key), deep: id => SESSIONS.map.get(id)?.preset === 'deep-ptc' }));
++        setting: key => formValue(ctx.configForms.get(NS), key), deep: id => SESSIONS.map.get(id)?.preset === 'deep-ptc-stack' }));
+@@ -440,2 +453,2 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-          name: 'plugins.item', id: 'deep-ptc', order: 41,
+-          label: () => t('title'), locale: 'deep-ptc',
++          name: 'plugins.item', id: 'deep-ptc-stack', order: 41,
++          label: () => t('title'), locale: 'deep-ptc-stack',
+@@ -445,2 +458,2 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-          name: 'settings.section', id: 'deep-ptc', order: 24,
+-          label: () => t('title'), locale: 'deep-ptc',
++          name: 'settings.section', id: 'deep-ptc-stack', order: 24,
++          label: () => t('title'), locale: 'deep-ptc-stack',
+@@ -451 +464 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-          name: 'settings.section.icon', id: 'deep-ptc',
++          name: 'settings.section.icon', id: 'deep-ptc-stack',
+@@ -455,0 +469,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
++    try {
++      const liveForm = ctx.configForms.get(LIVE_COMPACT_NS);
++      ctx.effect(() => ctx.configForms.whileServed([LIVE_COMPACT_NS], () => ctx.slots.inject('settings.section', () => ctx.slots.register({
++        name: 'settings.section', id: LIVE_COMPACT_NS, order: 25,
++        label: () => t('lc_title'), locale: 'deep-ptc-stack',
++      }, props => h(LocalizedSlot, { ...props, component: props => h(LiveCompactSettings, { ...props, form: liveForm }) })))), `${PLUGIN}: live compact settings`);
++    } catch {}
+@@ -457 +477 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-    optional(ctx.slots, { name: 'conversation.chat.commandview', key: SKILL_COMMAND_NAME, locale: 'deep-ptc' },
++    optional(ctx.slots, { name: 'conversation.chat.commandview', key: SKILL_COMMAND_NAME, locale: 'deep-ptc-stack' },
+@@ -459 +479 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-    optional(ctx.slots, { name: 'conversation.chat.commandview', key: CARD_COMMAND_NAME, locale: 'deep-ptc' },
++    optional(ctx.slots, { name: 'conversation.chat.commandview', key: CARD_COMMAND_NAME, locale: 'deep-ptc-stack' },
+@@ -479 +499 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-              name: 'conversation.chat.node', key: kind, locale: 'deep-ptc', inject,
++              name: 'conversation.chat.node', key: kind, locale: 'deep-ptc-stack', inject,
+@@ -512 +532 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-          name: 'conversation.input.dock', id: 'deep-ptc-group-approval', order: 3, locale: 'deep-ptc',
++          name: 'conversation.input.dock', id: 'deep-ptc-group-approval', order: 3, locale: 'deep-ptc-stack',
+@@ -517 +537 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-          name: 'conversation.input.dock', id: 'deep-ptc-waiting', order: 4, locale: 'deep-ptc',
++          name: 'conversation.input.dock', id: 'deep-ptc-waiting', order: 4, locale: 'deep-ptc-stack',
+@@ -522 +542 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-          name: 'conversation.input.dock', id: 'deep-ptc-task', order: 5, locale: 'deep-ptc',
++          name: 'conversation.input.dock', id: 'deep-ptc-task', order: 5, locale: 'deep-ptc-stack',
+@@ -527 +547 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-          name: 'conversation.input.dock', id: 'deep-ptc-skills', order: 7, locale: 'deep-ptc',
++          name: 'conversation.input.dock', id: 'deep-ptc-skills', order: 7, locale: 'deep-ptc-stack',
+@@ -534 +554 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-          name: 'conversation.input.dock', id: 'deep-ptc-direct', order: 6, locale: 'deep-ptc',
++          name: 'conversation.input.dock', id: 'deep-ptc-direct', order: 6, locale: 'deep-ptc-stack',
+@@ -543 +563 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-    optional(ctx.slots, { name: 'conversation.chat.commandview', key: 'deep-ptc-virtual-dsh', locale: 'deep-ptc' },
++    optional(ctx.slots, { name: 'conversation.chat.commandview', key: 'deep-ptc-virtual-dsh', locale: 'deep-ptc-stack' },
+@@ -545,3 +565,3 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-    optional(ctx.slots, { name: 'conversation.chat.commandview', key: BRIEF_COMMAND_NAME, locale: 'deep-ptc' }, quietCommand(BRIEF_COMMAND_NAME));
+-    optional(ctx.slots, { name: 'conversation.chat.commandview', key: PROJECT_COMMAND_NAME, locale: 'deep-ptc' }, quietCommand(PROJECT_COMMAND_NAME));
+-    optional(ctx.slots, { name: 'conversation.chat.commandview', key: TASK_CONTROL_COMMAND_NAME, locale: 'deep-ptc' }, quietCommand(TASK_CONTROL_COMMAND_NAME));
++    optional(ctx.slots, { name: 'conversation.chat.commandview', key: BRIEF_COMMAND_NAME, locale: 'deep-ptc-stack' }, quietCommand(BRIEF_COMMAND_NAME));
++    optional(ctx.slots, { name: 'conversation.chat.commandview', key: PROJECT_COMMAND_NAME, locale: 'deep-ptc-stack' }, quietCommand(PROJECT_COMMAND_NAME));
++    optional(ctx.slots, { name: 'conversation.chat.commandview', key: TASK_CONTROL_COMMAND_NAME, locale: 'deep-ptc-stack' }, quietCommand(TASK_CONTROL_COMMAND_NAME));
+@@ -549 +569 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-      optional(ctx.slots, { name: 'conversation.chat.commandview', key, locale: 'deep-ptc' }, quietCommand(key));
++      optional(ctx.slots, { name: 'conversation.chat.commandview', key, locale: 'deep-ptc-stack' }, quietCommand(key));
+@@ -551 +571 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-    optional(ctx.slots, { name: 'conversation.chat.commandview', key: GROUP_COMMAND, locale: 'deep-ptc' }, quietCommand(GROUP_COMMAND));
++    optional(ctx.slots, { name: 'conversation.chat.commandview', key: GROUP_COMMAND, locale: 'deep-ptc-stack' }, quietCommand(GROUP_COMMAND));
+@@ -553 +573 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-    optional(ctx.slots, { name: 'conversation.session.header.actions', id: 'deep-ptc-group', order: 30, locale: 'deep-ptc' },
++    optional(ctx.slots, { name: 'conversation.session.header.actions', id: 'deep-ptc-group', order: 30, locale: 'deep-ptc-stack' },
+@@ -562 +582 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-            const deepOn = current?.preset === 'deep-ptc' && formValue(form, 'deepGroup') !== false;
++            const deepOn = current?.preset === 'deep-ptc-stack' && formValue(form, 'deepGroup') !== false;
+@@ -572 +592 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-                  locale: 'deep-ptc',
++                  locale: 'deep-ptc-stack',
+@@ -588 +608 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-            const wanted = current?.preset === 'deep-ptc' && formValue(form, 'deepGroup') !== false;
++            const wanted = current?.preset === 'deep-ptc-stack' && formValue(form, 'deepGroup') !== false;
+@@ -591 +611 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-                name: 'conversation.view', id: 'deep-ptc-team', order: 51, locale: 'deep-ptc', label: () => t('teamTab'),
++                name: 'conversation.view', id: 'deep-ptc-team', order: 51, locale: 'deep-ptc-stack', label: () => t('teamTab'),
+@@ -619 +639 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-            const wanted = SESSIONS.current()?.preset === 'deep-ptc' && formValue(form, 'projectCards') !== false;
++            const wanted = SESSIONS.current()?.preset === 'deep-ptc-stack' && formValue(form, 'projectCards') !== false;
+@@ -622 +642 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-                name: 'conversation.view', id: 'deep-ptc-project', order: 50, locale: 'deep-ptc', label: () => t('projectTab'),
++                name: 'conversation.view', id: 'deep-ptc-project', order: 50, locale: 'deep-ptc-stack', label: () => t('projectTab'),
+@@ -642 +662 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-        locale: 'deep-ptc', label: () => t('castTitle') },
++        locale: 'deep-ptc-stack', label: () => t('castTitle') },
+@@ -648,2 +668,2 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-        optional(child.slots, { name: 'conversation.session.panel.section', id: 'deep-ptc', order: 5,
+-          locale: 'deep-ptc', label: () => t('sideTitle'), inject: sessionTools(child) },
++        optional(child.slots, { name: 'conversation.session.panel.section', id: 'deep-ptc-stack', order: 5,
++          locale: 'deep-ptc-stack', label: () => t('sideTitle'), inject: sessionTools(child) },
+@@ -652 +672 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-        optional(child.slots, { name: 'conversation.composer.dock', id: 'deep-ptc-side', order: 89, locale: 'deep-ptc', inject: sessionTools(child) },
++        optional(child.slots, { name: 'conversation.composer.dock', id: 'deep-ptc-side', order: 89, locale: 'deep-ptc-stack', inject: sessionTools(child) },
+@@ -655 +675 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-        optional(child.slots, { name: 'conversation.input.right', id: 'deep-ptc-capsule', order: 80, locale: 'deep-ptc' },
++        optional(child.slots, { name: 'conversation.input.right', id: 'deep-ptc-capsule', order: 80, locale: 'deep-ptc-stack' },
+@@ -681 +701 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-          name: 'sidebar.right.pane.tab', key: PLUGIN, locale: 'deep-ptc', inject: sessionTools(child),
++          name: 'sidebar.right.pane.tab', key: PLUGIN, locale: 'deep-ptc-stack', inject: sessionTools(child),
+diff --git a/src/client/live-compact-settings.js b/src/client/live-compact-settings.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..902b4a5ded62dc0bbbb1ade9ad83b2cb4b91c4c1
+--- /dev/null
++++ b/src/client/live-compact-settings.js
+@@ -0,0 +1,135 @@
++export function createLiveCompactSettings({ React, h }) {
++  const NS = 'compaction-spine';
++  const FIELDS = [
++    { key: 'localCut', bool: true }, { key: 'ingressOffload', bool: true }, { key: 'stageFold', bool: true },
++    { key: 'foldConservatism' }, { key: 'ingressMinTokens' }, { key: 'minTokens' }, { key: 'pointerTokens' },
++    { key: 'keepRounds' }, { key: 'chunkMin' }, { key: 'chunkMax' }, { key: 'keepRoundTokens' },
++    { key: 'bigGate' }, { key: 'cooldownMs' }, { key: 'thresholdRatio' }, { key: 'headroomTokens' },
++    { key: 'retainTokens' }, { key: 'compactionRetries' },
++  ];
++  const BASIC = new Set(['localCut', 'ingressOffload', 'stageFold', 'foldConservatism', 'minTokens', 'pointerTokens', 'keepRounds']);
++  const LABELS = {
++    localCut: ['启用本地确定性小切', 'Local deterministic cut', 'true / false，默认 true；设 false 即原生 Penro Loop 模式', 'true / false, default true; false = Pure Penro Loop mode'],
++    ingressOffload: ['大结果入站归档', 'Ingress offload', 'true / false，默认 true', 'true / false, default true'],
++    stageFold: ['阶段折叠', 'Stage fold', 'true / false，默认 true', 'true / false, default true'],
++    foldConservatism: ['折叠保守程度', 'Fold conservatism', 'auto / light / standard 或正数倍率', 'auto / light / standard, or a positive multiplier'],
++    ingressMinTokens: ['工具结果归档附加下限', 'Ingress minimum tokens', '默认 0，由 Penro 动态计算', 'Default 0: computed dynamically'],
++    minTokens: ['起切 token 数', 'Cut start tokens', '默认 20000', 'Default 20000'],
++    pointerTokens: ['大结果只留指针', 'Pointer-only tokens', '0 = 跟随一刀上限', '0 = follow chunkMax'],
++    keepRounds: ['保留原文轮数', 'Rounds kept verbatim', '至少 1 轮，默认 3', 'At least 1, default 3'],
++    chunkMin: ['一刀最小 token', 'Minimum cut tokens', '默认 1000', 'Default 1000'],
++    chunkMax: ['一刀最大 token', 'Maximum cut tokens', '默认 32000', 'Default 32000'],
++    keepRoundTokens: ['收尾停止线', 'Tail stop line', '默认 32000', 'Default 32000'],
++    bigGate: ['绝对停切线', 'Absolute stop line', '默认 650000', 'Default 650000'],
++    cooldownMs: ['官方压缩后冷却 ms', 'Official compaction cooldown ms', '0 = 只跳过一次', '0 = skip once'],
++    thresholdRatio: ['官方大压缩触发比例', 'Official compaction threshold', '默认 0.8', 'Default 0.8'],
++    headroomTokens: ['官方大压缩预留', 'Official compaction headroom', '默认 65536', 'Default 65536'],
++    retainTokens: ['官方大压缩保留', 'Official compaction retain', '默认 8192', 'Default 8192'],
++    compactionRetries: ['官方大压缩重试', 'Official compaction retries', '默认 0', 'Default 0'],
++  };
++  const zh = {
++    lc_title: '实时压缩（Live Compact）',
++    lc_loading: '读取配置中…', lc_save: '保存', lc_saving: '保存中…', lc_saved: '已保存', lc_failed: '保存失败，修改已保留',
++    lc_invalid: '有一项格式不对：布尔填 true/false，数值填数字；留空表示不覆盖默认值。',
++    lc_basic: '常用', lc_advanced: '高级设置',
++    lc_hint: '引擎随本包内置（Live Compact 1.2.0），无需另装 dsh-live-compact。留空使用环境变量或默认值。',
++  };
++  const en = {
++    lc_title: 'Live Compact',
++    lc_loading: 'Loading…', lc_save: 'Save', lc_saving: 'Saving…', lc_saved: 'Saved', lc_failed: 'Save failed; your edits were kept',
++    lc_invalid: 'Invalid value: use true/false for switches and a number for numeric fields; blank keeps the default.',
++    lc_basic: 'Common', lc_advanced: 'Advanced',
++    lc_hint: 'The engine ships with this package (Live Compact 1.2.0); no separate dsh-live-compact install is needed. Blank uses the environment or default value.',
++  };
++  for (const [key, [zhLabel, enLabel, zhHint, enHint]] of Object.entries(LABELS)) {
++    zh[`lc_${key}`] = zhLabel; en[`lc_${key}`] = enLabel;
++    zh[`lc_${key}_hint`] = zhHint; en[`lc_${key}_hint`] = enHint;
++  }
++
++  function LiveCompactSettings({ form, t }) {
++    const subscribe = React.useCallback(listener => form.subscribe(listener), [form]);
++    const read = React.useCallback(() => form.getSnapshot(), [form]);
++    const state = React.useSyncExternalStore(subscribe, read, read);
++    const [draft, setDraft] = React.useState({});
++    const [status, setStatus] = React.useState('');
++    const [saving, setSaving] = React.useState(false);
++    const revision = state?.revision;
++    React.useEffect(() => { setDraft({}); }, [revision]);
++    if (!state || state.status !== 'ready') return h('p', null, t('lc_loading'));
++    const saved = state.value ?? {};
++    const writable = state.writable !== false && !saving;
++    const shown = key => {
++      if (draft[key] !== undefined) return draft[key];
++      const value = saved[key];
++      return value === undefined || value === null ? '' : String(value);
++    };
++    const fieldRow = field => {
++      const input = field.bool
++        ? h('select', {
++          id: `live-compact-${field.key}`, disabled: !writable, value: shown(field.key),
++          onChange: event => setDraft(current => ({ ...current, [field.key]: event.target.value })),
++        },
++          h('option', { value: '' }, '—'),
++          h('option', { value: 'true' }, 'true'),
++          h('option', { value: 'false' }, 'false'))
++        : h('input', {
++          id: `live-compact-${field.key}`, disabled: !writable, value: shown(field.key), inputMode: 'decimal',
++          onChange: event => setDraft(current => ({ ...current, [field.key]: event.target.value })),
++        });
++      return h('div', { key: field.key, style: { margin: '6px 0' } },
++        h('label', { htmlFor: `live-compact-${field.key}`, style: { display: 'block', fontWeight: 500 } }, t(`lc_${field.key}`)),
++        input,
++        h('div', { style: { fontSize: '0.85em', opacity: 0.75 } }, t(`lc_${field.key}_hint`)));
++    };
++    const basicFields = FIELDS.filter(field => BASIC.has(field.key));
++    const advancedFields = FIELDS.filter(field => !BASIC.has(field.key));
++    const parse = field => {
++      const raw = String(draft[field.key] ?? '').trim();
++      if (raw === '') return { skip: true };
++      if (field.bool) {
++        if (raw !== 'true' && raw !== 'false') return { invalid: true };
++        return { value: raw === 'true' };
++      }
++      if (field.key === 'foldConservatism') {
++        if (['auto', 'light', 'standard'].includes(raw)) return { value: raw };
++        const number = Number(raw);
++        return Number.isFinite(number) && number > 0 ? { value: number } : { invalid: true };
++      }
++      const number = Number(raw);
++      return Number.isFinite(number) ? { value: number } : { invalid: true };
++    };
++    async function save() {
++      const ops = [];
++      for (const field of FIELDS) {
++        if (draft[field.key] === undefined) continue;
++        const parsed = parse(field);
++        if (parsed.invalid) { setStatus('lc_invalid'); return; }
++        if (parsed.skip) continue;
++        if (saved[field.key] === parsed.value) continue;
++        ops.push({ op: 'set', path: [field.key], value: parsed.value });
++      }
++      if (ops.length === 0) { setStatus(''); return; }
++      setSaving(true); setStatus('');
++      try {
++        const ok = await form.mutate(ops, state.revision);
++        if (!ok) throw new Error('rejected');
++        setDraft({});
++        setStatus('lc_saved');
++      } catch {
++        setStatus('lc_failed');
++      } finally { setSaving(false); }
++    }
++    return h('div', { className: 'live-compact-settings' },
++      h('h3', null, t('lc_title')),
++      h('p', { style: { fontSize: '0.9em', opacity: 0.8 } }, t('lc_hint')),
++      basicFields.map(fieldRow),
++      h('details', null,
++        h('summary', null, t('lc_advanced')),
++        advancedFields.map(fieldRow)),
++      h('div', { style: { marginTop: '8px' } },
++        h('button', { type: 'button', disabled: !writable, onClick: save }, saving ? t('lc_saving') : t('lc_save')),
++        status ? h('span', { role: 'status', style: { marginLeft: '8px' } }, t(status)) : null));
++  }
++
++  return { LiveCompactSettings, dictionaries: { zh, en }, defaultNamespace: NS };
++}
+diff --git a/src/client/notice-open.js b/src/client/notice-open.js
+index 5a78cd5e037333908ce274303223a8bfde8c97b1..deddecafb4bd13d77c0a66a7a4b0a0b2f9a9d72b 100644
+--- a/src/client/notice-open.js
++++ b/src/client/notice-open.js
+@@ -5,0 +6,2 @@ export function createNoticeOpen() {
++      const frame = globalThis.window;
++      if (!frame || frame !== frame.top) return false;
+diff --git a/src/client/notices.js b/src/client/notices.js
+index aba3ec3957a2713359f09fd97c459668bb15c5a1..9e7f1a684bbfe46435c95caf7d4e413034d80107 100644
+--- a/src/client/notices.js
++++ b/src/client/notices.js
+@@ -58 +58 @@ export function createNotices() {
+-    try { console.warn('[deep-ptc] could not take the front seat for ' + event + '; a mirrored native question may be drawn twice.'); } catch { /* no console */ }
++    try { console.warn('[deep-ptc-stack] could not take the front seat for ' + event + '; a mirrored native question may be drawn twice.'); } catch { /* no console */ }
+diff --git a/src/client/panel-host.js b/src/client/panel-host.js
+index 6abf37943d7199a32a9ae4fd13e91f92b798ad6f..0b9cd56c60609ca51058eaaebda6a6b1ca8ec18e 100644
+--- a/src/client/panel-host.js
++++ b/src/client/panel-host.js
+@@ -330 +330 @@ export function createPanelHost({ React, h, ReactDOM, HOST, PLUGIN, Boundary, SE
+-    const deep = projectionValue(useProjection, 'agentPreset') === 'deep-ptc';
++    const deep = projectionValue(useProjection, 'agentPreset') === 'deep-ptc-stack';
+@@ -427 +427 @@ export function createPanelHost({ React, h, ReactDOM, HOST, PLUGIN, Boundary, SE
+-    if (projectionValue(props.useProjection, 'agentPreset') !== 'deep-ptc') return null;
++    if (projectionValue(props.useProjection, 'agentPreset') !== 'deep-ptc-stack') return null;
+@@ -435 +435 @@ export function createPanelHost({ React, h, ReactDOM, HOST, PLUGIN, Boundary, SE
+-    if (projectionValue(props.useProjection, 'agentPreset') !== 'deep-ptc' || placement !== 'toolbar') return null;
++    if (projectionValue(props.useProjection, 'agentPreset') !== 'deep-ptc-stack' || placement !== 'toolbar') return null;
+diff --git a/src/client/panel-sections.js b/src/client/panel-sections.js
+index e041128930661d013942b3dbb6a6cba9494a5130..74e276e796d2529e6e74f858b869066cc29531e6 100644
+--- a/src/client/panel-sections.js
++++ b/src/client/panel-sections.js
+@@ -16 +16 @@ export function createPanelSections({ React, h, tf, commandCode, stripCode, comm
+-    if (preset !== 'deep-ptc') return null;
++    if (preset !== 'deep-ptc-stack') return null;
+diff --git a/src/client/preset-labels.js b/src/client/preset-labels.js
+index 05093e196a8202d1f426fdc32560819504605d11..6d83fd94d11612f719aecce653a9180289d7b53c 100644
+--- a/src/client/preset-labels.js
++++ b/src/client/preset-labels.js
+@@ -29 +29 @@ export function createPresetLabels({ React, h, tf }) {
+-    if (row?.id !== 'deep-ptc') return row;
++    if (row?.id !== 'deep-ptc-stack') return row;
+@@ -45,2 +45,2 @@ export function createPresetLabels({ React, h, tf }) {
+-      const hasPreset = Array.isArray(rows) && rows.some(row => row.id === 'deep-ptc');
+-      const hasPresetError = error?.preset?.id === 'deep-ptc';
++      const hasPreset = Array.isArray(rows) && rows.some(row => row.id === 'deep-ptc-stack');
++      const hasPresetError = error?.preset?.id === 'deep-ptc-stack';
+diff --git a/src/client/side-panel.js b/src/client/side-panel.js
+index 2d0b91305a07dc08874a4f232cf12d0337878ea8..54960f4317b00f46c95ae341bb3ce60687b10825 100644
+--- a/src/client/side-panel.js
++++ b/src/client/side-panel.js
+@@ -73 +73 @@ export function createSidePanel({ React, h, tf, HOST, PLUGIN, useFeatures, ToolS
+-    const deep = preset === 'deep-ptc';
++    const deep = preset === 'deep-ptc-stack';
+diff --git a/src/client/skill-card.js b/src/client/skill-card.js
+index c6ce2a20dea8be6476588c16468006788dfc460f..8582e7b75fb1f757c04e0a62153532abef07f431 100644
+--- a/src/client/skill-card.js
++++ b/src/client/skill-card.js
+@@ -58 +58 @@ export function createSkillCard({ React, h, tf, commandText, SkillSwitch, projec
+-    if (preset !== 'deep-ptc' || delegated) return null;
++    if (preset !== 'deep-ptc-stack' || delegated) return null;
+diff --git a/src/client/task-panel.js b/src/client/task-panel.js
+index 77ef2e5d0a2482814b5318b3ea6fa15b93ef7566..94612babbeecbd968e36cd16df3ed97d233f84f7 100644
+--- a/src/client/task-panel.js
++++ b/src/client/task-panel.js
+@@ -208 +208 @@ export function createTaskPanel({ React, h, tf, projectionValue, useFeatures, It
+-    if (preset && preset !== 'deep-ptc') return null;
++    if (preset && preset !== 'deep-ptc-stack') return null;
+@@ -261 +261 @@ export function createTaskPanel({ React, h, tf, projectionValue, useFeatures, It
+-    if (preset !== 'deep-ptc' || !features.effective('taskSystem') || exec.isSide) return null;
++    if (preset !== 'deep-ptc-stack' || !features.effective('taskSystem') || exec.isSide) return null;

@@ -3,6 +3,8 @@
 import { hybridSettings } from "./settings.js";
 import { PenroSessionController } from "./penro-fold.js";
 import { offload } from "./penro-ingress.js";
+import { offer } from "../lib/core/rc-host.mjs";
+import { serviceFor } from "../lib/core/preset-service.mjs";
 
 const registries = new WeakMap(),
   streams = new WeakMap();
@@ -33,17 +35,16 @@ const parameters = {
   },
 };
 
-function owns(engine, agent) {
-  if (!agent?.session?.id || engine.disposed || engine.standDown()) return false;
-  const active = agent.ctx?.get?.("compaction") ?? agent.ctx?.compaction;
-  return original(active) === original(engine);
+export function owns(engine, agent) {
+  if (!agent?.session?.id || engine.disposed) return false;
+  return original(serviceFor(agent, "compaction")) === original(engine) && !engine.standDown();
 }
 
 function register(tools, engines, pairing) {
   function owner(agent) {
     for (const engine of engines) if (owns(engine, agent)) return engine;
   }
-  const unregister = tools.register({
+  const tool = {
     name: "live_compact_context",
     host: "independent",
     description:
@@ -57,7 +58,8 @@ function register(tools, engines, pairing) {
       const controller = sessionController(engine, exec.agent, pairing);
       return JSON.stringify(await controller.execute(args, exec));
     },
-  });
+  };
+  const unregister = offer({ tools }, tool, agent => Boolean(owner(agent)));
   // Run downstream policy first. Never override a veto or safe replacement.
   let stop;
   try {
@@ -162,7 +164,7 @@ function join(table, service, engine, install) {
 
 export function installHybrid(engine, pairing) {
   const tools = engine.hostService("tools");
-  if (!tools?.register || !tools.ctx?.on) return;
+  if (!tools?.include || !tools.ctx?.on) return;
   const remove = join(registries, tools, engine, (t, set) => register(t, set, pairing));
   let unwrap;
   try {

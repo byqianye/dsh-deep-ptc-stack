@@ -1,7 +1,7 @@
 {
   "name": "dsh-deep-ptc-stack",
-  "version": "3.0.1",
-  "description": "深度PTC模式：自适应深度 PTC + 内置 Live Compact 1.2.0 上下文压缩引擎 + pstack 的 69 个技能，默认使用 poteto-mode。一个预设、一个包。",
+  "version": "3.0.2",
+  "description": "DeepSeek Harness 的深度 PTC 模式，集成 Live Compact 上下文压缩和 pstack 技能。",
   "type": "module",
   "keywords": [
     "dsh-plugin",
@@ -65,6 +65,9 @@
     "skills/deep-group-member",
     "docs/deep-group-team.zh.md",
     "docs/deep-group-team.md",
+    "docs/fusion-architecture.md",
+    "docs/upstream-sync.md",
+    "upstreams.lock.json",
     "docs/group-system",
     "README.en.md",
     "skills",
@@ -132,6 +135,9 @@
     "check:parity": "node scripts/check-parity.mjs",
     "prepack": "npm run check && npm test",
     "sync:snapshot": "node scripts/sync-snapshot.mjs",
+    "upstream:check": "node scripts/upstream.mjs check",
+    "upstream:verify": "node scripts/upstream.mjs verify",
+    "upstream:sync": "node scripts/upstream.mjs sync",
     "test:tui": "node --import ./scripts/tui-local.mjs --test tui/test/*.test.mjs",
     "check:tui": "node tui/scripts/check-manifest.mjs",
     "smoke:group": "node scripts/smoke-deep-group.mjs",
@@ -140,6 +146,8 @@
     "link:host": "node scripts/link-host.mjs",
     "prepublish:check": "node scripts/prepublish-check.mjs",
     "prepublish:check:registry": "node scripts/prepublish-check.mjs --registry",
+    "check:release": "node scripts/check-release.mjs",
+    "prepublishOnly": "npm run check:release",
     "check:group-system": "node scripts/check-group-system.mjs"
   },
   "peerDependencies": {

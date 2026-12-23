@@ -12,7 +12,7 @@
  * message. Under 1000 tokens, skip. Do not walk back to manufacture a cut.
  * Above 650000, small cuts stop for the host gate.
  */
-import { installHybrid } from "./penro-host.js";
+import { installHybrid, owns } from "./penro-host.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { closeSync, existsSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -2321,7 +2321,8 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
       });
       ctx.on("session/event", (session, event) => {
         try {
-          if (this.standDown?.()) return;
+          const agent = this.hostService("agents")?.get?.(session.id) ?? liveAgentOf(this.sessionState.get(session.id));
+          if (!owns(this, agent)) return;
           this.noteEvent(session, event);
           const penro = this.sessionState.get(session.id)?.penro;
           // Our checkpoint hooks apply the measured delta after append returns.
@@ -2355,7 +2356,7 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
           job = new Promise((resolve) => {
             scheduleImmediate(() => {
               try {
-                if (this.disposed || !hybridSettings(this.liveConfig).localCut || this.standDown?.()) return;
+                if (!owns(this, agent) || !hybridSettings(this.liveConfig).localCut) return;
                 const current = this.cachedCaptureFor(session, event);
                 if (!current || current.retryable) {
                   const record = this.captureOne(session, event);
@@ -2381,12 +2382,12 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
         }
       });
       ctx.on("agent/created", ({ agent }) => {
-        if (this.standDown?.()) return;
+        if (!owns(this, agent)) return;
         this.stateFor(agent);
       });
       ctx.on("agent/status", ({ agent, status }) => {
         if (status !== "idle" || !hybridSettings(this.liveConfig).localCut) return;
-        if (this.standDown?.()) return;
+        if (!owns(this, agent)) return;
         const state = this.stateFor(agent);
         if (state.turnEndScheduled) return;
         const events = agent.session.snapshotEvents();
@@ -2401,6 +2402,7 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
       });
       ctx.on("agent/pre-step", async (event, next) => {
         const { agent, signal } = event;
+        if (!owns(this, agent)) return next?.();
         await this.waitForMaintenance(agent, signal);
         if (typeof next !== "function") return;
         if (!hybridSettings(this.liveConfig).localCut || process.env.SPINE_MID_TURN === "0" || !this.config.auto || !signal || signal.aborted ||
@@ -2424,6 +2426,7 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
         }
       }, { prepend: true });
       ctx.on("agent/turn-stopping", async ({ agent, signal, turn }) => {
+        if (!owns(this, agent)) return;
         await this.runTurnStoppingMaintenance(agent, signal, turn);
       });
     } catch (error) {
@@ -4184,7 +4187,7 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
   // A switch can bypass compactIfNeeded. Scope both paths to a fresh
   // operation signal, even when concurrent agents share the caller signal.
   async compactPressure(agent, header, signal, requireBelowThreshold) {
-    if (this.standDown?.()) return null;
+    if (!owns(this, agent)) return null;
     this.ensurePruneGuard();
     const target = requireBelowThreshold ? modelRoute(header?.config) : undefined;
     if (requireBelowThreshold && !target) throw new Error("spine: incomplete model switch target");
@@ -4324,7 +4327,7 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
   }
 
   async compactIfNeeded(agent, trigger, signal) {
-    if (this.standDown?.()) return null;
+    if (!owns(this, agent)) return null;
     const state = this.stateFor(agent);
     const session = agent.session;
     const target = trigger === "pressure" ? session.requestHeader?.()?.config : undefined;
@@ -4412,7 +4415,7 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
   }
 
   async compactNow(agent, signal, sourceCommandId) {
-    if (this.standDown?.()) return null;
+    if (!owns(this, agent)) return null;
     const state = this.sessionState.get(sessionKey(agent));
     this.pinLiveAgent(state, agent);
     const owned = this.ownedSignal(signal);

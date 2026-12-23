@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { catalogDigest, catalogEntries, catalogMessageOf, catalogSource, catalogText, readCatalogSource } from '../lib/skill/skill-catalog.mjs';
@@ -10,6 +10,7 @@ import { featureTree } from '../lib/core/features.mjs';
 import { installSkillManager } from '../lib/skill/skill-manager.mjs';
 import { apply as registerBundled } from '../lib/skill/bundled-skills.mjs';
 import { isModelInvocable, isSkillName, renderSkillContent } from '../lib/skill/skill-render.mjs';
+import { DEFAULT_MODE_SECTION, DEFAULT_MODE_INSTRUCTIONS } from '../lib/preset/fusion.mjs';
 
 const temporary = () => mkdtempSync(join(tmpdir(), 'dpt-skills-'));
 
@@ -39,18 +40,19 @@ function sessionLog(seed = []) {
   };
 }
 
-function setup({ skills = [], hidden = [], owner = true, snapshot, session, readable = true } = {}) {
+function setup({ skills = [], hidden = [], owner = true, snapshot, session, readable = true, config } = {}) {
   const directory = temporary();
   const store = createSkillStore({ directory });
   for (const name of hidden) store.setHidden(name, true);
   const registered = new Map();
   const handlers = new Map();
+  const observations = [];
   const ctx = {
-    logger: { warn() {} },
+    logger: { warn() {}, info: (_label, value) => observations.push(JSON.parse(value)) },
     effect(register) { const dispose = register(); return () => dispose?.(); },
     tools: {
       register(definition) { registered.set(definition.name, definition); return () => registered.delete(definition.name); },
-      get(name) { return owner ? registered.get(name) : { name: 'skill', foreign: true }; },
+      get(name) { return owner || name !== 'skill' ? registered.get(name) : { name: 'skill', foreign: true }; },
     },
     on(name, handler) { handlers.set(name, handler); return () => {}; },
     skills: {
@@ -61,7 +63,7 @@ function setup({ skills = [], hidden = [], owner = true, snapshot, session, read
     workingDirectory: { ensure: async () => '/work' },
     get(name) { return name === 'agentPresets' ? { presetForSession: () => 'deep-ptc-stack' } : undefined; },
   };
-  installSkillManager(ctx, helpers(), { store });
+  installSkillManager(ctx, helpers(), { store, config });
   const log = session ?? sessionLog();
   // An older host keeps the session object but cannot replay its log.
   const agent = { session: readable ? log.session : { id: 'session-1' } };
@@ -72,7 +74,8 @@ function setup({ skills = [], hidden = [], owner = true, snapshot, session, read
     for (const message of decision?.messages ?? []) if (!claimed.includes(message)) log.show(message);
     return decision;
   };
-  return { ctx, store, agent, registered, preStep, directory, log };
+  const prompt = (sections = []) => handlers.get('system-prompt/assemble')(undefined, { scope: agent }, async () => ({ sections }));
+  return { ctx, store, agent, registered, preStep, directory, log, prompt, observations };
 }
 
 const sample = () => [
@@ -80,6 +83,45 @@ const sample = () => [
   { name: 'secret-notes', description: 'Private notes', provider: 'runtime', source: 'runtime', modelInvocable: true, userInvocable: true, content: '# secret' },
   { name: 'user-only', description: 'User gesture only', provider: 'runtime', source: 'runtime', modelInvocable: false, userInvocable: true, content: '# user' },
 ];
+
+test('the default-mode prompt follows the exact skill that the session can load', async t => {
+  const bundled = { name: 'poteto-mode', source: 'bundled', provider: 'filesystem', content: '# bundled',
+    resourceBase: { kind: 'directory', path: '/package/pstack-skills/poteto-mode' } };
+  const personal = { ...bundled, source: 'user-agents', content: '# personal',
+    resourceBase: { kind: 'directory', path: '/home/user/.agents/skills/poteto-mode' } };
+  const config = { pstackRoot: '/package/pstack-skills', fusion: { generation: 7,
+    requested: { liveCompact: false, pstackSkills: true }, planned: { liveCompact: 'disabled', pstackSkills: 'mounted' } } };
+  const skills = [bundled];
+  const host = setup({ skills, config });
+  t.after(() => rmSync(host.directory, { recursive: true, force: true }));
+  const first = await host.prompt();
+  assert.equal(first.sections.length, 1);
+  assert.equal(first.sections[0].text, DEFAULT_MODE_INSTRUCTIONS);
+  assert.deepEqual((await host.prompt(first.sections)).sections.map(section => section.name), [DEFAULT_MODE_SECTION]);
+  assert.equal(host.observations.length, 1);
+  host.store.setHidden('poteto-mode', true);
+  assert.deepEqual((await host.prompt()).sections, []);
+  assert.equal(host.observations.at(-1).effective.defaultMode, 'hidden');
+  host.store.setHidden('poteto-mode', false);
+  skills[0] = personal;
+  assert.deepEqual((await host.prompt()).sections, []);
+  assert.equal(host.observations.at(-1).effective.defaultMode, 'shadowed');
+  const decision = await host.preStep([{ source: { kind: 'user' }, content: [{ type: 'text', text: '/poteto-mode' }] }]);
+  assert.match(decision.messages.find(row => row.source.kind === 'skill-invocation').content[0].text, /# personal/u);
+  skills[0] = bundled;
+  host.ctx.skills.get = async () => undefined;
+  assert.deepEqual((await host.prompt()).sections, []);
+  assert.equal(host.observations.at(-1).effective.defaultMode, 'missing-skill');
+});
+
+test('fusion diagnostics preserve the prompt when tools are disposed during reload', async t => {
+  const config = { fusion: { planned: { liveCompact: 'disabled', pstackSkills: 'disabled' } } };
+  const host = setup({ config });
+  t.after(() => rmSync(host.directory, { recursive: true, force: true }));
+  host.ctx.tools.get = () => { throw new Error('disposed tool group'); };
+  const sections = [{ name: 'host', text: 'Keep the host prompt' }];
+  assert.deepEqual((await host.prompt(sections)).sections, sections);
+});
 
 test('optional design skills ship with summaries, load on demand and keep independent visibility', async t => {
   const names = ['deep-ptc-clean-code', 'deep-ptc-code-video-3d'];

@@ -1,0 +1,43 @@
+name: Fusion verification
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+  schedule:
+    - cron: '25 4 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  release-gate:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.15.1'
+      - run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+      - run: npm run check:release
+  upstream-candidates:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.15.1'
+      - run: npm run upstream:check
+      - run: node scripts/upstream.mjs diff deep-ptc --ref HEAD
+      - if: success() || failure()
+        run: node scripts/upstream.mjs diff pstack --ref HEAD
+      - if: success() || failure()
+        run: node scripts/upstream.mjs diff live-compact --ref HEAD
