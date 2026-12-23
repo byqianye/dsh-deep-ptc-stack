@@ -40,4 +40,4 @@ Three profile fixtures passed the package skill-catalog conflict audit. This doe
 
 ## Local validation
 
-The current reliability follow-up passed 776 of 778 tests, with 2 skipped. Both DSH 0.3.0-rc.3 and rc.4 passed the ten-scenario host matrix, live settings updates and saved-session upgrade, injected-failure and rollback replay. See [TEST_REPORT.md](TEST_REPORT.md) and [fusion architecture](docs/fusion-architecture.md) for commands and validation limits.
+The current reliability follow-up passed 780 of 782 tests, with 2 skipped. Both DSH 0.3.0-rc.3 and rc.4 passed the ten-scenario host matrix, live settings updates and saved-session upgrade, injected-failure and rollback replay. See [TEST_REPORT.md](TEST_REPORT.md) and [fusion architecture](docs/fusion-architecture.md) for commands and validation limits.

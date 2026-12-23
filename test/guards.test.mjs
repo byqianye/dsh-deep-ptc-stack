@@ -5,7 +5,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { bridgeHomes, bridgeProblems, conflicts, libSources } from '../scripts/check-live-update.mjs';
-import { contractDifferences } from '../scripts/contract.mjs';
+import { contractDifferences, exportedContract } from '../scripts/contract.mjs';
 import { Config } from '../lib/index.mjs';
 
 const json = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
@@ -44,6 +44,17 @@ test('the contract allows new exported constants but no changed or missing one, 
     'projections: unexpected {"key":"deepPtcSleep","stateVersion":3}',
   ]);
   assert.deepEqual(contractDifferences(recorded, { platform: 'linux', exports: { 'a.mjs:X': 1 }, projections: [] }), [], 'registrations follow the platform they were recorded on');
+});
+
+test('machine-discovered executables keep their shape without pinning local paths', () => {
+  const shells = 'environment/host-shells.mjs:discoveredShells';
+  const ssh = 'environment/host-shells.mjs:sshClient';
+  const linux = [{ id: 'path:/bin/bash', label: 'bash', path: '/bin/bash', family: 'bash' }];
+  assert.deepEqual(exportedContract(shells, linux), exportedContract(shells, []));
+  assert.deepEqual(exportedContract(ssh, '/usr/bin/ssh'), exportedContract(ssh, ''));
+  assert.throws(() => exportedContract(shells, [{ ...linux[0], path: 42 }]));
+  assert.throws(() => exportedContract(ssh, null));
+  assert.equal(exportedContract('other.mjs:CONSTANT', '/fixed/path'), '/fixed/path');
 });
 
 test('the zh and en client dictionaries have the same keys', () => {

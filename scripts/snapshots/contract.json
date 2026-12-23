@@ -339,33 +339,18 @@
       "systemPrompt"
     ],
     "environment/guard.mjs:name": "deep-ptc-reachability-guard",
-    "environment/host-shells.mjs:discoveredShells": [
-      {
-        "id": "path:/bin/bash",
-        "label": "bash",
-        "path": "/bin/bash",
-        "family": "bash"
-      },
-      {
-        "id": "path:/usr/bin/bash",
-        "label": "bash",
-        "path": "/usr/bin/bash",
-        "family": "bash"
-      },
-      {
-        "id": "path:/bin/zsh",
-        "label": "zsh (system)",
-        "path": "/bin/zsh",
-        "family": "zsh"
-      },
-      {
-        "id": "path:/usr/bin/zsh",
-        "label": "zsh",
-        "path": "/usr/bin/zsh",
-        "family": "zsh"
+    "environment/host-shells.mjs:discoveredShells": {
+      "type": "array",
+      "items": {
+        "id": "string",
+        "label": "string",
+        "path": "string",
+        "family": "string"
       }
-    ],
-    "environment/host-shells.mjs:sshClient": "/usr/bin/ssh",
+    },
+    "environment/host-shells.mjs:sshClient": {
+      "type": "string"
+    },
     "environment/jobs-tool.mjs:inject": [],
     "environment/jobs-tool.mjs:name": "deep-ptc-tool-jobs",
     "environment/reachable.mjs:YIELD_GRACE_MS": 2000,

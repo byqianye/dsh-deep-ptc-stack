@@ -6,7 +6,7 @@ Linux x86_64 with Node.js 26.15.1. Checks used fresh npm-installed DSH rc.3 and 
 
 | Check | Result |
 |---|---|
-| `npm test` | 778 tests, 776 passed, 2 skipped, 0 failed |
+| `npm test` | 782 tests, 780 passed, 2 skipped, 0 failed |
 | `npm run check` | Passed client generation, hot-update export compatibility, contract snapshots and official preset derivation across 10 environments |
 | TUI and package precheck | `npm run check:tui`, `npm run test:tui` (14/14), and `npm run prepublish:check` passed |
 | Pinned upstreams | Offline verification and patch replay passed for Deep PTC 2.9.9, pstack 1.0.1 and Live Compact 1.2.0. The isolated sync worktree independently checked 1,034 rebuilt files, hashes and executable bits |

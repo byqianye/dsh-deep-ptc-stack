@@ -20,6 +20,7 @@
 // sections must match exactly. Snapshots are recorded on one platform; on another the rendered
 // prompts and registrations are skipped with a note, since shell rows and texts follow the platform.
 import { spawnSync } from 'node:child_process';
+import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,6 +44,22 @@ const plainData = value => {
   if (typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) return Object.values(value).every(plainData);
   return false;
 };
+
+export function exportedContract(key, value) {
+  if (key === 'environment/host-shells.mjs:discoveredShells') {
+    assert.ok(Array.isArray(value), key + ' must be an array');
+    const fields = ['id', 'label', 'path', 'family'];
+    for (const row of value) {
+      for (const field of fields) assert.equal(typeof row?.[field], 'string', key + '.' + field);
+    }
+    return { type: 'array', items: Object.fromEntries(fields.map(field => [field, 'string'])) };
+  }
+  if (key === 'environment/host-shells.mjs:sshClient') {
+    assert.equal(typeof value, 'string', key + ' must be a string');
+    return { type: 'string' };
+  }
+  return value;
+}
 
 /** A stand-in for every host service: callable, any property is another stand-in, never a thenable. */
 function anything() {
@@ -174,7 +191,10 @@ async function collect() {
   for (const file of libFiles) {
     let namespace;
     try { namespace = await import(new URL(file, libUrl)); } catch (error) { contract.failures.push(`import ${file}: ${error.message}`); continue; }
-    for (const [name, value] of Object.entries(namespace)) if (plainData(value)) contract.exports[`${file}:${name}`] = value;
+    for (const [name, value] of Object.entries(namespace)) if (plainData(value)) {
+      const key = `${file}:${name}`;
+      contract.exports[key] = exportedContract(key, value);
+    }
   }
 
   // Derived presets from the pinned official declaration, for every platform and environment.

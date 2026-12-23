@@ -35,7 +35,7 @@ plugin_manager({ action: "install_bundle", target: "/path/to/dsh-deep-ptc-stack"
 - **原版 DSH。** 核对源码提交 `9e7a0955611d0ce6ad198b8b750cbb90ee1d120b`，检查 additive `customSkillDirs`、技能根优先级、`selectedDefault` 和 `/name` 技能路由。本轮没有启动独立原版 DSH 安装。
 - **DSH Desktop Next。** 从 DSH Desktop Next `2.0.29-next` 提取应用模块并进行隔离检查，验证 preset 派生、默认 `poteto-mode` 发现、技能正文加载、`live_compact_context` 绑定和一次 Live Compact AgentLoop 压缩。
 - **冲突审计。** 三个 profile fixture 通过技能 catalog 审计。包内 `poteto-mode` 只有在实际胜出且可加载时才注入默认提示，个人和项目技能保留更高优先级。包将三个适配名称发布为 `pstack-reflect`、`pstack-teach` 和 `pstack-poteto-help`。
-- **本地检查。** 可靠性复核通过 778 项测试中的 776 项，2 项按环境跳过。DSH rc.3 和 rc.4 各通过十场景矩阵、动态设置更新、旧会话升级、故障注入与回滚。见 [TEST_REPORT.md](TEST_REPORT.md) 与 [融合架构](docs/fusion-architecture.md)。
+- **本地检查。** 可靠性复核通过 782 项测试中的 780 项，2 项按环境跳过。DSH rc.3 和 rc.4 各通过十场景矩阵、动态设置更新、旧会话升级、故障注入与回滚。见 [TEST_REPORT.md](TEST_REPORT.md) 与 [融合架构](docs/fusion-architecture.md)。
 
 隔离测试没有验收 Desktop Next GUI、活动 profile 设置页、真实账号或真实模型请求。审计范围以外的第三方插件尚未验证。带日期的插件记录见 [COMPATIBILITY.md](COMPATIBILITY.md)。
 
