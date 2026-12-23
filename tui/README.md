@@ -4,10 +4,10 @@ dsh-TUI 的 Deep PTC 终端版。它与同仓库根目录的 **dsh-deep-ptc-stac
 
 | 包 | 版本 | 面向 | 不含 |
 | --- | --- | --- | --- |
-| dsh-deep-ptc-stack | 3.0.0 | DeepSeek Harness 桌面/网页 | TUI 面板与终端对话框 |
-| dsh-deep-ptc-tui | 3.0.0-tui | dsh-TUI 终端 | 桌面通知、提示音、DSH Go 镜像、网页路由；深度创造模式与虚拟 DSH 长期不做 |
+| dsh-deep-ptc-stack | 3.0.1 | DeepSeek Harness 桌面/网页 | TUI 面板与终端对话框 |
+| dsh-deep-ptc-tui | 3.0.1-tui | dsh-TUI 终端 | 桌面通知、提示音、DSH Go 镜像、网页路由；深度创造模式与虚拟 DSH 长期不做 |
 
-两个版本同步使用 3.0.0 与 3.0.0-tui。TUI 版只装配终端需要的行；普通版不包含 TUI 适配。按长期策略（项目卡 R34），TUI 版不做深度创造模式与虚拟 DSH。
+两个版本同步使用 3.0.1 与 3.0.1-tui。TUI 版只装配终端需要的行；普通版不包含 TUI 适配。按长期策略（项目卡 R34），TUI 版不做深度创造模式与虚拟 DSH。
 
 ## 3.0.0-tui
 
@@ -45,7 +45,7 @@ dsh-TUI 的 Deep PTC 终端版。它与同仓库根目录的 **dsh-deep-ptc-stac
 
 ## 安装
 
-本仓库的 TUI 源码 `dsh-deep-ptc-tui@3.0.0-tui` 与桌面/网页包同步，依赖本仓库的 `dsh-deep-ptc-stack@3.0.0`。同一 dsh-TUI profile 只安装这个 TUI 入口，不要再安装桌面/网页版 bundle，否则会重复插入核心行。
+本仓库的 TUI 源码 `dsh-deep-ptc-tui@3.0.1-tui` 与桌面/网页包同步，依赖本仓库的 `dsh-deep-ptc-stack@3.0.1`。同一 dsh-TUI profile 只安装这个 TUI 入口，不要再安装桌面/网页版 bundle，否则会重复插入核心行。
 
 测试这个 PR 时，请从同一源码 checkout 构建和安装 TUI 与核心包。
 

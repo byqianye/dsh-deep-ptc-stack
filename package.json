@@ -1,6 +1,6 @@
 {
   "name": "dsh-deep-ptc-stack",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "深度PTC模式：自适应深度 PTC + 内置 Live Compact 1.2.0 上下文压缩引擎 + pstack 的 69 个技能，默认使用 poteto-mode。一个预设、一个包。",
   "type": "module",
   "keywords": [

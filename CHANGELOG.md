@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.1 · 2026-12-23 · Live Compact 延迟引擎加载
+
+- `live-compact/shell.js` 将 Live Compact 引擎导入移到 Cordis 初始化钩子，并复用同一个导入 Promise。入口模块会先导出 class metadata，再在插件初始化时加载引擎。导入失败时仍注册回退服务。
+- 七轮交替冷进程测量使用 Node.js 26.15.1。模块导入 p50 为 116.09 ms → 92.26 ms，Cordis activation p50 为 3.00 ms → 27.07 ms，两个阶段合计 p50 为 119.52 ms → 121.25 ms。合计范围重叠。结果没有验证 100 倍提速或完整 DSH 启动改善。原始数据和测量边界见 `TEST_REPORT.md`。
+- 主包版本更新为 3.0.1。终端版更新为 3.0.1-tui，并锁定依赖 3.0.1。
+
 ## 3.0.0 · 2026-12-22 · 单一预设融合：默认 poteto-mode + 内置 Live Compact
 
 - **内置 Live Compact 1.2.0**（`live-compact/`）：根 `cordis.patch.yml` 新增 `compaction-spine` 行（`./live-compact/shell.js`）接管官方预设；派生预设的 `compaction-basic` 行改名为 `dsh-deep-ptc-stack/live-compact`。`live-compact/package.json` 不含 `dsh.client`，避免「resolves from multiple active Loader sources」。`live-compact/gate.js` 的 `OURS` 指向主包子路径导出，`packageLoadable()` 改为探测同目录 `shell.js`（子目录 manifest 遮住父包自引用，原生 `require.resolve` 解析不到父包）。不再需要另装 `dsh-live-compact`；**升级前先卸载它**。

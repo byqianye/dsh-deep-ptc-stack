@@ -18,17 +18,7 @@ let CompactionEngine = null;
 let ManualCompactionError = null;
 let loadError = null;
 let Schema = null;
-
-if (process.env.SPINE_ENGINE_FAIL === "import") {
-  loadError = new Error("spine: engine import refused");
-} else {
-  try {
-    const engine = await import("./index.js");
-    Engine = engine.default;
-  } catch (error) {
-    loadError = error instanceof Error ? error : new Error(String(error));
-  }
-}
+let engineLoadPromise = null;
 
 try {
   const compaction = await loadCompaction();
@@ -45,13 +35,6 @@ try {
   if (!loadError) loadError = error instanceof Error ? error : new Error(String(error));
 }
 
-if (loadError) {
-  const code = typeof loadError.code === "string" && /^[A-Z][A-Z0-9_]{0,63}$/.test(loadError.code)
-    ? `${loadError.code} ` : "";
-  const reason = reasonText(loadError).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 400);
-  console.error(`spine: 引擎模块加载失败。${code}${reason}`);
-}
-
 // 官方设置界面按这份 schema 自动生成表单。拿不到 schemastery 就退回 stock 的 schema。
 try {
   const schema = await loadSchema();
@@ -62,6 +45,31 @@ try {
 
 function reasonText(error) {
   return error instanceof Error ? error.message : String(error);
+}
+
+function ensureEngineLoaded() {
+  if (!engineLoadPromise) {
+    engineLoadPromise = (async () => {
+      if (process.env.SPINE_ENGINE_FAIL === "import") {
+        loadError = new Error("spine: engine import refused");
+      } else {
+        try {
+          const engine = await import("./index.js");
+          Engine = engine.default;
+        } catch (error) {
+          loadError = error instanceof Error ? error : new Error(String(error));
+        }
+      }
+
+      if (loadError) {
+        const code = typeof loadError.code === "string" && /^[A-Z][A-Z0-9_]{0,63}$/.test(loadError.code)
+          ? `${loadError.code} ` : "";
+        const reason = reasonText(loadError).replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 400);
+        console.error(`spine: 引擎模块加载失败。${code}${reason}`);
+      }
+    })();
+  }
+  return engineLoadPromise;
 }
 
 export function preflightConfig(config = {}) {
@@ -231,21 +239,23 @@ export default class LiveCompactEntry {
   constructor(ctx, config) {
     const isCurrent = activationCheck(ctx);
     const stock = configuredRootStock(ctx);
-    if (stock && (stock._initTask || (stock.fiber?.state === 1 && sameCompactionRealm(ctx, stock)))) {
-      // Loader mounts siblings in parallel. Wait for the configured stock
-      // entry to finish publishing before choosing the owner to replace.
-      return { [CORDIS_INIT]: async () => {
+    const waitsForStock = stock && (stock._initTask ||
+      (stock.fiber?.state === 1 && sameCompactionRealm(ctx, stock)));
+    return { [CORDIS_INIT]: async () => {
+      if (waitsForStock) {
+        // Loader mounts siblings in parallel. Wait for the configured stock
+        // entry to finish publishing before choosing the owner to replace.
         try { await stock._initTask; } catch {} // The loader reports import failures.
         if (!isCurrent() || configuredRootStock(ctx) !== stock) return;
         if (sameCompactionRealm(ctx, stock)) {
           try { await stock.fiber?.await?.(); } catch {} // The loader reports activation failures.
         }
         if (!isCurrent() || configuredRootStock(ctx) !== stock) return;
-        const engine = this.activate(ctx, config, isCurrent);
-        return engine[CORDIS_INIT]?.();
-      } };
-    }
-    return this.activate(ctx, config, isCurrent);
+      } else if (!isCurrent()) return;
+      await ensureEngineLoaded();
+      const engine = this.activate(ctx, config, isCurrent);
+      return engine[CORDIS_INIT]?.();
+    } };
   }
 
   activate(ctx, config, isCurrent) {

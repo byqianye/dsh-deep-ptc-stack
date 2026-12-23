@@ -1,7 +1,7 @@
 {
   "name": "dsh-deep-ptc-tui",
-  "version": "3.0.0-tui",
-  "description": "Deep PTC for dsh-TUI: the terminal parallel of dsh-deep-ptc-stack@3.0.0 with task cards, project cards and decision cards.",
+  "version": "3.0.1-tui",
+  "description": "Deep PTC for dsh-TUI: the terminal parallel of dsh-deep-ptc-stack@3.0.1 with task cards, project cards and decision cards.",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
@@ -25,7 +25,7 @@
     }
   },
   "dependencies": {
-    "dsh-deep-ptc-stack": "3.0.0",
+    "dsh-deep-ptc-stack": "3.0.1",
     "@deepseek-ai/schemastery": "^3.18.4"
   },
   "license": "MIT",

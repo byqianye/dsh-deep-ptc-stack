@@ -1,5 +1,27 @@
 # Deep PTC test report
 
+## 3.0.1 release verification · 2026-12-23
+
+Linux x86_64 with Node.js 26.15.1.
+
+| Check | Result |
+|---|---|
+| `npm test` | 767 tests, 765 passed, 2 skipped, 0 failed |
+| `npm run check` | Passed. Client build consistency, live-update exports, contract snapshot and 24-row upstream preset derivation passed across 10 environments. |
+| TUI | `npm run test:tui` passed 14 of 14 tests. `npm run check:tui` passed the manifest and exact kernel dependency checks. |
+| `npm run prepublish:check` | Passed package exports, bundled files, 69 pstack skills, Live Compact files, licenses and matching TUI dependency checks. |
+| `npm run audit:conflicts` | Passed for desktop, headless and web profiles. The audit found no package-owned preset or skill catalog conflict. |
+| Startup hang | `node --test test/startup-hang.test.mjs` passed 3 of 3 tests. |
+| DSH context | DSH 0.3.0-rc.3 modules ran with a recording adapter. One real Live Compact compression and six AgentLoop requests passed prompt replay, module rebasing and user-message gate assertions. |
+| Package dry runs | `npm pack --dry-run --json --ignore-scripts` listed 1,019 root package files, including `live-compact/shell.js`, and 12 TUI package files. |
+| Desktop Next parity | Not rerun for this release. The extracted DSH 0.3.0-rc.3 test tree does not include the `dsh-base/cordis.patch.yml` declaration required by `npm run check:parity`. |
+
+The Live Compact benchmark used the same harness on seven alternating cold-process pairs on Node.js 26.15.1. Each run verified that the compaction service registered. Node process startup was excluded. Shell import p50 moved from 116.09 ms to 92.26 ms, with ranges of 112.96 to 124.32 ms before and 89.81 to 102.54 ms after. Cordis activation p50 moved from 3.00 ms to 27.07 ms, with ranges of 2.92 to 3.43 ms before and 26.42 to 35.34 ms after. The combined plugin-phase p50 moved from 119.52 ms to 121.25 ms, with overlapping ranges of 115.91 to 127.28 ms before and 116.23 to 131.71 ms after. The baseline CPU profile showed ESM compilation and garbage collection among its top samples. The result shows no measurable reduction in the combined plugin phases. It does not measure full DSH startup or verify a 100x improvement.
+
+The context check used a recording adapter and made no real model request. The release was not tested in the active DSH profile or a desktop GUI session.
+
+An audit-only initialization probe passed its `normal`, `import-fail` and `stock-fail` modes. Its `construct-fail` assertion failed on both 3.0.1 and the `b042617` baseline. The probe expects a stock fallback after a constructor failure. `live-compact/shell.js` preserves the constructor error and does not retry stock for that case.
+
 ## 3.0.0 compatibility recheck · 2026-12-22
 
 The current acceptance targets are the original DSH and DSH Desktop Next. The archived Linux port is historical context. The local checkout and remote PR were both at 7ce3c48f4210f54ed520ffddc6220f8449acaa7c before this uncommitted revalidation update.
