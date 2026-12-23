@@ -9,8 +9,8 @@
 - **客户端**：新增「设置 → 实时压缩（Live Compact）」分区（`settings.section` id `compaction-spine`，order 25），可改本地小切/入站归档/阶段折叠与主要阈值；文案键统一 `lc_` 前缀。
 - **包声明**：版本 3.0.0，TUI 3.0.0-tui 并锁定依赖 3.0.0；新增 `./live-compact` 导出与 `@deepseek-ai/dsh-compaction`、`dsh-compaction-basic`、`react` 可选 peer；`files` 加入 `live-compact`、`pstack-skills`、`LICENSE-PSTACK`。
 - **测试与脚本**：回归覆盖单一 preset、默认 `poteto-mode` 路由、pstack 与 Deep Group 技能根、Live Compact 模块导出以及 DSH 技能行的 additive 语义。
-- **验证**：`npm test` 共 766 项，764 通过、2 跳过、0 失败。`npm run check`、TUI 14/14、`npm run check:tui`、`npm run prepublish:check` 和 `npm run check:upstream -- ../upstream-dsh/packages/bundle/web-app/presets/ptc.patch.yml` 通过。该上游检查覆盖 26 个官方顶层行和 10 组环境。
-- **未验证**：`npm run check:parity` 因本工作树没有配置 `PTC_RUNTIME_MODULES` 而提前退出，没有执行 parity 比较。没有在真实 DSH 或 Linux Desktop profile 中安装并验收模块加载和界面。见 `docs/fusion-3.0.0.md` 和 `TEST_REPORT.md`。
+- **验证**：`npm test` 共 767 项，765 通过、2 跳过、0 失败。`npm run check`、TUI 14/14、`npm run check:tui`、`npm run prepublish:check`、`npm run audit:conflicts` 和打包 dry-run 通过。`npm run check:parity` 对 DSH Desktop Next 运行时的 27 个共享工具声明通过；上游 preset 检查分别覆盖 Desktop Next 的 24 个和原版 DSH 的 26 个官方顶层行，各覆盖 10 组环境。
+- **未验证**：没有在 Desktop Next 图形界面和活动 profile 或原版 DSH 独立安装中验收，也没有发送真实模型请求。Desktop Next 隔离模块检查与原版 DSH 源码契约检查已通过。见 `docs/fusion-3.0.0.md` 和 `TEST_REPORT.md`。
 
 ## Unreleased · 2026-12-21 · rc.4 integration, host selection and Stack 0.4.0 audit
 
