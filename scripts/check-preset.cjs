@@ -61,7 +61,7 @@ function resolveRows(rows, unresolved, resolved) {
   const { BASE_DECLARATION_SPECIFIER, parseOfficialExecutors } = await load(path.join(stage, 'lib/preset/upstream.mjs'));
   const executors = parseOfficialExecutors(require('node:fs').readFileSync(fromRuntime.resolve(BASE_DECLARATION_SPECIFIER), 'utf8'));
   assert.ok(executors.bash && executors.pwsh, 'the base declaration names both shell executors');
-  // dsh-live-compact 是 profile 依赖，不在本检查解析的宿主运行时里，所以行解析这一遍
+  // 内置 Live Compact 引擎是主包的子路径导出，不在本检查解析的宿主运行时里，所以行解析这一遍
   // 用官方压缩引擎；换名本身在下面单独断言，不需要模块查找。
   const derived = model.deriveDeepPtc(official.preset,
     { environment, wslDistribution: process.env.PTC_WSL_DISTRIBUTION || '', executors, liveCompact: false }, 'win32');
@@ -79,9 +79,9 @@ function resolveRows(rows, unresolved, resolved) {
   };
   const compactionRow = findRow(compacted.preset.plugins, 'compaction-basic');
   assert.ok(compactionRow, 'the official compaction row is inherited');
-  assert.equal(compactionRow.name, 'dsh-live-compact', 'the compaction row is swapped for dsh-live-compact by default');
+  assert.equal(compactionRow.name, 'dsh-deep-ptc-stack/live-compact', 'the compaction row is swapped for the bundled Live Compact engine by default');
   assert.equal(compactionRow.config.thresholdRatio, 0.8);
-  assert.equal(compacted.report.compaction, 'dsh-live-compact');
+  assert.equal(compacted.report.compaction, 'dsh-deep-ptc-stack/live-compact');
 
   assert.equal(derived.preset.id, 'deep-ptc-stack');
   assert.ok(derived.preset.plugins.length >= official.preset.plugins.length - 1,

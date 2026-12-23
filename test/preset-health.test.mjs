@@ -13,8 +13,7 @@ test('only failed rows count against the preset; waiting rows are kept', () => {
   assert.deepEqual(classifyDiagnosis(`${failed}\n${waiting}\r\n${never}\n`), { failed: [failed, never], pending: [waiting] });
 });
 
-// 融合包用自己的显示名（深度PTC模式 (Stack)），后缀 (Stack) 是与 deep-ptc / dsh-stack 共存的标记。
-const NAME = '深度PTC模式 (Stack)';
+const NAME = '深度PTC模式';
 test('the published name and description are language-neutral status text', () => {
   assert.equal(PRESET_META.name, NAME);
   assert.equal(presetDescription({ kind: 'environment', environment: 'powershell' }), `${NAME} · PowerShell`);

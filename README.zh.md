@@ -1,36 +1,45 @@
-# dsh-deep-ptc-stack — 深度 PTC 模式（Stack）
+# dsh-deep-ptc-stack — 深度 PTC 模式
 
-[English](README.md) · MIT · [上游核心 2.9.9](https://www.npmjs.com/package/dsh-deep-ptc-mode/v/2.9.9) · [TUI 说明](tui/README.md)
+[English](README.md) · [集成说明](README.en.md) · MIT · [更新日志](CHANGELOG.md) · [测试报告](TEST_REPORT.md) · [来源与许可](NOTICE.md) · [终端版说明](tui/README.md)
 
-本仓库的桌面/网页 bundle 是 **`dsh-deep-ptc-stack@2.9.9`**，预设 ID 为 `deep-ptc-stack`。它融合了上游 Deep PTC 2.9.9 运行时与 DeepSeek Stack 的 29 个循环技能；它不是公共上游 `dsh-deep-ptc-mode` 包。融合设计见 [README.en.md](README.en.md)，来源与许可见 [NOTICE.md](NOTICE.md)。
+3.0.0 将 pstack 和 Live Compact 集成到 Deep PTC。包只注册一个 DSH preset，ID 为 **deep-ptc-stack**，默认工作模式为 pstack 的 **poteto-mode**。包名和 preset ID 保持不变，供已链接的 DSH profile 使用。
 
+当前兼容目标是原版 DSH 和 DSH Desktop Next 2.0.29-next。本页记录了已核对的接口契约和验证边界，不代表所有 DSH 版本或第三方插件都已测试。
 
-**上游核验（2026 年 12 月 21 日）。** 最新标签为 `dsh-deep-ptc-mode@2.9.9` 与 `dsh-stack@0.4.0`。融合包 `dsh-deep-ptc-stack@2.9.9` 在公共 npm registry 仍返回 404。本仓库已把上游 0.4.0 的技能描述本地化行为适配进融合包。公共 `dsh-deep-ptc-tui@2.9.9-tui` 依赖上游 `dsh-deep-ptc-mode@2.9.9`；需要 Stack 融合功能时，应使用本仓库 `tui/` 下的源码。
+## 3.0.0 集成内容
 
-Deep PTC 在 DeepSeek Harness 官方 PTC 预设上增加任务确认、交互卡片和多代理协作。先核对目标、约束和验收条件，执行中可插话、暂停或取消，交付时逐项查看证据。Deep Group 支持与 Codex、Claude Code 和 Antigravity 协作。
+- **一个 preset。** 包从运行中宿主提供的 PTC 声明派生 `deep-ptc-stack`。profile 仍由 DSH 管理默认 preset 的选择。
+- **pstack。** 包含 69 个技能，位于 `pstack-skills/`，并追加到 DSH 现有技能文件系统。DSH skill manager 按需加载技能正文。支持斜杠技能路由的宿主可提供 `/poteto-mode`。包内技能根 rank 为 `300`，优先于 `user-dsh` 的 `400` 和 `user-agents` 的 `500`。三个适配过名称的技能使用 `pstack-` 前缀。
+- **Live Compact 1.2.0。** 包注册上下文压缩引擎，并让派生的 Deep PTC preset 使用包内导出。Live Compact 会压缩对话历史、归档过大的入站输出，并支持折叠较早的上下文。模型可用 `live_compact_context` 读取或搜索归档。
+- **Deep PTC。** 保留任务确认、交互卡片、暂停和恢复、项目卡及 Deep Group。关闭 pstack 后，独立的 deep-group-member 技能根仍可用。
+- **移除 dsh-stack 模式。** 包内没有 st-* 技能目录、stack-loop turn guard 或 skill-i18n runtime。
 
-[安装与升级](#安装和升级) · [更新日志](CHANGELOG.md) · [测试报告](TEST_REPORT.md) · [兼容性](COMPATIBILITY.md) · [终端版说明](tui/README.md)
+## 安装和升级
 
-**2.9.5 新增** [负责人选择、成员评级、求助审批和临时团队卡](docs/deep-group-team.zh.md)。在「Deep PTC 设置 → Deep Group」填写评级和相对成本，再从成员对话或「团队进度」选择负责人。简单任务可以由负责人独立完成。
+包声明 DSH `>=0.3.0-rc.1` 和 Node.js `^24.22.3 || >=26.13.1`。当前 Desktop Next 验证使用 `2.0.29-next` 及其内置的 DSH `0.3.0-rc.3`。
 
-**2.9.8 更新** 上游修复了 Windows 桌面通知「去 DSH 处理」反复聚焦造成的窗口闪动；多题通知现在可以翻页和提交；已结算的卡片草稿不会再恢复。
-**2.9.9 更新** Group System 增加事件驱动的交接、独立复核、有界返工和额度感知调度，计划可以直接在对话中审批。
+在同一个 profile 启用本包前，先停用或移除单独安装的 `dsh-live-compact`。两个包都会注册 `compaction-spine` 根行。
 
-**2026 年 12 月 18 日验证**　在 Linux x86_64 上使用构建载荷内置 Node.js 24.22.3，对 2.9.9 源码副本和隔离构建目录中的真实 DSH `0.3.0-rc.4` `app/dsh` 模块树进行了测试。`npm test` 共 793 项：791 通过、2 跳过、0 失败；`npm run check`、TUI 14/14、`npm run check:tui`、基于 rc.4 实际预设的 10 组派生检查、27 工具 parity 和 Group System 7 个场景均通过。修复宿主链接选择优先级后，新增回归 4/4 通过（旧实现先红：4 项中 3 项失败）。这不是最终桌面安装验证：未在最终应用/profile 中安装或人工验收 GUI，未使用真实账号、真实模型请求或商业 CLI，也未发布 npm。此前 rc.3 验证仍见[测试报告](TEST_REPORT.md)。
+通过 DSH plugin manager 安装本地目录或构建出的归档：
 
-**2026 年 12 月 21 日当前状态复核**　本机桌面 profile 仍以 link 安装此处的 2.9.9，活动 DSH 为 `0.3.0-rc.4`。Linux x86_64、Node.js 26.15.1 下，`npm test` 795 项（793 通过、2 跳过）；`npm run check`、TUI 14/14、`npm run check:tui`、`npm run prepublish:check`、基于当前 rc.4 官方声明的派生检查（24 行、10 种环境）和 27 项工具 parity 通过。本轮没有重跑需独立 npm 安装的 Group System Web 宿主场景。具体验证边界见[测试报告](TEST_REPORT.md)。
+```js
+plugin_manager({ action: "install_bundle", target: "/path/to/dsh-deep-ptc-stack" })
+```
 
-## 2.9.9 使用指南
+安装或升级后重新加载宿主插件或重启 DSH。随后用 profile 现有的 preset 选择器选择 `deep-ptc-stack`。本包不会改写 profile 的 preset 选择。
 
-**运行要求**　使用 DSH `0.3.0-rc.1` 起的 RC 版本和 Node.js `^24.22.3 || >=26.13.1`。本仓库的桌面/网页包为 `dsh-deep-ptc-stack@2.9.9`；配套本地 TUI 源码为 `dsh-deep-ptc-tui@2.9.9-tui`，依赖同版本 Stack 核心。同一 profile 只启用一个入口。
+将 `pstackSkills` 设为 `false` 只会关闭 pstack 技能根。将 `liveCompact` 设为 `false` 后，派生的 Deep PTC preset 使用官方压缩引擎。Live Compact 设置分区可调整压缩模式和阈值。
 
-- **确认与插话**　直接打字会把等待中的旧卡锁定为「未回复」。即使消息写着“选 B”，也要在重新发出的卡片上提交。旧卡和旧通知不能替新卡作答。
-- **暂停与取消**　任务条可展开查看进度和证据。暂停后由你恢复。点「取消任务」会显示调整卡，点「确认取消」才结束任务。已有改动保留，外部进程需另行停止。任务换版后，深度睡眠需要重新授权。
-- **浏览结果**　连续展示的卡片在宽屏默认两张一行，窄屏自动堆叠。可切换标签、拖动场景滑块、筛选和排序表格。这些操作只改变视图。提交决定才会向模型传递结构化结果。
-- **使用会话面板**　在官方侧栏选择新会话的执行环境，管理深度睡眠和深度创造。开启创造后可启动、打开或停止虚拟 DSH。特点卡片提供「帮我设置」和「作用范围」。已有的官方活动分区优先使用。
-- **管理技能**　20 个内置 Skill 中，9 个跟随功能开关，11 个可单独管理。新增的代码设计与重构、代码视频与 3D 建模两份技能可按需读取。
+## 兼容性与验证
 
-终端版共用任务与卡片内核，使用原生终端交互。动态展示、官方会话侧栏集成、任务条取消入口和虚拟 DSH 由桌面与网页端提供。
+- **原版 DSH。** 核对源码提交 `9e7a0955611d0ce6ad198b8b750cbb90ee1d120b`，检查 additive `customSkillDirs`、技能根优先级、`selectedDefault` 和 `/name` 技能路由。本轮没有启动独立原版 DSH 安装。
+- **DSH Desktop Next。** 从 DSH Desktop Next `2.0.29-next` 提取应用模块并进行隔离检查，验证 preset 派生、默认 `poteto-mode` 发现、技能正文加载、`live_compact_context` 绑定和一次 Live Compact AgentLoop 压缩。
+- **冲突审计。** 三个 profile fixture 通过技能 catalog 审计。包内 `poteto-mode` 按 DSH 优先级覆盖较低优先级的用户根。包将三个适配名称发布为 `pstack-reflect`、`pstack-teach` 和 `pstack-poteto-help`。
+- **本地检查。** 共运行 767 项测试，765 项通过、2 项跳过。`npm run check`、TUI 14/14、TUI manifest、prepublish、冲突审计、27 项工具 parity 和 371 项 pstack watcher 测试通过。证据和边界见 [TEST_REPORT.md](TEST_REPORT.md)。
+
+隔离测试没有验收 Desktop Next GUI、活动 profile 设置页、真实账号或真实模型请求。审计范围以外的第三方插件尚未验证。带日期的插件记录见 [COMPATIBILITY.md](COMPATIBILITY.md)。
+
+以下章节保留较早版本的更新记录。每条记录只适用于所注明的版本和当时测试的宿主。
 
 ## 2.9.0 · Deep Group 团队进度与 Git 交接
 
@@ -688,32 +697,17 @@ Deep PTC 可以把其他插件提供的能力接进同一项任务：用 **DrawA
 
 提示词能改变模型的工作倾向，但不改变实际的 token 上限或计费，也不保证模型每次完全遵守。真正影响思考深度的设置是模型的 `reasoningEffort`。
 
-## 安装和升级
+## Deep PTC 设置
 
-运行环境请遵照本文开头的 2.9.9 版本要求。本 Stack fork 与公共上游 `dsh-deep-ptc-mode@2.9.9` 是不同的包。截至 2026-12-21，`dsh-deep-ptc-stack@2.9.9` 未发布到公共 npm；请从本地 checkout 或归档安装：
+通过设置界面修改当前 profile。宿主会执行带 revision 的原子写入。
 
-```js
-plugin_manager({ action: "install_bundle", target: "C:\path\to\dsh-deep-ptc-stack" })
-// 或 target: "C:\path\to\dsh-deep-ptc-stack-2.9.9.tgz"
-```
+- 将 `pstackSkills` 设为 `false` 可关闭包内 pstack 技能根。Deep Group member 技能根仍可用。
+- 将 `liveCompact` 设为 `false` 后，派生的 Deep PTC preset 使用官方压缩引擎。Live Compact 设置分区提供压缩模式和阈值。
+- 执行环境由 `environment`、`wslDistribution` 和 `shellExecutable` 设置。
+- 功能开关按父子关系生效。关闭父项后，子项暂停生效但保留原设置。
 
-本仓库 `tui/` 下的配套 TUI 源码依赖 `dsh-deep-ptc-stack@2.9.9`。公共 `dsh-deep-ptc-tui@2.9.9-tui` 则依赖上游 `dsh-deep-ptc-mode@2.9.9`，不含本 fork 的 Stack 融合改动。要安装本 fork 的 TUI 版本，需从本仓库源码构建；将它发布到 registry 还需要先按自身包名发布 Stack bundle。registry 更新提示只适用于按自身包名从 npm 安装的 bundle。
+本仓库 `tui/` 中的配套终端版源码固定依赖这个融合包的 package identity。
 
-已有旧版时，安装同一个 bundle 即更新。从旧版升级后，如设置卡片未出现，可重新加载宿主插件或重启应用。安装不会将其他新任务的默认模式改为深度 PTC。
-
-设置持久化到当前 profile 的 Cordis patch：
-
-```yaml
-- id: deep-ptc-settings
-  config:
-    environment: wsl        # auto | wsl | powershell | zsh | bash
-    wslDistribution: Ubuntu # 留空为 Windows 默认发行版
-    shellExecutable: ''     # 留空沿用官方查找
-```
-
-功能开关按功能树组织（卡片功能 → 提问卡 → 任务系统 → 深度睡眠，等等），默认全部打开；上层关闭时下层不生效但保留你的选择。旧的 `pluginLab` 不再读取。
-
-优先使用界面保存，宿主会处理版本冲突和原子配置写入。
 
 ## 模式隔离
 
@@ -721,7 +715,8 @@ plugin_manager({ action: "install_bundle", target: "C:\path\to\dsh-deep-ptc-stac
 
 ## 兼容性与维护
 
-**插件兼容（2.8.2）**：不适配改变上下文顺序的插件（如 billion-context，以及其他会重排、替换或删减上下文的压缩插件），也不适配 dsh-claude-style。只读取、展示上下文的插件（如 dsh-context）支持。dsh-mobile-plugin、dsh-context，以及作图、办公文档、金融、搜索与浏览器类的代表插件已在隔离实例里同装验证不冲突；没测过的工具类插件一般不会有问题。详见[插件协作与验证范围](COMPATIBILITY.md)。
+3.0.0 已对照原版 DSH 源码契约，并在 DSH Desktop Next 2.0.29-next 隔离宿主中检查。当前测试范围和边界见 [TEST_REPORT.md](TEST_REPORT.md) 与 [README.en.md](README.en.md)。三个 profile fixture 的审计没有发现包引入的技能 catalog 冲突。在同一 profile 启用本包前，先停用或移除独立的 `dsh-live-compact`。当前审计没有覆盖全部第三方插件组合。[COMPATIBILITY.md](COMPATIBILITY.md) 中带日期的记录只适用于各条注明的版本。
+
 
 Deep PTC 在加载时依据已安装 Harness 声明的 PTC 预设（`@deepseek-ai/dsh-web-app/presets/ptc.patch.yml`）现场组合：官方行原样继承，仅替换 persona 文本、把两个互斥 shell 工具换成一个带 `shell` 隔离的执行组、加入可达性守卫，并包装官方 job 与提问工具。包装层和执行组自身不写死任何官方模块名：加载的都是官方行里写的模块（shell 执行器取自基础部署声明 `@deepseek-ai/dsh-base/cordis.patch.yml`），并沿用官方配置。官方怎么改 PTC，本模式无需发版即可继承；官方改名或删除的模块也不会留下失效行。所选执行环境无法对应到官方行时，保留官方 shell 行并在日志中说明。只有在该声明无法解析、读取或解析失败时，才退回内置的 `lib/preset/preset.json` 快照，并在日志中说明。
 
@@ -755,7 +750,7 @@ npm pack
 - `lib/cards/`、`lib/tasks/`、`lib/context/`、`lib/project/`、`lib/skill/`：交互卡片、任务、上下文、项目卡和技能。
 - `lib/creative/`、`lib/sleep/`、`lib/team/`、`lib/group/`、`lib/notify/`：创造模式、深度睡眠、团队与通知功能。
 - `lib/client.js`：由 `src/client/` 构建的客户端 bundle。
-- `skills/`：29 个 `st-*` 循环技能及外部成员 Skill；`tui/`：依赖同版融合核心的终端子包。
+- `skills/`：Deep Group 外部成员 Skill；`pstack-skills/`：pstack 69 个技能；`live-compact/`：内置上下文压缩引擎；`tui/`：依赖同版融合核心的终端子包。
 - `test/`、`tui/test/`、`scripts/`：自动化回归、TUI 检查与维护工具。
 
 卸载使用插件管理器的 `remove_bundle`，目标为 `dsh-deep-ptc-stack`。本地 link 安装直接依赖源目录，应先卸载再删除目录。

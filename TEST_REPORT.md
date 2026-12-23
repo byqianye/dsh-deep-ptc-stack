@@ -1,10 +1,43 @@
-## Stack fork 2.9.9 · DSH 0.3.0-rc.4 与 dsh-stack 0.4.0 复核 · 2026-12-21
+# Deep PTC test report
 
-- 本次把上游 dsh-stack@0.4.0 的技能描述本地化适配到融合包。mode: auto 读取宿主 locale.preference，中文注册 29 个同名 runtime 技能描述，英文及其他语言回退 SKILL.md 的英文描述，语言设置变更会重新对账。新增 test/skill-i18n.test.mjs 12 项检查，并验证内部 manifest 不声明 dsh.client。
-- Linux x86_64、Node.js 26.15.1、活动 DSH 0.3.0-rc.4：npm test 共 795 项，793 通过、2 跳过、0 失败。npm run check、TUI 14/14、npm run check:tui、npm run prepublish:check 均通过。
-- 本次没有重跑需要独立 npm 安装的 Group System Web 宿主场景，也没有做人工 GUI、真实账号、真实模型请求、商业 CLI 或 npm 发布验收。
+## 3.0.0 compatibility recheck · 2026-12-22
 
-# Deep PTC 测试报告 / Test report
+The current acceptance targets are the original DSH and DSH Desktop Next. The archived Linux port is historical context. The local checkout and remote PR were both at 7ce3c48f4210f54ed520ffddc6220f8449acaa7c before this uncommitted revalidation update.
+
+| Check | Observed result |
+|---|---|
+| npm test | 767 tests, 765 passed, 2 skipped, 0 failed |
+| npm run check | Passed. Client build consistency, live-update exports, contract snapshot and preset checks passed |
+| npm run test:tui | 14 passed, 0 skipped, 0 failed |
+| npm run check:tui | Passed. The TUI manifest matches the supported field shapes |
+| npm run prepublish:check | Passed. Package exports, 69 pstack skill directories, bundled Live Compact files and licenses passed |
+| npm pack --dry-run --json --ignore-scripts | Passed. Dry-run manifest contains 1,019 files, 69 pstack skill entry files, 27 Live Compact files, and no `st-*` skill entry files |
+| npm run audit:conflicts | Passed for desktop, headless and web profiles. No package-owned preset or skill collision was reported. Existing user-root overlaps were reported separately |
+| npm run check:parity | Passed with 27 shared tool declarations against the DSH Desktop Next runtime |
+| npm run check:upstream against the Next-bundled PTC declaration | Passed with 24 official top-level rows, 10 platform/environment combinations and 8 peer packages |
+| npm run check:upstream against original DSH master | Passed with 26 official top-level rows, 10 platform/environment combinations and 8 peer packages |
+| node scripts/check-rc-web.mjs | Passed against extracted DSH Desktop Next 2.0.29-next modules, which bundle DSH 0.3.0-rc.3. The isolated Deep PTC session requested poteto-mode, loaded the 18,652-character skill body and bound live_compact_context. A standard PTC session also started |
+| node scripts/check-context-host.cjs | Passed against the same Next modules. The bundled Live Compact engine completed one AgentLoop compaction with a recording adapter. Six requests preserved their earlier message prefixes, module rebase occurred once and replay matched |
+| pstack PR-watcher tests | Bun 1.5.0 ran 371 tests across 20 files, with 0 failures |
+| pstack tree comparison | pstack-claude main b18b90ceb580ab7e5360630157b42c5aa4cee080 has the same 69 skill directories and 726 file paths. Five files adapt the reflect, teach and poteto-help catalog/help. Five watcher files contain startup-failure handling, held-cancel behavior and regression coverage. Two copied helper files omit stale generator comments |
+| Original DSH source contract | Source 9e7a0955611d0ce6ad198b8b750cbb90ee1d120b defines customSkillDirs, custom-root rank 300, selectedDefault handling and /name skill routing. The official PTC derivation contract passed against the Next-bundled declaration |
+| dsh-stack mode removal | The package tree contains no st-* skill directories, lib/stack-loop.mjs or lib/skill-i18n module. It registers one Deep PTC preset |
+
+The original DSH source paths checked were packages/skill/skill-filesystem/src/index.ts, packages/skill/tool-skill/src/index.ts and packages/preset/agent-preset-registry/src/index.ts. The added `@ts-expect-error` directives in `pstack-skills/poteto-mode/scripts/watch-pr/types.compile.ts` are deliberate negative type assertions used by the compile-time tests. They verify that invalid readiness and CI states fail type checking. No ESLint, Biome, `type: ignore`, `nolint` or coverage suppression directives were added.
+
+The DSH Desktop Next checks ran with system Node.js against extracted application modules. They did not launch the Electron GUI or change the active profile. No real account or model request was used. The original DSH integration evidence is based on current upstream source and preset-contract checks. A standalone original DSH installation was not launched in this run.
+
+The three-profile audit found the bundled poteto-mode at custom-root rank 300 ahead of both user-dsh rank 400 and user-agents rank 500. It reported existing hyperframes, reflect and teach overlaps between user roots. The package’s reflect, teach and poteto-help names use pstack-prefixed aliases. The audited profiles have one compaction-spine root row each. A profile that enables this bundle must disable a separate dsh-live-compact installation.
+
+At 2026-12-22 16:13 UTC, GitHub reported PR #1 OPEN and MERGEABLE with merge state CLEAN, head 7ce3c48f4210f54ed520ffddc6220f8449acaa7c, no checks, reviews or comments. The pstack watcher could not start because Bun was unavailable in that environment. At that time, the remote PR body still referred to the archived Linux port and DSH 0.3.0-rc.4.
+
+## Publication verification rerun · 2026-12-23
+
+The vendored pstack watcher suite passed with Bun 1.5.0: 371 tests across 20 files, 0 failures. The DSH Desktop Next parity check passed with 27 shared tool declarations. The current documentation records the watcher behavior and DSH source ranks.
+
+## Historical validation record
+
+The following entries describe earlier versions and the archived Linux port. They are retained as historical test records and do not define the current compatibility target.
 
 ## Stack fork 2.9.9 · DSH 0.3.0-rc.4 隔离集成复核 · 2026-12-18
 

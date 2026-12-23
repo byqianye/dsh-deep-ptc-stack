@@ -1,13 +1,23 @@
 // ELECTRON_RUN_AS_NODE=1, DSH Desktop executable. In-memory sessions and a
-// recording adapter only. No profile, storage, network or real model.
+// recording adapter only. Loads the bundled Live Compact engine in an isolated
+// home. No active profile, account storage, network or real model.
 //
-// Runs Deep PTC's prompt modules in DSH's own AgentLoop and compaction engine and checks that,
+// Runs Deep PTC's prompt modules in DSH's own AgentLoop and bundled Live Compact engine and checks that,
 // between compactions, every request extends the previous one (changes are appended, nothing
 // earlier is rewritten), and that a compaction leaves one current copy of each module.
 const { createRequire } = require('node:module');
 const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
 const { pathToFileURL } = require('node:url');
 const assert = require('node:assert/strict');
+const isolatedHome = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ptc-context-host-'));
+process.env.HOME = isolatedHome;
+process.env.USERPROFILE = isolatedHome;
+process.env.APPDATA = path.join(isolatedHome, 'AppData', 'Roaming');
+process.env.LOCALAPPDATA = path.join(isolatedHome, 'AppData', 'Local');
+process.env.DSH_HOME = path.join(isolatedHome, '.dsh');
+process.once('exit', () => fs.rmSync(isolatedHome, { recursive: true, force: true }));
 const root = process.env.PTC_RUNTIME_MODULES || path.join(path.dirname(process.execPath), 'resources/app.asar/dsh/node_modules');
 const runtime = createRequire(path.join(root, 'probe.cjs'));
 const load = name => runtime('@deepseek-ai/dsh-' + name);
@@ -28,6 +38,8 @@ async function check() {
   const pkg = path.resolve(process.argv[2] || path.join(__dirname, '..'));
   const { version } = require(path.join(pkg, 'package.json'));
   const plugin = name => import(pathToFileURL(path.join(pkg, 'lib', name + '.mjs')).href);
+  const { default: SpineCompactionEngine } = await import(pathToFileURL(path.join(pkg, 'live-compact', 'index.js')).href);
+  const { default: LiveCompactEntry } = await import(pathToFileURL(path.join(pkg, 'live-compact', 'shell.js')).href);
   const projectLayer = await plugin('project/project-context');
   const taskLayer = await plugin('tasks/task-context');
   const { taskRuntime } = await plugin('tasks/task-tool');
@@ -50,7 +62,8 @@ async function check() {
     for (const name of ['session-store', 'session-data-persisted', 'session-projection', 'agent', 'llm', 'system-prompt', 'tools', 'tool-registry-native', 'agent-loop', 'token-meter']) {
       await ctx.plugin(load(name).default ?? load(name), {});
     }
-    await ctx.plugin(load('compaction-basic').default, { auto: false, summarizationProvider: 'mock', summarizationModel: 'mock' });
+    await ctx.plugin(LiveCompactEntry, { auto: false, summarizationProvider: 'mock', summarizationModel: 'mock' });
+    assert.ok(ctx.compaction instanceof SpineCompactionEngine, 'the bundled Live Compact engine owns DSH compaction');
     ctx.llm.registerAdapter(['mock'], new Adapter());
     const modules = installContextModules(ctx);
     // Both real prompt layers. The workspace and brief state are fixtures.
@@ -128,7 +141,7 @@ async function check() {
     const data = await ctx.sessionData.create(session.header, { seed: JSON.parse(JSON.stringify(session.snapshotEvents())) });
     const replay = Session.fromData(data, { mode: 'restore', projections: ctx.sessions.messageProjections });
     assert.deepEqual(replay.deriveMessages(), session.deriveMessages());
-    console.log('PASS: ' + chats().length + ' AgentLoop requests each extend the last; one real compaction rebased the system prompt and left one copy of each module; replay matches');
+    console.log('PASS: bundled Live Compact handled one real compaction; ' + chats().length + ' AgentLoop requests extend the last, modules rebase once and replay matches');
     await checkGate(ctx, agent, chats, await plugin('interaction/gate'), await plugin('interaction/outbox'));
   } finally { await ctx.fiber.dispose(); }
 }

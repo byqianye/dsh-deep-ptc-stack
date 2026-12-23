@@ -88,7 +88,7 @@ const declared = file => yaml.load(readFileSync(path.join(modules, file), 'utf8'
 
 const config = path.join(home, 'cordis.yml');
 writeFileSync(config, '[]\n');
-// liveCompact is off: this throwaway home has no dsh-live-compact, and the compaction row is not
+// liveCompact is off: this throwaway home skips the bundled Live Compact engine, and the compaction row is not
 // what this script measures.
 const patches = [
   ...declared('@deepseek-ai/dsh-base/cordis.patch.yml'),

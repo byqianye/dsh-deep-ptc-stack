@@ -29,6 +29,11 @@
         environment: auto
         wslDistribution: ''
 
+    - id: compaction-spine
+      name: "./live-compact/shell.js"
+      config:
+        takeoverPresets: true
+
     - id: deep-ptc-stack-uninstall-guard
       name: "./lib/uninstall-guard/index.mjs"
       config:

@@ -27,7 +27,9 @@ export function observe(ctx) {
         const input = { agent, session: agent.session, scope: agent, signal, toolStep };
         const prompt = await agent.ctx.systemPrompt.assemble(input);
         const sdk = prompt.sections.find(s => s.name === 'tools:sdk')?.text ?? '';
+        const promptText = prompt.sections.map(section => section.text ?? '').join('\n');
         facts.direct = toolStep.declarations.map(t => t.name);
+        facts.modePrompt = promptText.includes('Use the `poteto-mode` skill as the default working mode');
         facts.groupVisible = sdk.includes('deep_group');
         facts.updates = prompt.systemUpdates(false).length;
         if (preset === 'deep-ptc-stack') {
@@ -68,6 +70,7 @@ export function observe(ctx) {
           const resumed = await control('resume', revision);
           facts.control = [paused, stale, stillHeld, resumed, !!task().hold];
           facts.skillSize = (await execute('skill', { name: 'deep-ptc-project-cards' })).content.length;
+          facts.potetoModeSize = (await execute('skill', { name: 'poteto-mode' })).content.length;
           facts.matches = (await execute('deep_ptc_tools', { action: 'search', query: 'task' })).total;
         }
       } catch (error) { facts.error = error.stack; }
