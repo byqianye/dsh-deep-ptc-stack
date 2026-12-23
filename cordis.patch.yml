@@ -29,11 +29,6 @@
         environment: auto
         wslDistribution: ''
 
-    # 融合扩展 ④：Live Compact 1.2.0 引擎随主包发布在 live-compact/ 子目录。
-    # 这一行挂在 profile 根，负责官方预设（standard / ptc / minimal 等）的压缩接管；
-    # 派生预设 deep-ptc-stack 不走 gate 白名单，由 lib/preset/model.mjs 直接把组内
-    # compaction-basic 行换成 dsh-deep-ptc-stack/live-compact（预设 realm 隔离）。
-    # 默认值不写进 patch，运行时会依次回退到环境变量与 1.2.0 内置默认。
     - id: compaction-spine
       name: "./live-compact/shell.js"
       config:

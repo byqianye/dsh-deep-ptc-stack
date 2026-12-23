@@ -1,8 +1,3 @@
-// Live Compact settings: the engine ships inside this package (live-compact/, root row id
-// "compaction-spine"). The host serves its config under that namespace, so this section edits it
-// through the same configForms API the Deep PTC settings use. Every field is optional: blank keeps
-// the runtime cascade (explicit setting > SPINE_* environment > Live Compact 1.2.0 defaults).
-
 export function createLiveCompactSettings({ React, h }) {
   const NS = 'compaction-spine';
   const FIELDS = [

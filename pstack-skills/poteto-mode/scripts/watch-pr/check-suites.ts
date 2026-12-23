@@ -118,10 +118,6 @@ function nonNegativeInteger(value: unknown): number | null {
     : null;
 }
 
-// Suites with runs have already been removed beside reported checks. With a
-// null rollup, even a suite with runs can be the only visible evidence of CI.
-// "uncounted" marks an unfinished suite with no runs from an app that may
-// never run, which the caller lists rather than waits on.
 export function classifySuite(
   state: { readonly conclusion: string } | { readonly status: string },
   app: { readonly name: string; readonly slug: string | null },
@@ -213,8 +209,6 @@ export function parseSuiteRead(
             "check suite.latest_check_runs_count",
             value.latest_check_runs_count
           );
-        // Reported checks already cover these runs, including superseded ones,
-        // but workflow-run correlation still needs their suite IDs.
         if (runs > 0) {
           if (isActions && suiteId !== null)
             actionsSuites.set(suiteId, {

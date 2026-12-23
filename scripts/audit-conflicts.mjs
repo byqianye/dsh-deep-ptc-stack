@@ -21,7 +21,6 @@ const rowIds = file => {
   return [...readFileSync(file, 'utf8').matchAll(/^\s*-\s*id:\s*(\S+)\s*$/gm)].map(m => m[1].replace(/["']/g, ''));
 };
 
-/** DSH catalog names from skill frontmatter under a root. */
 const skillEntries = dir => {
   if (!existsSync(dir)) return [];
   const entries = [];
@@ -51,7 +50,7 @@ const skillEntries = dir => {
       const skill = yaml.load(frontmatter);
       if (typeof skill?.name === 'string') {
         let fingerprint;
-        try { fingerprint = skillFingerprint(skillPath); }
+        try { fingerprint = skillFingerprint(skillPath, file); }
         catch { fingerprint = `unreadable:${canonicalPath(skillPath)}`; }
         entries.push({ name: skill.name, file, fingerprint });
       }
@@ -76,9 +75,10 @@ const canonicalPath = path => {
   try { return realpathSync(path); } catch { return resolve(path); }
 };
 
-const skillFingerprint = path => {
+const skillFingerprint = (path, skillFile) => {
   const hash = createHash('sha256');
   const visited = new Set();
+  const normalizedSkillFile = canonicalPath(skillFile);
   const visit = current => {
     const target = canonicalPath(current);
     if (visited.has(target)) return;
@@ -92,7 +92,13 @@ const skillFingerprint = path => {
       }
     } else if (type.isFile()) {
       hash.update('file\0');
-      hash.update(readFileSync(target));
+      if (target === normalizedSkillFile) {
+        const text = readFileSync(target, 'utf8');
+        const frontmatter = /^---\s*\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/u.exec(text);
+        hash.update(frontmatter ? `${frontmatter[0]}\0${text.slice(frontmatter[0].length).trim()}` : text);
+      } else {
+        hash.update(readFileSync(target));
+      }
     }
   };
   visit(path);

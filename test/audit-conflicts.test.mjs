@@ -31,6 +31,11 @@ test('the conflict audit uses DSH catalog names and distinguishes expected overr
     assert.match(expectedOverride.stdout, /默认工作模式由本包固定为 bundled pstack 的 poteto-mode/u)
 
     const howFile = join(agentsSkills, 'how/SKILL.md')
+    writeFileSync(howFile, `${readFileSync(howFile, 'utf8')}\n`)
+    const sameSkill = spawnSync(process.execPath, [script], { cwd: root, env, encoding: 'utf8' })
+    assert.equal(sameSkill.status, 0, sameSkill.stderr + sameSkill.stdout)
+    assert.doesNotMatch(sameSkill.stdout, /技能 catalog 名称 how 出现在多个根/u)
+
     writeFileSync(howFile, `${readFileSync(howFile, 'utf8')}\nChanged user definition.\n`)
     const conflict = spawnSync(process.execPath, [script], { cwd: root, env, encoding: 'utf8' })
     assert.equal(conflict.status, 1, conflict.stderr + conflict.stdout)

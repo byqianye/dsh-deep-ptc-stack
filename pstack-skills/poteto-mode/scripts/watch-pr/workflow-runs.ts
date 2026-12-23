@@ -129,12 +129,6 @@ function parseWorkflowRun(run: Record<string, unknown>): WorkflowRun {
   };
 }
 
-// A re-run attempt keeps attempt 1's created_at while advancing run_started_at
-// (falling back to updated_at only when run_started_at is null, such as a
-// queued re-run or a zero-job startup_failure). Attempt 1 keeps created_at so
-// runner scheduling delay does not reorder two initial runs, and updated_at is
-// never used once run_started_at is set so late cancel updates cannot move an
-// older re-run ahead of the run that cancelled it.
 function runOrderTime(run: RunOrderKey): number {
   const created = Date.parse(run.createdAt);
   if (run.runAttempt <= 1) return created;
@@ -145,11 +139,6 @@ function runOrderTime(run: RunOrderKey): number {
   return created;
 }
 
-// Strict total-order tie-break key within the same second: attempt-1 runs
-// (and cancelled re-runs) sort by monotonic id in bucket 0; a non-cancelled
-// re-run (older id, attempt > 1) sorts in bucket 1 so it follows a same-second
-// cancelled attempt-1 run without breaking transitivity or reordering two
-// attempt-1 runs.
 const sameSecondBucket = (run: RunOrderKey): number =>
   run.runAttempt > 1 &&
   !(run.status === "completed" && run.conclusion === "cancelled")
@@ -215,10 +204,6 @@ export interface HeadRunStates {
   readonly attempts: ReadonlyMap<number, number>;
 }
 
-// The runs whose outcome a later run of the same workflow and event decides, or
-// may still decide. resolveWorkflowRunChecks also counts a run still in progress
-// as superseding, and hides a cancelled suite beside an earlier success; this
-// does neither.
 export function headRunStates(headRuns: HeadRuns): HeadRunStates {
   const runs = headRuns.toSorted(compareRuns);
   const replaced = new Set<number>();
