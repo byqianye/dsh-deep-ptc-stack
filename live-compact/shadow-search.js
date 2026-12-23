@@ -131,4 +131,3 @@ function resolveTargetDirectory(options) {
     + "searching a whole shadow root is not supported on purpose",
   );
 }
-
