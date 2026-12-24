@@ -1,5 +1,13 @@
 # 插件协作与验证范围 / Plugin workflows and verification
 
+## 3.0.3 · 2026-12-24 · Deep PTC 3.0.1 sync
+
+- `dsh-deep-ptc-stack@3.0.3` locks `dsh-deep-ptc-mode@3.0.1` at commit `5c5445084b5e43ac7f8df6405c0f673acf7340b9`. pstack 1.0.1 and Live Compact 1.2.0 remain at their existing pins.
+- Deep Group CLI discovery now covers desktop startup workers, full executable paths, install directories and `bin` subdirectories. The Codex runner team-tool scope, MCP status and deep-sleep task lock follow the upstream update.
+- Automated checks passed `npm run upstream:verify`, `npm test` (780 passed, 2 skipped), `npm run check`, TUI 14/14, `npm run check:tui`, `npm run prepublish:check` and `npm run audit:conflicts`.
+- `npm run check:release` passed against DSH `0.3.0-rc.3` and `0.3.0-rc.4` in isolated profiles, with 10 scenarios per host. It does not certify the active desktop profile or GUI.
+- Real accounts, live model requests, a full interactive TUI session, the Windows WPF popup and every third-party plugin combination remain outside this run.
+
 ## 3.0.2 fusion reliability follow-up · 2026-12-23
 
 - **Current hosts:** Both registry DSH `0.3.0-rc.3` and `0.3.0-rc.4` passed the real Web-host ten-scenario matrix using the same candidate tarball. Each covered the four fusion switch combinations, official PTC, skill-source precedence, live settings updates, saved-session replay, injected package-load failure and rollback.

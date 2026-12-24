@@ -2,9 +2,19 @@
 
 [English](README.md) · [集成说明](README.en.md) · MIT · [更新日志](CHANGELOG.md) · [测试报告](TEST_REPORT.md) · [来源与许可](NOTICE.md) · [终端版说明](https://github.com/byqianye/dsh-deep-ptc-stack/blob/main/tui/README.md)
 
-3.0.0 将 pstack 和 Live Compact 集成到 Deep PTC。包只注册一个 DSH preset，ID 为 **deep-ptc-stack**，默认工作模式为 pstack 的 **poteto-mode**。包名和 preset ID 保持不变，供已链接的 DSH profile 使用。
+## 3.0.3 当前更新
 
-当前兼容目标是原版 DSH 和 DSH Desktop Next 2.0.29-next。本页记录了已核对的接口契约和验证边界，不代表所有 DSH 版本或第三方插件都已测试。
+`dsh-deep-ptc-stack@3.0.3` 与 `dsh-deep-ptc-tui@3.0.3-tui` 已同步 `dsh-deep-ptc-mode@3.0.1`，锁定上游提交 `5c5445084b5e43ac7f8df6405c0f673acf7340b9`。包名和 preset ID 仍保持不变，已链接的 DSH profile 可以原地升级。
+
+- **Deep Group CLI 检测**：恢复桌面启动场景下的检测线程，Codex、Claude Code 和 Antigravity 的探测失败会降级为可见状态，不再让宿主同时丢失所有 CLI。
+- **自定义路径**：`groupCliPaths` 和 `DEEP_GROUP_<ID>_PATH` 支持完整可执行文件、安装目录及其 `bin` 子目录，并区分路径无效、检测失败和未检测到。
+- **Codex runner**：团队工具调用按讨论、提案和执行阶段收紧权限，记录 MCP 连接和调用状态，连接失败后下次发送会重连。
+- **深睡与任务面板**：深睡确认后锁定当前会话开关，完成或确认取消后解锁，任务面板沿用上游新的取消路径。
+- **终端版**：等待命令服务就绪后注册六条命令，避免冷启动时 `/ptc`、`/ptc-pause` 等命令缺失。
+
+本轮已运行上游锁定重放、语法检查、核心回归、TUI 回归、发布前元数据检查、冲突审计和隔离发布矩阵。真实桌面 GUI、活动 profile、真实账号、真实模型请求和完整交互式 TUI 仍需在目标机器上人工复核。
+
+当前兼容目标是原版 DSH 和 DSH Desktop Next 2.0.29-next。本页记录的是已核对的接口契约和本轮验证边界，不代表所有 DSH 版本或第三方插件都已测试。
 
 ## 3.0.0 集成内容
 

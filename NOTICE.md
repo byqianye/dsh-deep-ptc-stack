@@ -6,7 +6,7 @@
 
 | 上游项目 | 采用内容 | 版权与许可 |
 |---|---|---|
-| [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) 2.9.9 | Deep PTC runtime 和预设派生 | Copyright (c) 2026 lishize20040802-rgb，MIT |
+| [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) 3.0.1 | Deep PTC runtime 和预设派生 | Copyright (c) 2026 lishize20040802-rgb，MIT |
 | [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude) 1.0.1 | `plugins/pstack/skills/` 下的 69 个技能 | Copyright (c) 2026 Lauren Tan；Copyright (c) 2026 Michael Denyer，MIT，原文见 `LICENSE-PSTACK` |
 | [Tranquillitatis-Lab/dsh-live-compact](https://github.com/Tranquillitatis-Lab/dsh-live-compact) 1.2.0 | `live-compact/` 上下文压缩引擎 | Copyright (c) 2026 Merkyor，MIT；Penro Loop 改编部分 Copyright (c) 2026 Xiangjin Xie，Apache-2.0 |
 | [58fly/dsh-stack](https://github.com/58fly/dsh-stack) 0.4.0 | `lib/guard-lifecycle.mjs` 卸载生命周期清理 helper 及适配后的卸载守卫 | Copyright (c) 2026 sunjingzhi，MIT |

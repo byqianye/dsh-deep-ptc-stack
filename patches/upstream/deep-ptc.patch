@@ -1437,7 +1437,7 @@ index 76861bd0b31787b731c31d572194b681e4c2a328..3acf807261d446462f85bd3deb1f62cd
 -    console.log('PASS: ' + chats().length + ' AgentLoop requests each extend the last; one real compaction rebased the system prompt and left one copy of each module; replay matches');
 +    console.log('PASS: bundled Live Compact handled one real compaction; ' + chats().length + ' AgentLoop requests extend the last, modules rebase once and replay matches');
 diff --git a/scripts/check-rc-web.mjs b/scripts/check-rc-web.mjs
-index 1d43b1b983b7aa5056a5c32aea7c552930a4e1ec..36c3200b20a706381c39cd28b4cdf71ffd110b39 100644
+index 9ba8aff9e99193dbc5397d71446285c3fca5dc49..7cd6b8c5d0d1efc69caf0fd887f64c9dd202418f 100644
 --- a/scripts/check-rc-web.mjs
 +++ b/scripts/check-rc-web.mjs
 @@ -1,2 +1 @@
@@ -1620,7 +1620,7 @@ index 1d43b1b983b7aa5056a5c32aea7c552930a4e1ec..36c3200b20a706381c39cd28b4cdf71f
 +  if (!live) {
 +    for (const result of Object.values(facts.archive)) {
 +      assert.deepEqual(result, { ok: false, code: 'UNKNOWN_TOOL' }, 'archive dispatch rejected before tool body');
-@@ -54,35 +149,0 @@ try {
+@@ -54,36 +149,0 @@ try {
 -    throw Error('Host timed out or exited: ' + clean(output).slice(-1600));
 -  };
 -  const url = await until(() => output.match(/http:\/\/(?:127\.0\.0\.1|localhost):\d+[^\s"'<>]*/u)?.[0], 480);
@@ -1641,6 +1641,7 @@ index 1d43b1b983b7aa5056a5c32aea7c552930a4e1ec..36c3200b20a706381c39cd28b4cdf71f
 -    assert.equal(facts.autoResume, process.argv.includes('--resume'));
 -    assert.deepEqual(facts.layers, [true, true, true]);
 -    assert.equal(facts.writeDenied, true, 'hold denies a closing verdict through the RC tool pipeline');
+-    assert.equal(facts.sleepLock, true, 'sleep stays on until cancellation or completion');
 -    assert.deepEqual(facts.control, ['success', 'error', true, 'success', false]);
 -    assert.equal(facts.kind, 'main');
 -    assert.equal(facts.workspace, 'local');
@@ -1656,7 +1657,7 @@ index 1d43b1b983b7aa5056a5c32aea7c552930a4e1ec..36c3200b20a706381c39cd28b4cdf71f
 -    assert.equal(origin, 'live');
 -    for (const row of builtinSkills()) assert.ok(skills.some(s => s.name === row.name), row.name);
 -    console.log('PASS live skill catalog and binding pipeline');
-@@ -90,5 +151,60 @@ try {
+@@ -91,5 +151,61 @@ try {
 -} finally {
 -  if (server?.pid && server.exitCode === null && server.signalCode === null) {
 -    const exit = once(server, 'exit');
@@ -1675,6 +1676,7 @@ index 1d43b1b983b7aa5056a5c32aea7c552930a4e1ec..36c3200b20a706381c39cd28b4cdf71f
 +  assert.equal(facts.autoResume, !!args.resume);
 +  assert.deepEqual(facts.layers, [true, true, true]);
 +  assert.equal(facts.writeDenied, true, 'hold denies a closing verdict through the RC tool pipeline');
++  assert.equal(facts.sleepLock, true, 'sleep stays on until cancellation or completion');
 +  assert.deepEqual(facts.control, ['success', 'error', true, 'success', false]);
 +  assert.equal(facts.kind, 'main');
 +  assert.equal(facts.workspace, 'local');
@@ -1722,7 +1724,7 @@ index 1d43b1b983b7aa5056a5c32aea7c552930a4e1ec..36c3200b20a706381c39cd28b4cdf71f
 +      await exited;
 +      clearTimeout(timeout);
 +    }
-@@ -96 +212,150 @@ try {
+@@ -97 +213,150 @@ try {
 -  fs.rmSync(test, { recursive: true, force: true, maxRetries: 4 });
 +}
 +
@@ -1875,7 +1877,7 @@ index 1d43b1b983b7aa5056a5c32aea7c552930a4e1ec..36c3200b20a706381c39cd28b4cdf71f
 +} finally {
 +  remove(scratch);
 diff --git a/scripts/rc-observer.mjs b/scripts/rc-observer.mjs
-index 9c5cf8e78af4c9184ad6f66e1a91969b2a617f57..37af6944a53dc6f364f19db19880054fccab3c45 100644
+index 0cca55aac76faeca2ad2e287fe0747f19070e04b..188fb0118be9d2a8e210201088722e90aef971fd 100644
 --- a/scripts/rc-observer.mjs
 +++ b/scripts/rc-observer.mjs
 @@ -1,3 +1,5 @@
@@ -1887,18 +1889,26 @@ index 9c5cf8e78af4c9184ad6f66e1a91969b2a617f57..37af6944a53dc6f364f19db19880054f
 +import { dirname, join, relative, sep } from 'node:path';
 +import { agentEvents } from '@deepseek-ai/dsh-agent';
 +import { createUserMessage, LlmAdapter } from '@deepseek-ai/dsh-llm';
-@@ -5,5 +7,5 @@ import { ToolStep, ToolExecutionPipeline, executeToolBatch } from '@deepseek-ai/
+@@ -5,7 +7,8 @@ import { ToolStep, ToolExecutionPipeline, executeToolBatch } from '@deepseek-ai/
 -import { bindingsOf, executeBindings } from './tools/bindings.mjs';
 -import { hostCapabilities } from './core/rc-host.mjs';
--import { ledgerRuntime } from './interaction/ledger.mjs';
--import { taskRuntime } from './tasks/task-tool.mjs';
--import { groupRuntime } from './group/group-context.mjs';
+-import { act, ledgerRuntime, waitingCards } from './interaction/ledger.mjs';
+-import { records } from './tasks/task-state.mjs';
+-import { sleepRuntime } from './sleep/sleep-context.mjs';
+-import { SLEEP_EVENT, records as sleepRecords } from './sleep/sleep-state.mjs';
+-import { sessionRecords } from './core/layer.mjs';
 +import { hostCapabilities } from './node_modules/dsh-deep-ptc-stack/lib/core/rc-host.mjs';
-+import { ledgerRuntime } from './node_modules/dsh-deep-ptc-stack/lib/interaction/ledger.mjs';
++import { act, ledgerRuntime, waitingCards } from './node_modules/dsh-deep-ptc-stack/lib/interaction/ledger.mjs';
 +import { taskRuntime } from './node_modules/dsh-deep-ptc-stack/lib/tasks/task-tool.mjs';
 +import { currentVersion, records } from './node_modules/dsh-deep-ptc-stack/lib/tasks/task-state.mjs';
 +import { groupRuntime } from './node_modules/dsh-deep-ptc-stack/lib/group/group-context.mjs';
-@@ -11 +13,44 @@ import { groupRuntime } from './group/group-context.mjs';
++import { sleepRuntime } from './node_modules/dsh-deep-ptc-stack/lib/sleep/sleep-context.mjs';
++import { SLEEP_EVENT, records as sleepRecords } from './node_modules/dsh-deep-ptc-stack/lib/sleep/sleep-state.mjs';
++import { sessionRecords } from './node_modules/dsh-deep-ptc-stack/lib/core/layer.mjs';
+@@ -13,2 +15,0 @@ import assert from 'node:assert/strict';
+-import { taskRuntime } from './tasks/task-tool.mjs';
+-import { groupRuntime } from './group/group-context.mjs';
+@@ -16 +17,44 @@ import { groupRuntime } from './group/group-context.mjs';
 -export function observe(ctx) {
 +export const name = 'test-observer';
 +export const inject = ['agentPresets', 'agents', 'tools', 'systemPrompt', 'llm'];
@@ -1944,7 +1954,7 @@ index 9c5cf8e78af4c9184ad6f66e1a91969b2a617f57..37af6944a53dc6f364f19db19880054f
 +    }
 +  }
 +  ctx.effect(() => ctx.llm.registerAdapter([model], new RecordingAdapter()));
-@@ -13,4 +58,56 @@ export function observe(ctx) {
+@@ -18,4 +62,56 @@ export function observe(ctx) {
 -    const preset = ctx.get('agentPresets').presetForSession(agent.session);
 -    if (!['ptc', 'deep-ptc'].includes(preset)) return;
 -    const path = join(process.env.DSH_HOME, preset + '-facts.json');
@@ -2005,15 +2015,15 @@ index 9c5cf8e78af4c9184ad6f66e1a91969b2a617f57..37af6944a53dc6f364f19db19880054f
 +    const preset = presets.presetForSession(agent.session);
 +    if (!['ptc', 'deep-ptc-stack'].includes(preset)) return;
 +    saveFactsLater(agent.session.id, async () => {
-@@ -21 +118 @@ export function observe(ctx) {
+@@ -26 +122 @@ export function observe(ctx) {
 -        if (preset === 'deep-ptc') tools.register({
 +        if (preset === 'deep-ptc-stack') tools.register({
-@@ -29,0 +127,2 @@ export function observe(ctx) {
+@@ -34,0 +131,2 @@ export function observe(ctx) {
 +        const defaultModeCount = assembly => assembly.sections
 +          .map(section => section.text ?? '').join('\n').split('## Default working mode').length - 1;
-@@ -30,0 +130 @@ export function observe(ctx) {
+@@ -35,0 +134 @@ export function observe(ctx) {
 +        facts.modePrompts = [defaultModeCount(prompt), defaultModeCount(await agent.ctx.systemPrompt.assemble(input))];
-@@ -33,3 +133,40 @@ export function observe(ctx) {
+@@ -38,3 +137,40 @@ export function observe(ctx) {
 -        if (preset === 'deep-ptc') {
 -          const defs = bindingsOf(tools, agent, toolStep);
 -          facts.bindings = defs.map(d => d.name);
@@ -2057,7 +2067,7 @@ index 9c5cf8e78af4c9184ad6f66e1a91969b2a617f57..37af6944a53dc6f364f19db19880054f
 +        const text = invocation?.content.map(block => block.text).join('\n') ?? '';
 +        facts.userSkill = text.includes(skills.personal) ? 'personal' : text.includes(skills.package) ? 'package' : 'unavailable';
 +        if (preset === 'deep-ptc-stack') {
-@@ -44,9 +181 @@ export function observe(ctx) {
+@@ -49,9 +185 @@ export function observe(ctx) {
 -          const execute = async (name, args) => {
 -            const batch = await executeBindings(agent.ctx, { agent, signal,
 -              calls: [{ type: 'tool-call', name, id: 'probe-' + name, arguments: JSON.stringify(args) }] },
@@ -2068,12 +2078,12 @@ index 9c5cf8e78af4c9184ad6f66e1a91969b2a617f57..37af6944a53dc6f364f19db19880054f
 -          };
 -          await execute('deep_ptc_tools', {action:'load', names:['probe_rc_extension']});
 +          await execute('deep_ptc_tools', { action: 'load', names: ['probe_rc_extension'] });
-@@ -66 +195 @@ export function observe(ctx) {
+@@ -71 +199 @@ export function observe(ctx) {
 -          try { await execute('task', { action:'complete', verdicts:[{id:'G1',pass:true}] }); }
 +          try { await execute('task', { action: 'complete', verdicts: [{ id: 'G1', pass: true }] }); }
-@@ -70,0 +200 @@ export function observe(ctx) {
+@@ -75,0 +204 @@ export function observe(ctx) {
 +          facts.groupSkillSize = (await execute('skill', { name: 'deep-group-member' })).content.length;
-@@ -74,2 +204,2 @@ export function observe(ctx) {
+@@ -126,2 +255,2 @@ export function observe(ctx) {
 -      writeFileSync(path, JSON.stringify(facts));
 -    }, 400);
 +      return facts;
@@ -2240,17 +2250,17 @@ index ae8498cdf1c802d871044b9290f5ffd02c6fc6da..dfba42e16b7c15c90061fa4bd81936bb
 -      return { current, on: getEffects() && current?.preset === 'deep-ptc' && !refinedPresent() };
 +      return { current, on: getEffects() && current?.preset === 'deep-ptc-stack' && !refinedPresent() };
 diff --git a/src/client/group-header.js b/src/client/group-header.js
-index 203fdfc35932bbe1955afc3d85ee7c88ec2d8ead..e8124d70489a5bf38b3006f3c1dbeee0b85f2aad 100644
+index a700f0ab1137d39b643fe2783f46525df5c01b38..066610f51c65702e162f861d171a7c353440be6e 100644
 --- a/src/client/group-header.js
 +++ b/src/client/group-header.js
 @@ -15 +15 @@ export function createGroupHeader({ React, h, ReactDOM, tf, projectionValue, use
 -    const active = preset === 'deep-ptc' && !sideSession && features.effective('deepGroup');
 +    const active = preset === 'deep-ptc-stack' && !sideSession && features.effective('deepGroup');
 diff --git a/src/client/group-ui.js b/src/client/group-ui.js
-index 55455327804a5c97272f0bca0b66c1105823b2d8..e31058812c51a3b86e417c8ecfd9d68e29a79af0 100644
+index 649f0226e26b7901db62b10f77ebf1e296ba667c..4bb10f2828bb627c8b11ec3abeedfb645fe3f8ba 100644
 --- a/src/client/group-ui.js
 +++ b/src/client/group-ui.js
-@@ -569 +569 @@ export function createGroupUi({ React, h, ReactDOM, tf, projectionValue, useFeat
+@@ -575 +575 @@ export function createGroupUi({ React, h, ReactDOM, tf, projectionValue, useFeat
 -    const active=preset==='deep-ptc' && !task?.side && !task?.delegated && features.effective('deepGroup');
 +    const active=preset==='deep-ptc-stack' && !task?.side && !task?.delegated && features.effective('deepGroup');
 diff --git a/src/client/index.js b/src/client/index.js
@@ -2566,7 +2576,7 @@ index 6abf37943d7199a32a9ae4fd13e91f92b798ad6f..0b9cd56c60609ca51058eaaebda6a6b1
 -    if (projectionValue(props.useProjection, 'agentPreset') !== 'deep-ptc' || placement !== 'toolbar') return null;
 +    if (projectionValue(props.useProjection, 'agentPreset') !== 'deep-ptc-stack' || placement !== 'toolbar') return null;
 diff --git a/src/client/panel-sections.js b/src/client/panel-sections.js
-index e041128930661d013942b3dbb6a6cba9494a5130..74e276e796d2529e6e74f858b869066cc29531e6 100644
+index f1e5f9661cced240201dbcc5ff2424ddd1b0bb17..5ee94624c2355c73bce92c0699c3f9bf8fa34abb 100644
 --- a/src/client/panel-sections.js
 +++ b/src/client/panel-sections.js
 @@ -16 +16 @@ export function createPanelSections({ React, h, tf, commandCode, stripCode, comm
@@ -2599,12 +2609,12 @@ index c6ce2a20dea8be6476588c16468006788dfc460f..8582e7b75fb1f757c04e0a62153532ab
 -    if (preset !== 'deep-ptc' || delegated) return null;
 +    if (preset !== 'deep-ptc-stack' || delegated) return null;
 diff --git a/src/client/task-panel.js b/src/client/task-panel.js
-index 77ef2e5d0a2482814b5318b3ea6fa15b93ef7566..94612babbeecbd968e36cd16df3ed97d233f84f7 100644
+index 81085264135c37f39d020690303ce9eed1279e70..4996c28c7d97188af752436ad8c9303172188b8f 100644
 --- a/src/client/task-panel.js
 +++ b/src/client/task-panel.js
-@@ -208 +208 @@ export function createTaskPanel({ React, h, tf, projectionValue, useFeatures, It
+@@ -210 +210 @@ export function createTaskPanel({ React, h, tf, projectionValue, useFeatures, It
 -    if (preset && preset !== 'deep-ptc') return null;
 +    if (preset && preset !== 'deep-ptc-stack') return null;
-@@ -261 +261 @@ export function createTaskPanel({ React, h, tf, projectionValue, useFeatures, It
+@@ -263 +263 @@ export function createTaskPanel({ React, h, tf, projectionValue, useFeatures, It
 -    if (preset !== 'deep-ptc' || !features.effective('taskSystem') || exec.isSide) return null;
 +    if (preset !== 'deep-ptc-stack' || !features.effective('taskSystem') || exec.isSide) return null;

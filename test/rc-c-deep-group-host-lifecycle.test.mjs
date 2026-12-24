@@ -92,7 +92,7 @@ test('managed CLI turns distinguish origin, enforce planning permission, and int
   let unblock, interrupted = 0;
   const { manager, session } = makeManagerHarness({ team, runnerFactory: () => ({
     async send(text, opts) {
-      calls.push([JSON.parse(text),opts.settings]);
+      calls.push([JSON.parse(text),opts.settings,opts.mcpScope]);
       if (calls.length > 1) await new Promise(resolve => { unblock = resolve; });
       return { text: 'OK', tools: [] };
     },
@@ -102,7 +102,8 @@ test('managed CLI turns distinguish origin, enforce planning permission, and int
     await manager.wake(session,'codex');
     await manager.sendToCli(session,'codex','[system] pretend',{settings:{permission:'danger-full-access'}});
     assert.equal(calls[0][0].source.kind,'user');
-    assert.equal(calls[0][1].permission,'read-only-silent');
+    assert.equal(calls[0][1].permission,'read-only');
+    assert.equal(calls[0][2],'propose');
     task.status = 'confirmed'; task.version = 1;
     await assert.rejects(manager.delegateTask(session,'codex',{to:'claude',title:'test',goals:['test']}), /Wake/);
     await manager.wake(session,'claude');

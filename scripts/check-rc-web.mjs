@@ -161,6 +161,7 @@ function assertSession(facts, scenario) {
   assert.equal(facts.autoResume, !!args.resume);
   assert.deepEqual(facts.layers, [true, true, true]);
   assert.equal(facts.writeDenied, true, 'hold denies a closing verdict through the RC tool pipeline');
+  assert.equal(facts.sleepLock, true, 'sleep stays on until cancellation or completion');
   assert.deepEqual(facts.control, ['success', 'error', true, 'success', false]);
   assert.equal(facts.kind, 'main');
   assert.equal(facts.workspace, 'local');

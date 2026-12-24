@@ -1,6 +1,6 @@
 {
   "name": "dsh-deep-ptc-stack",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "description": "DeepSeek Harness 的深度 PTC 模式，集成 Live Compact 上下文压缩和 pstack 技能。",
   "type": "module",
   "keywords": [

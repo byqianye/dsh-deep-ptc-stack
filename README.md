@@ -4,6 +4,12 @@ DeepSeek Harness 的深度 PTC 模式。选择 `deep-ptc-stack` 后，工作规�
 
 [English overview](README.en.md) · [更新记录](CHANGELOG.md) · [兼容性](COMPATIBILITY.md) · [问题反馈](https://github.com/byqianye/dsh-deep-ptc-stack/issues)
 
+## 当前版本
+
+`dsh-deep-ptc-stack@3.0.3` 与 `dsh-deep-ptc-tui@3.0.3-tui` 已同步 `dsh-deep-ptc-mode@3.0.1`（上游提交 `5c5445084b5e43ac7f8df6405c0f673acf7340b9`）。本次更新恢复 Deep Group 对 Codex、Claude Code 和 Antigravity 的桌面 CLI 检测，支持完整文件名、安装目录和 `bin` 子目录的自定义路径，更新 Codex runner 的团队工具权限与 MCP 状态处理，加入深睡任务锁定和任务取消路径，并重新生成客户端构建产物。
+
+已在本工作树运行上游锁定重放、语法检查和项目回归。当前发布门禁覆盖 DSH `0.3.0-rc.3` 与 `0.3.0-rc.4` 隔离宿主。真实桌面 GUI、活动 profile、真实账号、真实模型请求和完整 TUI 交互仍需在目标机器上人工复核。
+
 ## 🧩 模块
 
 | 模块 | 在哪里用 | 能做什么 |
@@ -24,6 +30,8 @@ DeepSeek Harness 的深度 PTC 模式。选择 `deep-ptc-stack` 后，工作规�
 2. 重新加载插件或重启 DSH。新建会话，选择 **深度 PTC 模式**（`deep-ptc-stack`）。
 3. 在 **设置 → 深度 PTC** 选择执行环境。终端使用与内核版本配套的 `dsh-deep-ptc-tui` 作为该 profile 的入口。
 
+升级已经安装的 bundle 时，先停用同 profile 中单独的 `dsh-live-compact`，安装 `3.0.3` 后重新加载插件或重启 DSH，再重新打开已有的深度 PTC 会话。使用源码目录时可以直接指定 checkout，使用归档时先执行 `npm pack`，随后在 DSH plugin manager 中安装生成的 `.tgz`。TUI profile 同步安装 `dsh-deep-ptc-tui@3.0.3-tui`，它会精确依赖 `dsh-deep-ptc-stack@3.0.3`。
+
 | 设置 | 默认 | 关闭后的行为 |
 | --- | --- | --- |
 | `liveCompact` | 开启 | 新装配的 Deep PTC 会话保留官方压缩引擎，归档工具随实际引擎判定。 |
@@ -41,6 +49,8 @@ npm run check:tui
 npm run test:tui
 npm run upstream:verify
 ```
+
+本次上游更新的最小核验顺序是 `npm run upstream:verify`、`npm test`、`npm run check`、`npm run test:tui`、`npm run check:tui`、`npm run prepublish:check`、`npm run audit:conflicts` 和 `npm run check:release`。发布说明和实际结果分别见 [CHANGELOG.md](CHANGELOG.md) 与 [TEST_REPORT.md](TEST_REPORT.md)。
 
 [融合架构](docs/fusion-architecture.md) 说明预设、技能、压缩和客户端由谁注册。[上游锁定清单](upstreams.lock.json) 记录 Deep PTC、Live Compact 和 pstack 的提交、分发范围和补丁。[上游同步指南](docs/upstream-sync.md) 包含候选试算、冲突处理、重放和回滚命令。
 
