@@ -20,7 +20,7 @@ The package identity and preset id remain `dsh-deep-ptc-stack` and `deep-ptc-sta
 
 ## Live Compact
 
-The root patch registers the bundled Live Compact 1.2.0 engine for official presets. The derived Deep PTC preset points its compaction row to the package’s `live-compact` export. The engine compacts conversation history, archives oversized inbound output and supports folding older context groups. The `live_compact_context` tool reads and searches archived material.
+The root patch registers the bundled Live Compact 1.3.5 engine for official presets. The derived Deep PTC preset points its compaction row to the package’s `live-compact` export. The engine compacts conversation history, archives oversized inbound output and supports folding older context groups. The `live_compact_context` tool reads and searches archived material.
 
 Setting `liveCompact` to `false` makes the derived Deep PTC preset use the official compaction engine. Disable or remove a separate `dsh-live-compact` installation from the same profile before enabling this bundle, because both packages register the `compaction-spine` root row.
 

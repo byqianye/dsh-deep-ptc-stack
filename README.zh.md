@@ -20,7 +20,7 @@
 
 - **一个 preset。** 包从运行中宿主提供的 PTC 声明派生 `deep-ptc-stack`。profile 仍由 DSH 管理默认 preset 的选择。
 - **pstack。** 包含 69 个技能，位于 `pstack-skills/`，由 DSH skill manager 按需加载。技能根 rank 为 `600`，位于项目技能根 `100/200`、`user-dsh` 的 `400` 和 `user-agents` 的 `500` 之后。包内 `poteto-mode` 实际胜出且可加载时才加入默认提示。三个适配过名称的技能使用 `pstack-` 前缀。
-- **Live Compact 1.2.0。** 包注册上下文压缩引擎，并让派生的 Deep PTC preset 使用包内导出。Live Compact 会压缩对话历史、归档过大的入站输出，并支持折叠较早的上下文。模型可用 `live_compact_context` 读取或搜索归档。
+- **Live Compact 1.3.5。** 包注册上下文压缩引擎，并让派生的 Deep PTC preset 使用包内导出。Live Compact 会压缩对话历史、归档过大的入站输出，并支持折叠较早的上下文。模型可用 `live_compact_context` 读取或搜索归档。
 - **Deep PTC。** 保留任务确认、交互卡片、暂停和恢复、项目卡及 Deep Group。关闭 pstack 后，独立的 deep-group-member 技能根仍可用。
 - **移除 dsh-stack 模式。** 包内没有 st-* 技能目录、stack-loop turn guard 或 skill-i18n runtime。
 
