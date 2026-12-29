@@ -4,13 +4,7 @@
 
 ## 3.0.4 当前更新
 
-`dsh-deep-ptc-stack@3.0.4` 与 `dsh-deep-ptc-tui@3.0.4-tui` 同步 Deep PTC 3.7.0、pstack 1.0.3 和 Live Compact 1.3.5。Deep Group 增加 OpenCode 与原生模型工作台，项目卡按 DSH workspace 身份保存，搜索、技能权限和任务执行跟随新宿主接口。包名和 preset ID 保持不变，已链接的 DSH profile 可以原地升级。
-
-- **Deep Group CLI 检测**：恢复桌面启动场景下的检测线程，Codex、Claude Code 和 Antigravity 的探测失败会降级为可见状态，不再让宿主同时丢失所有 CLI。
-- **自定义路径**：`groupCliPaths` 和 `DEEP_GROUP_<ID>_PATH` 支持完整可执行文件、安装目录及其 `bin` 子目录，并区分路径无效、检测失败和未检测到。
-- **Codex runner**：团队工具调用按讨论、提案和执行阶段收紧权限，记录 MCP 连接和调用状态，连接失败后下次发送会重连。
-- **深睡与任务面板**：深睡确认后锁定当前会话开关，完成或确认取消后解锁，任务面板沿用上游新的取消路径。
-- **终端版**：等待命令服务就绪后注册六条命令，避免冷启动时 `/ptc`、`/ptc-pause` 等命令缺失。
+`dsh-deep-ptc-stack@3.0.4` 与 `dsh-deep-ptc-tui@3.0.4-tui` 同步 Deep PTC 3.7.0、pstack 1.0.3 和 Live Compact 1.3.5。Deep Group 增加 OpenCode 与原生模型工作台，项目卡按 DSH workspace 身份保存，搜索、技能权限和任务执行跟随新宿主接口。包名和 preset ID 保持不变，已链接的 DSH profile 可以原地升级。各版本的详细变更见更新日志。
 
 本轮已运行上游锁定重放、语法检查、核心回归、TUI 回归、发布前元数据检查、冲突审计和隔离发布矩阵。真实桌面 GUI、活动 profile、真实账号、真实模型请求和完整交互式 TUI 仍需在目标机器上人工复核。
 
