@@ -11,6 +11,7 @@ import { basename, dirname, join, parse, resolve } from "node:path";
 import {
   acquireExclusiveClaimChain,
   claimSharedSessionOwner,
+  registerShadowParticipant,
   clearLinklessMarker,
   clearStrandedWxi,
   directoryIdentity,
@@ -34,14 +35,16 @@ import {
   writeShadowOwner,
   withShadowRoot,
 } from "./shadow.js";
+import { hasPruneMarker, pruneMarkerPositions, PRUNE_MARKER } from "./prune-marker.js";
 
-export const PRUNE_MARKER = "[... tool result middle pruned ...]";
+export { hasPruneMarker, PRUNE_MARKER } from "./prune-marker.js";
 
 export function prunedTextContradictsOriginal(prunedText, originalText) {
   if (typeof prunedText !== "string" || typeof originalText !== "string") return false;
-  const firstIdx = prunedText.indexOf(PRUNE_MARKER);
-  if (firstIdx < 0) return false;
-  const lastIdx = prunedText.lastIndexOf(PRUNE_MARKER);
+  const positions = pruneMarkerPositions(prunedText);
+  if (positions.length === 0) return false;
+  const firstIdx = positions[0];
+  const lastIdx = positions[positions.length - 1];
   const head = prunedText.slice(0, firstIdx).replace(/\r?\n+$/, "");
   const tail = prunedText.slice(lastIdx + PRUNE_MARKER.length).replace(/^\r?\n+/, "");
   if (originalText.length === 0) return true;
@@ -155,7 +158,7 @@ function readExistingSafe(file, toolCallId, { includeText = false } = {}) {
     } catch (error) {
       return { ok: false, reason: "unreadable-file", toolCallId, retryable: transientCaptureError(error) };
     }
-    if (stored.length !== meta.bytes || contentHash(stored) !== meta.sha256 || stored.includes(PRUNE_MARKER)) {
+    if (stored.length !== meta.bytes || contentHash(stored) !== meta.sha256 || hasPruneMarker(stored.toString("utf8"))) {
       return { ok: false, reason: "hash-mismatch", toolCallId };
     }
     return {
@@ -324,7 +327,9 @@ function snapshotAncestorChain(dir, dirStat) {
 
 // Restart recovery is read-only: never manufacture an original from the surface.
 // Resolve only the requested ID, with the same permissions/meta checks as capture.
-export function readRawToolResult({ dir, toolCallId, access = {}, tighten = true, expectedDirIdentity = "", includeText = false }) {
+export function readRawToolResult({
+  dir, toolCallId, access = {}, tighten = true, expectedDirIdentity = "", includeText = false, eventText,
+}) {
   const base = rawName(toolCallId);
   const file = join(dir, base);
   if (expectedDirIdentity) {
@@ -368,10 +373,12 @@ export function readRawToolResult({ dir, toolCallId, access = {}, tighten = true
     // macOS/BSD & Windows: snapshot BOTH lexical and physical canonical
     // ancestor chains before opening raw & meta once via O_NOFOLLOW|O_NONBLOCK.
     // Any identity change on ANY ancestor, or ctimeNs change on dir or
-    // shadowRoot, immediately throws ESHADOWACCESS. Any ctimeNs change on a
-    // higher ancestor (e.g. tmpdir) discards the read completely and retries at
-    // most once so an ancestor A->B->A substitution can never be trusted.
-    for (let attempt = 0; attempt < 2; attempt += 1) {
+    // shadowRoot, immediately throws ESHADOWACCESS. Discard every read during
+    // higher ancestor churn (e.g. other activity in tmpdir). Only explicit recall
+    // bound to the exact tool event may spend one extra attempt on a fresh snapshot.
+    const eventBound = includeText && typeof eventText === "string";
+    const attempts = eventBound ? 3 : 2;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
       let dirFd = null;
       try {
         let dirBefore;
@@ -388,6 +395,11 @@ export function readRawToolResult({ dir, toolCallId, access = {}, tighten = true
         }
         const ancestorsBefore = snapshotAncestorChain(dir, dirBefore);
         if (tighten) {
+          // Rotation may have retired just the raw. Never send a known-missing
+          // target to the Windows ACL runner or read a file that appears later.
+          if (process.platform === "win32" && pathDefinitelyAbsent(file)) {
+            return { ok: false, reason: "missing-file", toolCallId, retryable: true };
+          }
           ensureShadowDir(dir, access);
           tightenShadow(file, "file", access);
           if (!pathDefinitelyAbsent(`${file}.meta.json`)) {
@@ -427,7 +439,7 @@ export function readRawToolResult({ dir, toolCallId, access = {}, tighten = true
           }
         }
         if (higherAncestorTouched) {
-          if (attempt === 0) continue;
+          if (attempt + 1 < attempts && (!eventBound || (result.ok && result.text === eventText))) continue;
           throw Object.assign(new Error("spine: shadow ancestor changed during recovery read"), { code: "ESHADOWACCESS", step: "dir" });
         }
         return result;
@@ -478,7 +490,7 @@ export function verifyRawText(record, text) {
     return { ok: false, toolCallId: id };
   }
   const preBytes = Buffer.from(text, "utf8");
-  if (contentHash(preBytes) === record.sha256 && preBytes.length === record.bytes && !text.includes(PRUNE_MARKER)) {
+  if (contentHash(preBytes) === record.sha256 && preBytes.length === record.bytes && !hasPruneMarker(text)) {
     return {
       ok: true,
       text,
@@ -527,7 +539,7 @@ export function verifiedRaw(record, readFile = readFileSync) {
   }
   const bytes = typeof stored === "string" ? Buffer.from(stored, "utf8") : stored;
   const text = typeof stored === "string" ? stored : stored.toString("utf8");
-  if (contentHash(bytes) !== record.sha256 || bytes.length !== record.bytes || text.includes(PRUNE_MARKER)) {
+  if (contentHash(bytes) !== record.sha256 || bytes.length !== record.bytes || hasPruneMarker(text)) {
     return { ok: false, toolCallId: id };
   }
   return {
@@ -546,7 +558,7 @@ export function rawExcerptText(surface, record) {
   if (checked?.ok) return { text: checked.text, raw: checked };
   const surfaceText = String(surface ?? "");
   const id = record?.toolCallId || "";
-  if (record && surfaceText.includes(PRUNE_MARKER)) return { text: "", raw: id ? { ok: false, toolCallId: id } : undefined };
+  if (record && hasPruneMarker(surfaceText)) return { text: "", raw: id ? { ok: false, toolCallId: id } : undefined };
   if (record) return { text: surfaceText, raw: { ok: false, toolCallId: id } };
   return { text: surfaceText, raw: undefined };
 }
@@ -558,7 +570,7 @@ export function rawExcerptText(surface, record) {
 export function captureToolResult(options) {
   const { dir, toolCallId, access = {}, root = shadowRootForDir(dir) } = options;
   if (!toolCallId) return { ok: false, reason: "missing-id", toolCallId: "" };
-  if (!existsSync(join(dir, rawName(toolCallId))) && String(options.text ?? "").includes(PRUNE_MARKER)) {
+  if (!existsSync(join(dir, rawName(toolCallId))) && hasPruneMarker(String(options.text ?? ""))) {
     return { ok: false, reason: "already-pruned", toolCallId, unrecoverable: true };
   }
   try {
@@ -600,7 +612,7 @@ function captureToolResultLocked({
   const bytes = Buffer.from(body, "utf8");
   const hash = contentHash(bytes);
 
-  if (!existsSync(file) && body.includes(PRUNE_MARKER)) {
+  if (!existsSync(file) && hasPruneMarker(body)) {
     return { ok: false, reason: "already-pruned", toolCallId, unrecoverable: true };
   }
 
@@ -619,7 +631,7 @@ function captureToolResultLocked({
   let recoveryClaim = null;
 
   const verifyExistingAgainstBody = (existing) => {
-    if (body.includes(PRUNE_MARKER)) {
+    if (hasPruneMarker(body)) {
       const rawProv = typeof allowPruned === "function" ? allowPruned(existing) : "unknown";
       const prov = rawProv === true ? "matched" : rawProv === false ? "unknown" : rawProv;
       if (prov === "contradicted") {
@@ -655,7 +667,7 @@ function captureToolResultLocked({
       // key released in finally.
       if (pathDefinitelyAbsent(metaPath)) {
         const owned = isShadowRootOwned();
-        if (!body.includes(PRUNE_MARKER) && !isLiveInProcessPendingBackup(file)) {
+        if (!hasPruneMarker(body) && !isLiveInProcessPendingBackup(file)) {
           let preId = "";
           try {
             const pre = lstatSync(file, { bigint: true });
@@ -888,7 +900,7 @@ function captureToolResultLocked({
       return existing;
     }
 
-    if (body.includes(PRUNE_MARKER)) {
+    if (hasPruneMarker(body)) {
       return { ok: false, reason: "already-pruned", toolCallId, unrecoverable: true };
     }
 
@@ -1095,6 +1107,7 @@ function captureOwnedToolResultLocked(options) {
   const { dir, access = {}, root } = options;
   const owner = join(dir, "owner");
   if (!isShadowRootOwned()) {
+    registerShadowParticipant(dir);
     // Under a non-exclusive shared guard, run captureToolResult BEFORE touching
     // owner so a contending EEXIST loser never overwrites the winner's session
     // PID, and serialize dead-owner takeover via an exclusive per-inode claim.

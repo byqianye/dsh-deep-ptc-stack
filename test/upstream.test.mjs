@@ -9,7 +9,7 @@ import { loadCreativePreset, loadOfficialPreset, OFFICIAL_PRESET_SPECIFIER, pars
 import { check, assertDerivation, assertPeerCoverage, requiredPeerPackages } from '../scripts/check.mjs';
 
 const fixtureUrl = name => new URL(`fixtures/${name}`, import.meta.url);
-const current = () => parseOfficialPreset(readFileSync(fixtureUrl('ptc-0.3.0-rc.1.patch.yml'), 'utf8'));
+const current = () => parseOfficialPreset(readFileSync(fixtureUrl('ptc-0.4.0-rc.1.patch.yml'), 'utf8'));
 const older = () => parseOfficialPreset(readFileSync(fixtureUrl('ptc-0.2.1-rc.3.patch.yml'), 'utf8'));
 const derive = (upstream, overrides = {}) => deriveDeepPtc(upstream, { environment: 'wsl', wslDistribution: '', ...overrides }, 'win32');
 
@@ -174,10 +174,9 @@ test('rejects unusable declarations instead of publishing a broken preset', () =
   assert.throws(() => parseOfficialPreset('- insert: []'), /declares no agent preset/);
 });
 
-test('the bundled fallback snapshot composes like its own pinned declaration', () => {
-  // The fallback snapshot is pinned to the current verified host declaration.
-  // Keep this comparison on the same RC as compatibility.json, not the historical rc.5 fixture.
-  const pinned = parseOfficialPreset(readFileSync(fixtureUrl('ptc-0.3.0-rc.1.patch.yml'), 'utf8'));
+test('the bundled fallback snapshot composes like the pinned declaration', () => {
+  const compatibility = JSON.parse(readFileSync(new URL('../compatibility.json', import.meta.url), 'utf8'));
+  const pinned = parseOfficialPreset(readFileSync(fixtureUrl('ptc-' + compatibility.verifiedUpstream + '.patch.yml'), 'utf8'));
   assert.deepEqual(derive(snapshot).preset.plugins, derive(pinned).preset.plugins);
   assert.equal(derive(snapshot).preset.id, PRESET_META.id);
 });
@@ -266,7 +265,7 @@ test('running-host registry compositions override filesystem assumptions and are
  }finally{if(saved===undefined)delete process.env.DSH_DEEP_PTC_PRESET;else process.env.DSH_DEEP_PTC_PRESET=saved;}
 });
 
-for (const version of ['0.2.2-rc.1', '0.2.2-rc.5', '0.3.0-rc.1', '0.3.0-rc.3']) {
+for (const version of ['0.2.2-rc.1', '0.2.2-rc.5', '0.3.0-rc.1', '0.3.0-rc.3', '0.4.0-rc.1']) {
   test(`live declaration ${version} composes across platform settings`, () => {
     const result = check(fixtureUrl(`ptc-${version}.patch.yml`));
     assert.ok(result.environmentsChecked >= 10);

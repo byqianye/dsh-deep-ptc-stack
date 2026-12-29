@@ -1,8 +1,8 @@
 diff --git a/pstack-skills/automate-me/SKILL.md b/pstack-skills/automate-me/SKILL.md
-index e2697c47d49ab8507083e7c312426290df1e1d39..bb1c76a066ec6aeb0289ace1bda9884e3f65fc95 100644
+index f1e4e7398355777190a11ed9e676c73f4f120318..b95889df94d6cd10768f3a7348688d23919b7a09 100644
 --- a/pstack-skills/automate-me/SKILL.md
 +++ b/pstack-skills/automate-me/SKILL.md
-@@ -113 +112,0 @@ Run a description-optimization loop only if the skill's trigger accuracy turns o
+@@ -115 +114,0 @@ Run a description-optimization loop only if the skill's trigger accuracy turns o
 -
 diff --git a/pstack-skills/poteto-help/SKILL.md b/pstack-skills/poteto-help/SKILL.md
 index 8388ffdee263d2c7b542adc95bb0b41a2795655c..882257598512c7f575a77d2d5970599648f49d9b 100644
@@ -103,7 +103,7 @@ index 57f3ba2d189fc4f40ba0bc004aa7f1bed6d1f671..1621a50f3724cd1db46c1b6692325b08
 -// PR 179929's shape. Each assertion below stays a single short statement so a
 -// reformat cannot drift the directive away from the line that actually errors.
 diff --git a/pstack-skills/poteto-mode/scripts/watch-pr/workflow-runs.ts b/pstack-skills/poteto-mode/scripts/watch-pr/workflow-runs.ts
-index 1d6921d4f22db5dc1e625e98bfeebfd958bb0b7b..a955c7fe42a3fb48f566718babc6af0eebf9d082 100644
+index b170e0cd8572b645184f173129a51f12ed706835..69d04f914d0046dbb7dfea7296aae8e660b4c8d4 100644
 --- a/pstack-skills/poteto-mode/scripts/watch-pr/workflow-runs.ts
 +++ b/pstack-skills/poteto-mode/scripts/watch-pr/workflow-runs.ts
 @@ -132,6 +131,0 @@ function parseWorkflowRun(run: Record<string, unknown>): WorkflowRun {
@@ -137,7 +137,7 @@ index 1d6921d4f22db5dc1e625e98bfeebfd958bb0b7b..a955c7fe42a3fb48f566718babc6af0e
 -// can use up the watch's query-error limit.
 +// same workflow, event, and head.
 diff --git a/pstack-skills/reflect/SKILL.md b/pstack-skills/reflect/SKILL.md
-index 1610a0cf536f809efe86487827d69b601e7d6049..102098ed484283f4b08d9a962bf2a269976e9f9a 100644
+index b5033d292ef79b2c5c7d7723520ce9353ab72271..662cf5925f5c77f8d62eba79d2e5b9df9859fa22 100644
 --- a/pstack-skills/reflect/SKILL.md
 +++ b/pstack-skills/reflect/SKILL.md
 @@ -2 +2 @@
@@ -152,7 +152,7 @@ index 53962ce6deb4495a7df418dd2311960e076fc3b5..6880b47282c1b0f4b19c162e3097d2d4
 -// file to poteto-mode/scripts/shared/, because a skill can be installed without
 -// the others, so a script imports only from its own skill.
 diff --git a/pstack-skills/teach/SKILL.md b/pstack-skills/teach/SKILL.md
-index 5e153e190d13bf298c842ea2e35580b8e88a2bd9..51577efbcd8e3aac991756ab5dace0b650b2bdfe 100644
+index a46bfc967d9a55e384f031267dce1d45af9ab849..145e08128fa3fdc614b42dfece95b7fbc3675822 100644
 --- a/pstack-skills/teach/SKILL.md
 +++ b/pstack-skills/teach/SKILL.md
 @@ -2 +2 @@

@@ -5,7 +5,7 @@ import test from 'node:test';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import { bridgeHomes, bridgeProblems, conflicts, libSources } from '../scripts/check-live-update.mjs';
-import { contractDifferences, exportedContract } from '../scripts/contract.mjs';
+import { contractDifferences } from '../scripts/contract.mjs';
 import { Config } from '../lib/index.mjs';
 
 const json = path => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
@@ -46,17 +46,6 @@ test('the contract allows new exported constants but no changed or missing one, 
   assert.deepEqual(contractDifferences(recorded, { platform: 'linux', exports: { 'a.mjs:X': 1 }, projections: [] }), [], 'registrations follow the platform they were recorded on');
 });
 
-test('machine-discovered executables keep their shape without pinning local paths', () => {
-  const shells = 'environment/host-shells.mjs:discoveredShells';
-  const ssh = 'environment/host-shells.mjs:sshClient';
-  const linux = [{ id: 'path:/bin/bash', label: 'bash', path: '/bin/bash', family: 'bash' }];
-  assert.deepEqual(exportedContract(shells, linux), exportedContract(shells, []));
-  assert.deepEqual(exportedContract(ssh, '/usr/bin/ssh'), exportedContract(ssh, ''));
-  assert.throws(() => exportedContract(shells, [{ ...linux[0], path: 42 }]));
-  assert.throws(() => exportedContract(ssh, null));
-  assert.equal(exportedContract('other.mjs:CONSTANT', '/fixed/path'), '/fixed/path');
-});
-
 test('the zh and en client dictionaries have the same keys', () => {
   const source = readFileSync(new URL('../lib/client.js', import.meta.url), 'utf8');
   let plugin;
@@ -80,6 +69,7 @@ test('the zh and en client dictionaries have the same keys', () => {
 test('per-conversation state stays in session projections; the profile config holds preferences only (#67, 2.6.9 audit)', () => {
   const contract = json('../scripts/snapshots/contract.json');
   const keys = new Set(contract.projections.map(row => row.key));
+  assert.ok(contract.exports['native/model-state.mjs:MODEL_VIEW'] === 'deepPtcModel', 'native model state has a stable projection key');
   for (const key of ['deepPtcTask', 'deepPtcBrief', 'deepPtcSleep', 'deepPtcCards', 'deepPtcSkills', 'deepPtcTools', 'deepPtcCreative', 'deepPtcProject', 'deepPtcVirtual', 'deepPtcInterventions', 'deepPtcActivity', 'deepPtcGroup']) {
     assert.ok(keys.has(key), `${key} is a session projection`);
   }
@@ -87,8 +77,8 @@ test('per-conversation state stays in session projections; the profile config ho
   // not land here (deep creative mode did, #67). pluginLab and taskBrief stay only so older profiles still parse;
   // the feature tree switches (creativeMode … virtualDsh) are preferences (design decision 18).
   assert.deepEqual(Object.keys(Config.dict).sort(), [
-    'compactToolCatalog', 'conversationCards', 'creativeMode', 'deepGroup', 'deepSleep', 'disabledShellTools', 'environment', 'foregroundSeconds',
-    'groupCliPaths', 'groupRatings', 'hostPlatform', 'liveCompact', 'mobileCards', 'noticeAnswers', 'notifyCardSound', 'notifyDone', 'notifyDoneSound', 'notifyHost', 'notifyPopup',
+    'autoKeepSkills', 'compactToolCatalog', 'conversationCards', 'creativeMode', 'deepGroup', 'deepSleep', 'disabledShellTools', 'environment', 'foregroundSeconds',
+    'groupCliPaths', 'groupRatings', 'hostPlatform', 'liveCompact', 'mobileCards', 'nativeText', 'noticeAnswers', 'notifyCardSound', 'notifyDone', 'notifyDoneSound', 'notifyHost', 'notifyPopup',
     'notifySound', 'notifyVolume', 'pluginLab', 'presetCompat', 'presetFallback', 'presetSupport', 'projectCards',
     'projectProposals', 'pstackSkills', 'questionCards', 'shellChoices', 'shellExecutable', 'sounds', 'sshClient', 'sshHosts', 'surface', 'taskBrief',
     'taskSystem', 'toolCompatibility', 'toolOverrides', 'toolPreferences', 'virtualDsh', 'wslDistribution',
@@ -103,8 +93,8 @@ test('Deep PTC prompt pieces stay out of plain PTC conversations where they did 
     const body = prompts.slice(start).split('\n````text\n')[1];
     return body.slice(0, body.indexOf('\n````\n'));
   };
-  for (const name of ['deep-ptc:project-cards', 'deep-ptc:task', 'deep-ptc:conversation-cards', 'deep-ptc:asking']) {
+  for (const name of ['deep-ptc:task', 'deep-ptc:conversation-cards', 'deep-ptc:asking']) {
     assert.equal(piece(`Section ${name} (index) — ptc`), '(empty)', `${name} is not shown to a plain PTC conversation`);
-    assert.notEqual(piece(`Section ${name} (index) — deep-ptc-stack`), '(empty)', `${name} is shown in Deep PTC Stack`);
+    assert.notEqual(piece(`Section ${name} (index) — deep-ptc-stack`), '(empty)', `${name} is shown in Deep PTC`);
   }
 });

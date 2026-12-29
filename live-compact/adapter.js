@@ -4,8 +4,8 @@
  * Every upstream DSH dependency belongs in this file, including future ones.
  */
 
-import { realpathSync, statSync } from "node:fs";
-import { registerHooks } from "node:module";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { createRequire, registerHooks } from "node:module";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -105,19 +105,68 @@ function resolveFromDesktop(name, anchor, modulesDir = join(dirname(anchor), "no
   return resolved;
 }
 
+// Agent Loop brands requests in a module-private WeakSet. A pnpm peer in the
+// profile may have identical code and still not recognize the host object.
+export function agentLoopMarkers(packages, fallback, logger) {
+  if (process.versions.electron) return fallback;
+  try {
+    const dir = packages?.resolution?.profileDir;
+    if (typeof dir !== "string" || !isAbsolute(dir) || typeof packages.packageOf !== "function") return fallback;
+    const root = pathToFileURL(join(dir, "cordis.yml")).href;
+    const loop = packages.packageOf("@deepseek-ai/dsh-agent-loop", root);
+    if (typeof loop?.manifestPath !== "string" || !isAbsolute(loop.manifestPath)) return fallback;
+    // DSH can return the profile peer from its ESM cache before a Node
+    // resolve hook runs. Preserve the host manifest path spelling first (so
+    // Windows 8.3 short paths match the host's ESM module key) and fall back
+    // to its physical path for workspace symlinks whose peer sits above it.
+    let fromLoop = createRequire(loop.manifestPath);
+    let entry;
+    try {
+      entry = fromLoop.resolve("@deepseek-ai/dsh-llm", { conditions: new Set(["node", "import"]) });
+    } catch {
+      fromLoop = createRequire(realpathSync(loop.manifestPath));
+      entry = fromLoop.resolve("@deepseek-ai/dsh-llm", { conditions: new Set(["node", "import"]) });
+    }
+    const { isAgentLoopRequest, markAgentLoopRequest } = fromLoop(entry);
+    if (typeof isAgentLoopRequest !== "function" || typeof markAgentLoopRequest !== "function")
+      throw Error("missing Agent Loop request markers");
+    return { isAgentLoopRequest, markAgentLoopRequest };
+  } catch (error) {
+    logger?.warn?.("Live Compact: Agent Loop markers unavailable; keeping the original identity check (" +
+      (error?.code ?? "unavailable") + ")");
+    return fallback;
+  }
+}
+
 function canUseEntryRuntime() {
   return Boolean(process.versions.electron)
     && !(process.type === "browser" && !process.defaultApp);
 }
 
-async function loadHostDependency(name, loadProfileDependency) {
+function desktopDependency(name) {
   if (canUseEntryRuntime()) {
     const runtime = entryRuntimeRoot();
-    if (runtime) return import(resolveFromDesktop(name, runtime.anchor, runtime.modules));
+    if (runtime) return resolveFromDesktop(name, runtime.anchor, runtime.modules);
   }
   const manifest = desktopRuntimeManifest();
-  if (manifest) return import(resolveFromDesktop(name, manifest));
-  return loadProfileDependency();
+  if (manifest) return resolveFromDesktop(name, manifest);
+}
+
+async function loadHostDependency(name, loadProfileDependency) {
+  const url = desktopDependency(name);
+  return url ? import(url) : loadProfileDependency();
+}
+
+// Basic 0.4 RC no longer subtracts completion tokens at the pressure
+// boundary. Read the same peer as loadBase(), even in a desktop profile
+// with an older private copy. Older hosts may not export their manifest.
+export function usesWindowPressure() {
+  try {
+    const id = STOCK_ENGINE + "/package.json";
+    const url = desktopDependency(id) ?? import.meta.resolve(id);
+    const { version } = JSON.parse(readFileSync(new URL(url), "utf8"));
+    return /^0\.4\.0(?:-rc\.[1-9]\d*)?(?:\+[\w.-]+)?$/.test(version);
+  } catch { return false; }
 }
 
 export const loadBase = () => loadHostDependency(STOCK_ENGINE, () => import("@deepseek-ai/dsh-compaction-basic"));

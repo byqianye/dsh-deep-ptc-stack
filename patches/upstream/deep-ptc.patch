@@ -648,18 +648,18 @@ index 0000000000000000000000000000000000000000..ac34c7f55c140c73007fa6a3f8f1d277
 +  return { changed: true, reason: 'pointer-cleared', from: presetId, to: fallbackId }
 +}
 diff --git a/lib/index.mjs b/lib/index.mjs
-index 4122c94634b0b46aa4a0d5e513d525c0e2ec232c..d0c4a6ea2bdd480b9fdb9292d3c2a8b704150489 100644
+index bf09a01eb9f8a3836a1fc30ea816c36e25c90716..3568e6856d379d8ea91337bd71550940d6c2d889 100644
 --- a/lib/index.mjs
 +++ b/lib/index.mjs
-@@ -74,2 +74 @@ export const Config = z.object({
+@@ -75,2 +75 @@ export const Config = z.object({
 -  // No default: a profile that turned the old task brief off keeps the task system off until the user
 -  // turns it on (features.mjs reads `taskBrief` while this is unset).
 +  // Preserve the earlier taskBrief setting for migration; taskSystem is its current control.
-@@ -77,0 +77,2 @@ export const Config = z.object({
+@@ -78,0 +78,2 @@ export const Config = z.object({
 +  liveCompact: z.boolean().default(true).volatile(),
 +  pstackSkills: z.boolean().default(true).volatile(),
 diff --git a/lib/interaction/ledger.mjs b/lib/interaction/ledger.mjs
-index a750eb6a691225c86d6f919ff34c2dbe96a7676e..0b3b595c7ba90b49a25bffe2db24df23f2649119 100644
+index 80487ad83c99003b9bf743db844f17a4ac71137b..fbe80c8e98cec6ed128ce87f62d3002fd862adc7 100644
 --- a/lib/interaction/ledger.mjs
 +++ b/lib/interaction/ledger.mjs
 @@ -227 +226,0 @@ function parseCommand(rawInput) {
@@ -679,6 +679,13 @@ index afaf66f85396353facc40ac7b7a3f31a738ea07b..3921f1e6495bdb121c5e5399424f1d2c
 -    }
 -    if ($handle -eq [IntPtr]::Zero) {
 +    } else {
+diff --git a/lib/preset/base-snapshot.json b/lib/preset/base-snapshot.json
+index b729348b2b6139e6404114ac2ca123157bf05251..38a1a3200f5ccc5ad8b47aa4226949e015107191 100644
+--- a/lib/preset/base-snapshot.json
++++ b/lib/preset/base-snapshot.json
+@@ -3 +3 @@
+-  "verifiedUpstream": "0.4.0-rc.1",
++  "verifiedUpstream": "0.3.0-rc.3",
 diff --git a/lib/preset/freshness.mjs b/lib/preset/freshness.mjs
 index 9167d736965807e873ca12519d670f9440cb2422..e0618f677b7665ee56a51092c2821ca863c562cc 100644
 --- a/lib/preset/freshness.mjs
@@ -816,26 +823,26 @@ index 4c1719de160df6b9d1862a473cd178863ea09860..d3ee84665d0831d2b61bfbe6c56f7138
 +  }
 +
 diff --git a/lib/preset/preset-build.mjs b/lib/preset/preset-build.mjs
-index c326ada34317f80e009085ac207ec04d81ad41c7..94e4f599c6e410d1f6017f344bf048a14d80f3b6 100644
+index 0b7122de042985f56a5b7e492d7c224ae823bdc2..77ab207747e5f140cdce60a53fc25bce55e5c434 100644
 --- a/lib/preset/preset-build.mjs
 +++ b/lib/preset/preset-build.mjs
 @@ -16,0 +17 @@ import { configFeatures } from '../core/features.mjs';
 +import { fusionLog } from './fusion.mjs';
-@@ -74 +75 @@ export function creativeLabEnabled(config, safeMode = false) {
+@@ -81 +82 @@ function fallbackPreset() {
 -export async function buildPreset(ctx, config, health) {
 +export async function buildPreset(ctx, config, health, generation) {
-@@ -77 +78 @@ export async function buildPreset(ctx, config, health) {
+@@ -84 +85 @@ export async function buildPreset(ctx, config, health) {
 -    safeKeepsExecution: health.keepsExecution === true };
 +    safeKeepsExecution: health.keepsExecution === true, generation };
-@@ -103,0 +105 @@ export async function buildPreset(ctx, config, health) {
+@@ -110,0 +112 @@ export async function buildPreset(ctx, config, health) {
 +  let fallback;
-@@ -108,0 +111 @@ export async function buildPreset(ctx, config, health) {
+@@ -115,0 +118 @@ export async function buildPreset(ctx, config, health) {
 +    fallback = 'official-declaration-unavailable';
-@@ -112,0 +116 @@ export async function buildPreset(ctx, config, health) {
+@@ -120,0 +124 @@ export async function buildPreset(ctx, config, health) {
 +    fusionLog(ctx, { phase: 'plan', ...report.fusion, source, fallback, safeMode });
-@@ -122 +126,3 @@ export async function buildPreset(ctx, config, health) {
--    return deriveDeepPtc(snapshot, settings).preset;
-+    const { preset, report } = deriveDeepPtc(snapshot, settings);
+@@ -130 +134,3 @@ export async function buildPreset(ctx, config, health) {
+-    return deriveDeepPtc(fallbackPreset(), settings).preset;
++    const { preset, report } = deriveDeepPtc(fallbackPreset(), settings);
 +    fusionLog(ctx, { phase: 'plan', ...report.fusion, source: 'bundled snapshot', fallback: 'official-derivation-failed', safeMode });
 +    return preset;
 diff --git a/lib/preset/preset-compat.mjs b/lib/preset/preset-compat.mjs
@@ -948,7 +955,7 @@ index 839f089c8df8507e7138ff134e03b6fb0744b4a8..310fdfcc582923d2ff5c8af95df605ab
 +    void detect();
 +  });
 diff --git a/lib/preset/preset.json b/lib/preset/preset.json
-index ea0e2250f3713ee52b1d0499bad029b4d85e26d3..39e6615dd57f70723c3e0021ce797512392e12db 100644
+index 6d815a8481815c22c66495e12fed18f14981d3cb..30e0d08c61e737d6e298d97e0bc1b0f87ca3a084 100644
 --- a/lib/preset/preset.json
 +++ b/lib/preset/preset.json
 @@ -2,2 +2,2 @@
@@ -956,16 +963,94 @@ index ea0e2250f3713ee52b1d0499bad029b4d85e26d3..39e6615dd57f70723c3e0021ce797512
 -  "order": 5,
 +  "id": "deep-ptc-stack",
 +  "order": 7,
-@@ -217 +217 @@
+@@ -13,4 +12,0 @@
+-    {
+-      "id": "progress-updates",
+-      "name": "@deepseek-ai/dsh-progress-updates"
+-    },
+@@ -130,23 +126,46 @@
+-      "id": "tool-subagent-control",
+-      "name": "@deepseek-ai/dsh-tool-subagent-control",
+-      "config": {
+-        "interrupt": false
+-      }
+-    },
+-    {
+-      "id": "tool-subagent",
+-      "name": "@deepseek-ai/dsh-tool-subagent",
+-      "config": {
+-        "provider": "spawn",
+-        "toolName": "subagent",
+-        "modelSelection": true,
+-        "modelDiscovery": true
+-      }
+-    },
+-    {
+-      "id": "tool-subagent-fork",
+-      "name": "@deepseek-ai/dsh-tool-subagent",
+-      "config": {
+-        "provider": "fork",
+-        "toolName": "subagent_fork"
+-      }
++      "id": "delegation",
++      "name": "cordis:group",
++      "group": true,
++      "isolate": {
++        "workflowEngine": true
++      },
++      "config": [
++        {
++          "id": "tool-subagent-control",
++          "name": "@deepseek-ai/dsh-tool-subagent-control",
++          "config": {
++            "interrupt": false
++          }
++        },
++        {
++          "id": "tool-subagent",
++          "name": "@deepseek-ai/dsh-tool-subagent",
++          "config": {
++            "provider": "spawn",
++            "toolName": "subagent",
++            "modelSelection": true,
++            "modelDiscovery": true
++          }
++        },
++        {
++          "id": "tool-subagent-fork",
++          "name": "@deepseek-ai/dsh-tool-subagent",
++          "config": {
++            "provider": "fork",
++            "toolName": "subagent_fork"
++          }
++        },
++        {
++          "id": "workflow-ptc",
++          "name": "@deepseek-ai/dsh-workflow-ptc",
++          "disabled": true,
++          "config": {
++            "provider": "spawn"
++          }
++        },
++        {
++          "id": "tool-workflow",
++          "name": "@deepseek-ai/dsh-tool-workflow",
++          "disabled": true
++        }
++      ]
+@@ -198 +217 @@
 -  "name": "Deep PTC"
-+  "name": "深度PTC模式 (Stack)"
++  "name": "深度PTC模式"
 diff --git a/lib/project/project-polish.mjs b/lib/project/project-polish.mjs
-index 2e5e351805c40c77d7cc21da98f6f5c19a3e143c..7314605a61ecfcbfad1170de48da8b4228855dfa 100644
+index 6ed17339cde0238d5fc268a1e94aa60626efa44d..83489708744b331d4ecf504ce933e89607fff893 100644
 --- a/lib/project/project-polish.mjs
 +++ b/lib/project/project-polish.mjs
+@@ -5 +5 @@
+-// each entry side by side and the user takes or keeps it. Nothing reaches the workspace store until the
++// each entry side by side and the user takes or keeps it. Nothing reaches PROJECT-CARDS.md until the
 @@ -75 +75 @@ export function projectPolisher(ctx, store, publish) {
--          request: { parent: agent, agentPreset: 'deep-ptc', maxDepth: host.resolveMaxDepth(), prompt: [{ type: 'text', text: polishInstruction(draft) }] } });
-+          request: { parent: agent, agentPreset: 'deep-ptc-stack', maxDepth: host.resolveMaxDepth(), prompt: [{ type: 'text', text: polishInstruction(draft) }] } });
+-          parent: agent, agentPreset: 'deep-ptc', maxDepth: host.resolveMaxDepth(), prompt: [{ type: 'text', text: polishInstruction(draft) }] });
++          parent: agent, agentPreset: 'deep-ptc-stack', maxDepth: host.resolveMaxDepth(), prompt: [{ type: 'text', text: polishInstruction(draft) }] });
 diff --git a/lib/skill-catalog-cap.mjs b/lib/skill-catalog-cap.mjs
 new file mode 100644
 index 0000000000000000000000000000000000000000..4d746eb883ef5b1c586ff2821591f69f24769e83
@@ -1400,7 +1485,7 @@ index 0000000000000000000000000000000000000000..fbe340eddf514c27957b2034af689f01
 +  "description": "宿主侧卸载守卫的内部 manifest：最近的 package.json 不含 dsh.client，宿主才不会把它算成 dsh-deep-ptc-stack 的第二个客户端来源。不要单独发布，也不要删。"
 +}
 diff --git a/scripts/check-context-host.cjs b/scripts/check-context-host.cjs
-index 76861bd0b31787b731c31d572194b681e4c2a328..3acf807261d446462f85bd3deb1f62cd04603ef0 100644
+index a1ead55be2413a0e7d0cdf7a81930e116ad41458..dde9d145b47cbaf1d4e3e2e19d590735fe40992b 100644
 --- a/scripts/check-context-host.cjs
 +++ b/scripts/check-context-host.cjs
 @@ -2 +2,2 @@
@@ -1433,11 +1518,11 @@ index 76861bd0b31787b731c31d572194b681e4c2a328..3acf807261d446462f85bd3deb1f62cd
 @@ -72 +85 @@ async function check() {
 -    const { agent } = await ctx.agents.create({ sessionId: 'modules', agentOptions: { provider: 'mock', model: 'mock' }, meta: { agentPreset: 'deep-ptc', cwd: __dirname } });
 +    const { agent } = await ctx.agents.create({ sessionId: 'modules', agentOptions: { provider: 'mock', model: 'mock' }, meta: { agentPreset: 'deep-ptc-stack', cwd: __dirname } });
-@@ -131 +144 @@ async function check() {
+@@ -132 +145 @@ async function check() {
 -    console.log('PASS: ' + chats().length + ' AgentLoop requests each extend the last; one real compaction rebased the system prompt and left one copy of each module; replay matches');
 +    console.log('PASS: bundled Live Compact handled one real compaction; ' + chats().length + ' AgentLoop requests extend the last, modules rebase once and replay matches');
 diff --git a/scripts/check-rc-web.mjs b/scripts/check-rc-web.mjs
-index 9ba8aff9e99193dbc5397d71446285c3fca5dc49..7cd6b8c5d0d1efc69caf0fd887f64c9dd202418f 100644
+index a45e9047bbd8fc46173a594d03cd9aca9cb04c58..7ae569be225a6a7eeecf1a9d8dddf31fb9e39b94 100644
 --- a/scripts/check-rc-web.mjs
 +++ b/scripts/check-rc-web.mjs
 @@ -1,2 +1 @@
@@ -1458,7 +1543,7 @@ index 9ba8aff9e99193dbc5397d71446285c3fca5dc49..7cd6b8c5d0d1efc69caf0fd887f64c9d
 -assert.ok(process.env.PTC_RUNTIME_MODULES, 'Set PTC_RUNTIME_MODULES to the isolated RC npm installation');
 +const { values: args } = parseArgs({ options: {
 +  package: { type: 'string' }, 'legacy-package': { type: 'string' }, matrix: { type: 'boolean' },
-+  timeline: { type: 'boolean' }, resume: { type: 'boolean' },
++  timeline: { type: 'boolean' }, resume: { type: 'boolean' }, search: { type: 'boolean' },
 +} });
 +assert.ok(process.env.PTC_RUNTIME_MODULES, 'Set PTC_RUNTIME_MODULES to the DSH installation');
 @@ -16,6 +21,15 @@ const cli = path.join(modules, '@deepseek-ai/dsh/lib/bin.js');
@@ -1483,7 +1568,7 @@ index 9ba8aff9e99193dbc5397d71446285c3fca5dc49..7cd6b8c5d0d1efc69caf0fd887f64c9d
 +const installed = path.join(install, 'node_modules', source.name);
 +const legacy = path.join(scratch, 'legacy');
 +const legacyCommit = '622da264c0af7a0071068647af165e051faa211f';
-@@ -23,6 +37,34 @@ const write = (file, object) => fs.writeFileSync(file, JSON.stringify(object));
+@@ -23,6 +37,38 @@ const write = (file, object) => fs.writeFileSync(file, JSON.stringify(object));
 -let server, output = '';
 -try {
 -  fs.mkdirSync(user);
@@ -1524,11 +1609,11 @@ index 9ba8aff9e99193dbc5397d71446285c3fca5dc49..7cd6b8c5d0d1efc69caf0fd887f64c9d
 +    run(npm, [...npmArgs, 'install', '--offline', '--legacy-peer-deps', '--ignore-scripts', '--no-audit', '--no-fund', '--no-save',
 +      '--package-lock=false', '--install-links', '--prefix', prefix, packageFile, ...dependencies]);
 +    return;
-@@ -29,0 +72,35 @@ try {
++  }
 +  fs.mkdirSync(installed, { recursive: true });
 +  for (const file of ['package.json', ...source.files]) {
 +    fs.cpSync(path.join(src, file), path.join(installed, file), { recursive: true });
-+  }
+@@ -29,0 +76,31 @@ try {
 +  for (const dep of dependencies) fs.cpSync(dep, path.join(install, 'node_modules', path.basename(dep)), { recursive: true });
 +}
 +
@@ -1560,12 +1645,15 @@ index 9ba8aff9e99193dbc5397d71446285c3fca5dc49..7cd6b8c5d0d1efc69caf0fd887f64c9d
 +  const bundled = deploy(profile, prefix);
 +  const manifest = read(path.join(bundled, 'package.json'));
 +  assert.equal(manifest.name, source.name);
-@@ -31,2 +108,2 @@ try {
+@@ -31,4 +108,3 @@ try {
 -  if (process.argv.includes('--timeline')) bundles.push('@deepseek-ai/dsh-timeline');
 -  if (process.argv.includes('--resume')) bundles.push('@deepseek-ai/dsh-session-auto-resume');
+-  const search = process.argv.includes('--search');
+-  if (search) bundles.push('@deepseek-ai/dsh-experimental-session-search');
 +  if (args.timeline) bundles.push('@deepseek-ai/dsh-timeline');
 +  if (args.resume) bundles.push('@deepseek-ai/dsh-session-auto-resume');
-@@ -35,9 +112,20 @@ try {
++  if (args.search) bundles.push('@deepseek-ai/dsh-experimental-session-search');
+@@ -37,9 +113,13 @@ try {
 -  fs.copyFileSync(path.join(src, 'scripts/rc-observer.mjs'), path.join(dir, 'lib/rc-observer.mjs'));
 -  const entry = path.join(dir, 'lib/index.mjs');
 -  const code = fs.readFileSync(entry, 'utf8');
@@ -1588,14 +1676,7 @@ index 9ba8aff9e99193dbc5397d71446285c3fca5dc49..7cd6b8c5d0d1efc69caf0fd887f64c9d
 +    const dir = path.join(home, 'storages', 'deep-ptc-skills');
 +    fs.mkdirSync(dir, { recursive: true });
 +    write(path.join(dir, 'skills.json'), { v: 1, hidden: ['poteto-mode'] });
-+  }
-+  if (skill === 'missing') fs.unlinkSync(path.join(bundled, 'pstack-skills', 'poteto-mode', 'SKILL.md'));
-+  if (skill === 'project' || skill === 'personal') {
-+    if (skill === 'project') run('git', ['init', '--quiet', root]);
-+    const dir = path.join(skill === 'project' ? root : user, skill === 'project' ? '.dsh' : '.agents', 'skills', 'poteto-mode');
-+    fs.mkdirSync(dir, { recursive: true });
-+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '---\nname: poteto-mode\ndescription: Isolated test skill.\n---\nMATRIX_PERSONAL_POTETO_MODE\n');
-@@ -45,8 +133,16 @@ try {
+@@ -47,8 +127,23 @@ try {
 -  server = spawn(process.execPath, [cli, '--profile','web','--port','0','--host','127.0.0.1','--no-open'],
 -    { cwd: test, env, windowsHide: true, stdio: ['ignore','pipe','pipe'] });
 -  for (const stream of [server.stdout, server.stderr]) stream.on('data', b => { output += b.toString(); });
@@ -1604,6 +1685,13 @@ index 9ba8aff9e99193dbc5397d71446285c3fca5dc49..7cd6b8c5d0d1efc69caf0fd887f64c9d
 -      await wait(250);
 -      const ready = probe();
 -      if (ready) return ready;
++  if (skill === 'missing') fs.unlinkSync(path.join(bundled, 'pstack-skills', 'poteto-mode', 'SKILL.md'));
++  if (skill === 'project' || skill === 'personal') {
++    if (skill === 'project') run('git', ['init', '--quiet', root]);
++    const dir = path.join(skill === 'project' ? root : user, skill === 'project' ? '.dsh' : '.agents', 'skills', 'poteto-mode');
++    fs.mkdirSync(dir, { recursive: true });
++    fs.writeFileSync(path.join(dir, 'SKILL.md'), '---\nname: poteto-mode\ndescription: Isolated test skill.\n---\nMATRIX_PERSONAL_POTETO_MODE\n');
++  }
 +}
 +
 +function assertSession(facts, scenario) {
@@ -1620,13 +1708,17 @@ index 9ba8aff9e99193dbc5397d71446285c3fca5dc49..7cd6b8c5d0d1efc69caf0fd887f64c9d
 +  if (!live) {
 +    for (const result of Object.values(facts.archive)) {
 +      assert.deepEqual(result, { ok: false, code: 'UNKNOWN_TOOL' }, 'archive dispatch rejected before tool body');
-@@ -54,36 +149,0 @@ try {
+@@ -56,28 +151,23 @@ try {
 -    throw Error('Host timed out or exited: ' + clean(output).slice(-1600));
 -  };
 -  const url = await until(() => output.match(/http:\/\/(?:127\.0\.0\.1|localhost):\d+[^\s"'<>]*/u)?.[0], 480);
 -  const client = await connect(url);
--  for (const agentPreset of ['deep-ptc', 'ptc']) {
--    const created = await client.call('session/create', { request: { agentPreset, cwd: test } }, AbortSignal.timeout(30000));
+-  const project = path.join(fs.realpathSync.native(test), 'project'), cwd = path.join(project, 'src');
+-  fs.mkdirSync(cwd, { recursive: true });
+-  const other = path.join(path.dirname(project), 'second-project');
+-  fs.mkdirSync(other);
+-  for (const agentPreset of search ? ['ptc', 'deep-ptc'] : ['deep-ptc', 'ptc']) {
+-    const created = await client.call('session/create', { request: { agentPreset, cwd } }, AbortSignal.timeout(30000));
 -    assert.equal(created.agentPreset, agentPreset);
 -    const file = path.join(home, agentPreset + '-facts.json');
 -    await until(() => fs.existsSync(file), 100);
@@ -1639,30 +1731,13 @@ index 9ba8aff9e99193dbc5397d71446285c3fca5dc49..7cd6b8c5d0d1efc69caf0fd887f64c9d
 -    if (agentPreset === 'ptc') continue;
 -    assert.equal(facts.timeline, process.argv.includes('--timeline'));
 -    assert.equal(facts.autoResume, process.argv.includes('--resume'));
--    assert.deepEqual(facts.layers, [true, true, true]);
--    assert.equal(facts.writeDenied, true, 'hold denies a closing verdict through the RC tool pipeline');
--    assert.equal(facts.sleepLock, true, 'sleep stays on until cancellation or completion');
--    assert.deepEqual(facts.control, ['success', 'error', true, 'success', false]);
--    assert.equal(facts.kind, 'main');
--    assert.equal(facts.workspace, 'local');
--    assert.deepEqual(facts.missing, []);
--    assert.equal(facts.deferred, true, 'first SDK hides external schemas');
--    assert.equal(facts.disclosed, true, 'load makes the selected schema visible');
--    assert.equal(new Set(facts.bindings).size, facts.bindings.length);
--    assert.ok(facts.matches > 0 && facts.skillSize > 0);
--    const res = await fetch(client.origin + '/deep-ptc/skills/list', { signal: AbortSignal.timeout(10000),
--      headers: { cookie: client.cookie, origin: client.origin } });
--    assert.equal(res.status, 200);
--    const { skills, origin } = await res.json();
--    assert.equal(origin, 'live');
--    for (const row of builtinSkills()) assert.ok(skills.some(s => s.name === row.name), row.name);
--    console.log('PASS live skill catalog and binding pipeline');
-@@ -91,5 +151,61 @@ try {
--} finally {
--  if (server?.pid && server.exitCode === null && server.signalCode === null) {
--    const exit = once(server, 'exit');
--    server.kill();
--    await exit;
+-    if (search) {
+-      assert.match(facts.searchResult, /projectmarkeralpha/u, 'PTC history is searchable from Deep PTC');
+-      for (const name of ['session_search', 'session_event_search', 'session_trace', 'session_event_trace', 'session_event_read']) {
+-        assert.ok(facts.bindings.includes(name), name + ' is registered');
+-        assert.ok(facts.searchSdk.includes(name), name + ' is visible to the model');
+-      }
++  }
 +  assert.equal(facts.archiveMutated, false, 'archive probe leaves session data intact');
 +  const personal = skill === 'project' || skill === 'personal';
 +  const bundled = deep && pstackSkills && !personal && skill !== 'hidden' && skill !== 'missing';
@@ -1680,6 +1755,28 @@ index 9ba8aff9e99193dbc5397d71446285c3fca5dc49..7cd6b8c5d0d1efc69caf0fd887f64c9d
 +  assert.deepEqual(facts.control, ['success', 'error', true, 'success', false]);
 +  assert.equal(facts.kind, 'main');
 +  assert.equal(facts.workspace, 'local');
++  if (args.search) {
++    assert.match(facts.searchResult, /projectmarkeralpha/u, 'PTC history is searchable from Deep PTC');
++    for (const name of ['session_search', 'session_event_search', 'session_trace', 'session_event_trace', 'session_event_read']) {
++      assert.ok(facts.bindings.includes(name), name + ' is registered');
++      assert.ok(facts.searchSdk.includes(name), name + ' is visible to the model');
+@@ -85,6 +175,53 @@ try {
+-    assert.equal(facts.projectFile, 'workspace:' + facts.workspaceId, 'project cards use the registry identity');
+-    assert.equal(facts.workspaceRule,true);
+-    for (const dir of [project,cwd,other]) assert.equal(fs.existsSync(path.join(dir,'PROJECT-CARDS.md')),false);
+-    if (facts.reorderedFile !== undefined) {
+-      assert.equal(facts.reorderedFile, facts.projectFile, 'a reordered workspace keeps its attached session');
+-      assert.equal(facts.afterReorder, 'deferred');
++  }
++  assert.equal(facts.projectFile, 'workspace:' + facts.workspaceId, 'project cards use the registry identity');
++  assert.equal(facts.workspaceRule, true);
++  for (const dir of [facts.projectDirectory, facts.sessionDirectory, facts.otherProjectDirectory]) {
++    assert.equal(fs.existsSync(path.join(dir, 'PROJECT-CARDS.md')), false);
++  }
++  if (facts.reorderedFile !== undefined) {
++    assert.equal(facts.reorderedFile, facts.projectFile, 'a reordered workspace keeps its attached session');
++    assert.equal(facts.afterReorder, 'deferred');
++  }
 +  assert.deepEqual(facts.missing, []);
 +  assert.equal(facts.deferred, true, 'first SDK hides external schemas');
 +  assert.equal(facts.disclosed, true, 'load makes the selected schema visible');
@@ -1723,9 +1820,31 @@ index 9ba8aff9e99193dbc5397d71446285c3fca5dc49..7cd6b8c5d0d1efc69caf0fd887f64c9d
 +      server.kill();
 +      await exited;
 +      clearTimeout(timeout);
-+    }
-@@ -97 +213,150 @@ try {
--  fs.rmSync(test, { recursive: true, force: true, maxRetries: 4 });
+@@ -92,18 +228,0 @@ try {
+-    assert.deepEqual(facts.layers, [true, true, true]);
+-    assert.equal(facts.writeDenied, true, 'hold denies a closing verdict through the RC tool pipeline');
+-    assert.equal(facts.sleepLock, true, 'sleep stays on until cancellation or completion');
+-    assert.deepEqual(facts.control, ['success', 'error', true, 'success', false]);
+-    assert.equal(facts.kind, 'main');
+-    assert.equal(facts.workspace, 'local');
+-    assert.deepEqual(facts.missing, []);
+-    assert.equal(facts.deferred, true, 'first SDK hides external schemas');
+-    assert.equal(facts.disclosed, true, 'load makes the selected schema visible');
+-    assert.equal(new Set(facts.bindings).size, facts.bindings.length);
+-    assert.ok(facts.matches > 0 && facts.skillSize > 0);
+-    const res = await fetch(client.origin + '/deep-ptc/skills/list', { signal: AbortSignal.timeout(10000),
+-      headers: { cookie: client.cookie, origin: client.origin } });
+-    assert.equal(res.status, 200);
+-    const { skills, origin } = await res.json();
+-    assert.equal(origin, 'live');
+-    for (const row of builtinSkills()) assert.ok(skills.some(s => s.name === row.name), row.name);
+-    console.log('PASS live skill catalog and binding pipeline');
+@@ -111,5 +230,69 @@ try {
+-} finally {
+-  if (server?.pid && server.exitCode === null && server.signalCode === null) {
+-    const exit = once(server, 'exit');
+-    server.kill();
+-    await exit;
 +}
 +
 +function remove(root) {
@@ -1734,8 +1853,13 @@ index 9ba8aff9e99193dbc5397d71446285c3fca5dc49..7cd6b8c5d0d1efc69caf0fd887f64c9d
 +
 +async function checkSessions(client, sessionFacts, root, scenario) {
 +  const failures = [];
-+  for (const agentPreset of ['deep-ptc-stack', 'ptc']) {
-+    const created = await createSession(client, root, agentPreset);
++  const project = path.join(root, 'project');
++  const cwd = path.join(project, 'src');
++  fs.mkdirSync(cwd, { recursive: true });
++  fs.mkdirSync(path.join(root, 'second-project'), { recursive: true });
++  const presets = args.search ? ['ptc', 'deep-ptc-stack'] : ['deep-ptc-stack', 'ptc'];
++  for (const agentPreset of presets) {
++    const created = await createSession(client, cwd, agentPreset);
 +    const facts = await sessionFacts(created.sessionId);
 +    console.log(clean(JSON.stringify({ host, ...scenario, ...facts }), root));
 +    try { assertSession(facts, scenario); }
@@ -1790,7 +1914,8 @@ index 9ba8aff9e99193dbc5397d71446285c3fca5dc49..7cd6b8c5d0d1efc69caf0fd887f64c9d
 +    console.log('PASS DSH ' + host + ' live settings updates through the Web API');
 +  } finally {
 +    remove(root);
-+  }
+@@ -117 +300,85 @@ try {
+-  fs.rmSync(test, { recursive: true, force: true, maxRetries: 4 });
 +}
 +
 +function assertReplay(previous, next, stage) {
@@ -1877,19 +2002,19 @@ index 9ba8aff9e99193dbc5397d71446285c3fca5dc49..7cd6b8c5d0d1efc69caf0fd887f64c9d
 +} finally {
 +  remove(scratch);
 diff --git a/scripts/rc-observer.mjs b/scripts/rc-observer.mjs
-index 0cca55aac76faeca2ad2e287fe0747f19070e04b..188fb0118be9d2a8e210201088722e90aef971fd 100644
+index f04e7c088a6e1711e4e6278685c55ef0a5f25cac..4ca0ee0b7ce8e154357a79e3323a2ab7c7dba3b1 100644
 --- a/scripts/rc-observer.mjs
 +++ b/scripts/rc-observer.mjs
 @@ -1,3 +1,5 @@
 -// Loaded only by check-rc-web in its throwaway copy of the profile. No model provider is contacted.
 -import { writeFileSync } from 'node:fs';
--import { join } from 'node:path';
+-import { dirname, join } from 'node:path';
 +// Mounted by check-rc-web as a separate Cordis row in the isolated profile.
 +import { renameSync, writeFileSync } from 'node:fs';
 +import { dirname, join, relative, sep } from 'node:path';
 +import { agentEvents } from '@deepseek-ai/dsh-agent';
 +import { createUserMessage, LlmAdapter } from '@deepseek-ai/dsh-llm';
-@@ -5,7 +7,8 @@ import { ToolStep, ToolExecutionPipeline, executeToolBatch } from '@deepseek-ai/
+@@ -5,7 +7,10 @@ import { ToolStep, ToolExecutionPipeline, executeToolBatch } from '@deepseek-ai/
 -import { bindingsOf, executeBindings } from './tools/bindings.mjs';
 -import { hostCapabilities } from './core/rc-host.mjs';
 -import { act, ledgerRuntime, waitingCards } from './interaction/ledger.mjs';
@@ -1905,10 +2030,14 @@ index 0cca55aac76faeca2ad2e287fe0747f19070e04b..188fb0118be9d2a8e210201088722e90
 +import { sleepRuntime } from './node_modules/dsh-deep-ptc-stack/lib/sleep/sleep-context.mjs';
 +import { SLEEP_EVENT, records as sleepRecords } from './node_modules/dsh-deep-ptc-stack/lib/sleep/sleep-state.mjs';
 +import { sessionRecords } from './node_modules/dsh-deep-ptc-stack/lib/core/layer.mjs';
-@@ -13,2 +15,0 @@ import assert from 'node:assert/strict';
++import { cardsPath } from './node_modules/dsh-deep-ptc-stack/lib/project/project-state.mjs';
++import { createProjectStore } from './node_modules/dsh-deep-ptc-stack/lib/project/project-store.mjs';
+@@ -13,4 +17,0 @@ import assert from 'node:assert/strict';
 -import { taskRuntime } from './tasks/task-tool.mjs';
 -import { groupRuntime } from './group/group-context.mjs';
-@@ -16 +17,44 @@ import { groupRuntime } from './group/group-context.mjs';
+-import { cardsPath } from './project/project-state.mjs';
+-import { createProjectStore } from './project/project-store.mjs';
+@@ -18 +19,96 @@ import { createProjectStore } from './project/project-store.mjs';
 -export function observe(ctx) {
 +export const name = 'test-observer';
 +export const inject = ['agentPresets', 'agents', 'tools', 'systemPrompt', 'llm'];
@@ -1954,11 +2083,7 @@ index 0cca55aac76faeca2ad2e287fe0747f19070e04b..188fb0118be9d2a8e210201088722e90
 +    }
 +  }
 +  ctx.effect(() => ctx.llm.registerAdapter([model], new RecordingAdapter()));
-@@ -18,4 +62,56 @@ export function observe(ctx) {
--    const preset = ctx.get('agentPresets').presetForSession(agent.session);
--    if (!['ptc', 'deep-ptc'].includes(preset)) return;
--    const path = join(process.env.DSH_HOME, preset + '-facts.json');
--    setTimeout(async () => {
++  ctx.on('agent/created', ({ agent }) => {
 +    const { session } = agent;
 +    const presets = ctx.get('agentPresets');
 +    if (presets.presetForSession(session) !== 'deep-ptc-stack' || (sessionId && sessionId !== session.id)) return;
@@ -2010,23 +2135,30 @@ index 0cca55aac76faeca2ad2e287fe0747f19070e04b..188fb0118be9d2a8e210201088722e90
 +
 +export function apply(ctx) {
 +  if (process.env.PTC_MATRIX_REPLAY) return observeReplay(ctx, JSON.parse(process.env.PTC_MATRIX_REPLAY));
-+  ctx.on('agent/created', ({ agent }) => {
+@@ -20,4 +116,4 @@ export function observe(ctx) {
+-    const preset = ctx.get('agentPresets').presetForSession(agent.session);
+-    if (!['ptc', 'deep-ptc'].includes(preset)) return;
+-    const path = join(process.env.DSH_HOME, preset + '-facts.json');
+-    setTimeout(async () => {
 +    const presets = ctx.get('agentPresets');
 +    const preset = presets.presetForSession(agent.session);
 +    if (!['ptc', 'deep-ptc-stack'].includes(preset)) return;
 +    saveFactsLater(agent.session.id, async () => {
-@@ -26 +122 @@ export function observe(ctx) {
+@@ -28 +124 @@ export function observe(ctx) {
 -        if (preset === 'deep-ptc') tools.register({
 +        if (preset === 'deep-ptc-stack') tools.register({
-@@ -34,0 +131,2 @@ export function observe(ctx) {
+@@ -36,0 +133,2 @@ export function observe(ctx) {
 +        const defaultModeCount = assembly => assembly.sections
 +          .map(section => section.text ?? '').join('\n').split('## Default working mode').length - 1;
-@@ -35,0 +134 @@ export function observe(ctx) {
+@@ -37,0 +136 @@ export function observe(ctx) {
 +        facts.modePrompts = [defaultModeCount(prompt), defaultModeCount(await agent.ctx.systemPrompt.assemble(input))];
-@@ -38,3 +137,40 @@ export function observe(ctx) {
+@@ -41 +139,0 @@ export function observe(ctx) {
+-          const { createUserMessage } = await import('@deepseek-ai/dsh-llm');
+@@ -45,4 +143,40 @@ export function observe(ctx) {
 -        if (preset === 'deep-ptc') {
 -          const defs = bindingsOf(tools, agent, toolStep);
 -          facts.bindings = defs.map(d => d.name);
+-          facts.searchSdk = facts.bindings.filter(name => name.startsWith('session_') && sdk.includes(name));
 +        const engine = typeof presets.serviceFor === 'function' ? presets.serviceFor(agent, 'compaction') : agent.ctx.get('compaction');
 +        facts.compaction = engine?.constructor.name;
 +        facts.rootCompaction = ctx.get('compaction')?.constructor.name;
@@ -2067,7 +2199,41 @@ index 0cca55aac76faeca2ad2e287fe0747f19070e04b..188fb0118be9d2a8e210201088722e90
 +        const text = invocation?.content.map(block => block.text).join('\n') ?? '';
 +        facts.userSkill = text.includes(skills.personal) ? 'personal' : text.includes(skills.package) ? 'package' : 'unavailable';
 +        if (preset === 'deep-ptc-stack') {
-@@ -49,9 +185 @@ export function observe(ctx) {
+@@ -53 +186,0 @@ export function observe(ctx) {
+-          // The conversation runs in a subfolder; its cards belong to the workspace the host registered above it.
+@@ -56 +188,0 @@ export function observe(ctx) {
+-          // 0.3 accepts only an exact cwd match. 0.4 also supports a session under a resource.
+@@ -61,0 +194,4 @@ export function observe(ctx) {
++          facts.projectDirectory = project;
++          facts.sessionDirectory = agent.session.header.cwd;
++          const other = join(dirname(project), 'second-project');
++          facts.otherProjectDirectory = other;
+@@ -63,3 +199,12 @@ export function observe(ctx) {
+-          const command = async payload => (await ctx.get('commands').execute(agent, '/deep-ptc-project ' +
+-            JSON.stringify({ ...payload, path:facts.projectFile }), [], signal)).result;
+-          assert.equal((await command({ op:'submit',baseVersion:null,title:'Project rule',items:['Bound to workspace'] })).kind,'success');
++          const projectCommand = async payload => (await ctx.get('commands').execute(agent, '/deep-ptc-project ' +
++            JSON.stringify({ ...payload, path: facts.projectFile }), [], signal)).result;
++          const submitted = await projectCommand({ op: 'submit', baseVersion: store.read(facts.projectFile)?.version ?? null, title: 'Project rule',
++            items: ['Bound to workspace'] });
++          assert.equal(submitted.kind, 'success', submitted.text);
++          if (facts.bindings.includes('session_search')) {
++            facts.searchResult = await execute('session_search', { query: 'projectmarkeralpha', fields: ['prompt'] });
++          }
++          const activeProject = await execute('project_cards', { action: 'read' });
++          assert.equal(activeProject.workspaceId, workspace.id);
++          assert.equal(activeProject.cards[0].items[0].text, 'Bound to workspace');
++          facts.workspaceRule = true;
+@@ -69 +213,0 @@ export function observe(ctx) {
+-            const other = join(dirname(project), 'second-project');
+@@ -73,3 +217,3 @@ export function observe(ctx) {
+-            await registry.environments.setResources(id,[{kind:'dir',path:other}]);
+-            assert.equal(cardsPath(ctx,store,agent.session),facts.projectFile);
+-            assert.match(JSON.parse((await command({op:'export'})).text).source,/Bound to workspace/u);
++            await registry.environments.setResources(id, [{ kind: 'dir', path: other }]);
++            assert.equal(cardsPath(ctx, store, agent.session), facts.projectFile);
++            assert.match(JSON.parse((await projectCommand({ op: 'export' })).text).source, /Bound to workspace/u);
+@@ -82,16 +226,2 @@ export function observe(ctx) {
 -          const execute = async (name, args) => {
 -            const batch = await executeBindings(agent.ctx, { agent, signal,
 -              calls: [{ type: 'tool-call', name, id: 'probe-' + name, arguments: JSON.stringify(args) }] },
@@ -2076,14 +2242,22 @@ index 0cca55aac76faeca2ad2e287fe0747f19070e04b..188fb0118be9d2a8e210201088722e90
 -            if (result.isError) throw Error(name + ': ' + result.error?.message);
 -            return result.value;
 -          };
+-          if (facts.bindings.includes('session_search')) {
+-            facts.searchResult = await execute('session_search', { query: 'projectmarkeralpha', fields: ['prompt'] });
+-          }
+-          const activeProject=await execute('project_cards',{action:'read'});
+-          assert.equal(activeProject.workspaceId,workspace.id);
+-          assert.equal(activeProject.cards[0].items[0].text,'Bound to workspace');
+-          facts.workspaceRule=true;
 -          await execute('deep_ptc_tools', {action:'load', names:['probe_rc_extension']});
++          facts.searchSdk = facts.bindings.filter(name => name.startsWith('session_') && sdk.includes(name));
 +          await execute('deep_ptc_tools', { action: 'load', names: ['probe_rc_extension'] });
-@@ -71 +199 @@ export function observe(ctx) {
+@@ -111 +241 @@ export function observe(ctx) {
 -          try { await execute('task', { action:'complete', verdicts:[{id:'G1',pass:true}] }); }
 +          try { await execute('task', { action: 'complete', verdicts: [{ id: 'G1', pass: true }] }); }
-@@ -75,0 +204 @@ export function observe(ctx) {
+@@ -115,0 +246 @@ export function observe(ctx) {
 +          facts.groupSkillSize = (await execute('skill', { name: 'deep-group-member' })).content.length;
-@@ -126,2 +255,2 @@ export function observe(ctx) {
+@@ -166,2 +297,2 @@ export function observe(ctx) {
 -      writeFileSync(path, JSON.stringify(facts));
 -    }, 400);
 +      return facts;
@@ -2196,7 +2370,7 @@ index 52c563af689ff613cfcda7466e2dc33e0e857d84..53a4d60ed09d7b6e481f0aed13e14bee
 -    if (preset !== 'deep-ptc' || !sessionId || current !== sessionId ||
 +    if (preset !== 'deep-ptc-stack' || !sessionId || current !== sessionId ||
 diff --git a/src/client/conversation-cards.js b/src/client/conversation-cards.js
-index a5f1a241da3b1b04f414b7fb0b4c053d6f232f19..7c8c080dfe4d3ac9e5ee5fc4f65d10a93d601030 100644
+index 739db47111ea91bb64ea18e52a34e7a39529c685..73ac14c3199076f5ac07a4855e210dee993caed3 100644
 --- a/src/client/conversation-cards.js
 +++ b/src/client/conversation-cards.js
 @@ -525 +525,4 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
@@ -2250,21 +2424,21 @@ index ae8498cdf1c802d871044b9290f5ffd02c6fc6da..dfba42e16b7c15c90061fa4bd81936bb
 -      return { current, on: getEffects() && current?.preset === 'deep-ptc' && !refinedPresent() };
 +      return { current, on: getEffects() && current?.preset === 'deep-ptc-stack' && !refinedPresent() };
 diff --git a/src/client/group-header.js b/src/client/group-header.js
-index a700f0ab1137d39b643fe2783f46525df5c01b38..066610f51c65702e162f861d171a7c353440be6e 100644
+index 33fdc8ac30b6ce9cc71d785774c9652abd588a14..b2feda9243d4b0fdfb79037e258cd4d3d309fd85 100644
 --- a/src/client/group-header.js
 +++ b/src/client/group-header.js
 @@ -15 +15 @@ export function createGroupHeader({ React, h, ReactDOM, tf, projectionValue, use
 -    const active = preset === 'deep-ptc' && !sideSession && features.effective('deepGroup');
 +    const active = preset === 'deep-ptc-stack' && !sideSession && features.effective('deepGroup');
 diff --git a/src/client/group-ui.js b/src/client/group-ui.js
-index 649f0226e26b7901db62b10f77ebf1e296ba667c..4bb10f2828bb627c8b11ec3abeedfb645fe3f8ba 100644
+index 4a344f11840e952be89cd5785a6828285a832ccd..b7c396c54cf10186c6d4a0cc742a50a214cc1efe 100644
 --- a/src/client/group-ui.js
 +++ b/src/client/group-ui.js
-@@ -575 +575 @@ export function createGroupUi({ React, h, ReactDOM, tf, projectionValue, useFeat
+@@ -600 +600 @@ export function createGroupUi({ React, h, ReactDOM, tf, projectionValue, useFeat
 -    const active=preset==='deep-ptc' && !task?.side && !task?.delegated && features.effective('deepGroup');
 +    const active=preset==='deep-ptc-stack' && !task?.side && !task?.delegated && features.effective('deepGroup');
 diff --git a/src/client/index.js b/src/client/index.js
-index a6d00a4b8129a7190367d37f2118d10461bb758e..1556e8cfdffd937532bbd836e63457f56bca96e1 100644
+index 7abe62bb00ba6b4e6a5ec57a6aa029ef52976efc..2e33e5c118cdd400c21a7b7dc63efc4b3aca1517 100644
 --- a/src/client/index.js
 +++ b/src/client/index.js
 @@ -141 +141 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
@@ -2287,41 +2461,44 @@ index a6d00a4b8129a7190367d37f2118d10461bb758e..1556e8cfdffd937532bbd836e63457f5
 +      cardDrafts.finishPending(draftKey);
 +      throw error;
 +    }
-@@ -316 +324 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -317 +325 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -  const TAB_KIND = 'deep-ptc';
 +  const TAB_KIND = 'deep-ptc-stack';
-@@ -326,0 +335,3 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -323 +331 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-  const { ModelPanel, ModelHeader, legacy } = createModelConsole({ React,h,tf,ReactDOM,HOST,projectionValue,useFeatures,openSubagent,openConversationTab,commandError,DeepGroupHeaderButton,GROUP_STORE });
++  const { ModelPanel, ModelHeader, legacy } = createModelConsole({ React, h, tf, ReactDOM, HOST, projectionValue, useFeatures, openSubagent, openConversationTab, commandError, DeepGroupHeaderButton, GROUP_STORE });
+@@ -329,0 +338,3 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 +  // @client live-compact-settings
 +  const { LiveCompactSettings, dictionaries: liveCompactDictionaries, defaultNamespace: LIVE_COMPACT_NS } = createLiveCompactSettings({ React, h });
 +
-@@ -346 +357 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -349 +360 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -    useCardPresence(!preset || preset === 'deep-ptc' ? sessionId : undefined);
 +    useCardPresence(!preset || preset === 'deep-ptc-stack' ? sessionId : undefined);
-@@ -392 +403 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -395 +406 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -    const t = ctx.locale.bind('deep-ptc');
 +    const t = ctx.locale.bind('deep-ptc-stack');
-@@ -408 +419,3 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -411 +422,3 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -    ctx.effect(() => ctx.locale.register('deep-ptc', dictionaries));
 +    Object.assign(dictionaries.zh, liveCompactDictionaries.zh);
 +    Object.assign(dictionaries.en, liveCompactDictionaries.en);
 +    ctx.effect(() => ctx.locale.register('deep-ptc-stack', dictionaries));
-@@ -418 +431 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -421 +434 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -        setting: key => formValue(ctx.configForms.get(NS), key), deep: id => SESSIONS.map.get(id)?.preset === 'deep-ptc' }));
 +        setting: key => formValue(ctx.configForms.get(NS), key), deep: id => SESSIONS.map.get(id)?.preset === 'deep-ptc-stack' }));
-@@ -440,2 +453,2 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -443,2 +456,2 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -          name: 'plugins.item', id: 'deep-ptc', order: 41,
 -          label: () => t('title'), locale: 'deep-ptc',
 +          name: 'plugins.item', id: 'deep-ptc-stack', order: 41,
 +          label: () => t('title'), locale: 'deep-ptc-stack',
-@@ -445,2 +458,2 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -448,2 +461,2 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -          name: 'settings.section', id: 'deep-ptc', order: 24,
 -          label: () => t('title'), locale: 'deep-ptc',
 +          name: 'settings.section', id: 'deep-ptc-stack', order: 24,
 +          label: () => t('title'), locale: 'deep-ptc-stack',
-@@ -451 +464 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -454 +467 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -          name: 'settings.section.icon', id: 'deep-ptc',
 +          name: 'settings.section.icon', id: 'deep-ptc-stack',
-@@ -455,0 +469,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -458,0 +472,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 +    try {
 +      const liveForm = ctx.configForms.get(LIVE_COMPACT_NS);
 +      ctx.effect(() => ctx.configForms.whileServed([LIVE_COMPACT_NS], () => ctx.slots.inject('settings.section', () => ctx.slots.register({
@@ -2329,82 +2506,94 @@ index a6d00a4b8129a7190367d37f2118d10461bb758e..1556e8cfdffd937532bbd836e63457f5
 +        label: () => t('lc_title'), locale: 'deep-ptc-stack',
 +      }, props => h(LocalizedSlot, { ...props, component: props => h(LiveCompactSettings, { ...props, form: liveForm }) })))), `${PLUGIN}: live compact settings`);
 +    } catch {}
-@@ -457 +477 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -460 +480 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -    optional(ctx.slots, { name: 'conversation.chat.commandview', key: SKILL_COMMAND_NAME, locale: 'deep-ptc' },
 +    optional(ctx.slots, { name: 'conversation.chat.commandview', key: SKILL_COMMAND_NAME, locale: 'deep-ptc-stack' },
-@@ -459 +479 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -462 +482 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -    optional(ctx.slots, { name: 'conversation.chat.commandview', key: CARD_COMMAND_NAME, locale: 'deep-ptc' },
 +    optional(ctx.slots, { name: 'conversation.chat.commandview', key: CARD_COMMAND_NAME, locale: 'deep-ptc-stack' },
-@@ -479 +499 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -482 +502 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -              name: 'conversation.chat.node', key: kind, locale: 'deep-ptc', inject,
 +              name: 'conversation.chat.node', key: kind, locale: 'deep-ptc-stack', inject,
-@@ -512 +532 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -515 +535 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -          name: 'conversation.input.dock', id: 'deep-ptc-group-approval', order: 3, locale: 'deep-ptc',
 +          name: 'conversation.input.dock', id: 'deep-ptc-group-approval', order: 3, locale: 'deep-ptc-stack',
-@@ -517 +537 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -520 +540 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -          name: 'conversation.input.dock', id: 'deep-ptc-waiting', order: 4, locale: 'deep-ptc',
 +          name: 'conversation.input.dock', id: 'deep-ptc-waiting', order: 4, locale: 'deep-ptc-stack',
-@@ -522 +542 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -525 +545 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -          name: 'conversation.input.dock', id: 'deep-ptc-task', order: 5, locale: 'deep-ptc',
 +          name: 'conversation.input.dock', id: 'deep-ptc-task', order: 5, locale: 'deep-ptc-stack',
-@@ -527 +547 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -530 +550 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -          name: 'conversation.input.dock', id: 'deep-ptc-skills', order: 7, locale: 'deep-ptc',
 +          name: 'conversation.input.dock', id: 'deep-ptc-skills', order: 7, locale: 'deep-ptc-stack',
-@@ -534 +554 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -537 +557 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -          name: 'conversation.input.dock', id: 'deep-ptc-direct', order: 6, locale: 'deep-ptc',
 +          name: 'conversation.input.dock', id: 'deep-ptc-direct', order: 6, locale: 'deep-ptc-stack',
-@@ -543 +563 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -546 +566 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -    optional(ctx.slots, { name: 'conversation.chat.commandview', key: 'deep-ptc-virtual-dsh', locale: 'deep-ptc' },
 +    optional(ctx.slots, { name: 'conversation.chat.commandview', key: 'deep-ptc-virtual-dsh', locale: 'deep-ptc-stack' },
-@@ -545,3 +565,3 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -548,3 +568,3 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -    optional(ctx.slots, { name: 'conversation.chat.commandview', key: BRIEF_COMMAND_NAME, locale: 'deep-ptc' }, quietCommand(BRIEF_COMMAND_NAME));
 -    optional(ctx.slots, { name: 'conversation.chat.commandview', key: PROJECT_COMMAND_NAME, locale: 'deep-ptc' }, quietCommand(PROJECT_COMMAND_NAME));
 -    optional(ctx.slots, { name: 'conversation.chat.commandview', key: TASK_CONTROL_COMMAND_NAME, locale: 'deep-ptc' }, quietCommand(TASK_CONTROL_COMMAND_NAME));
 +    optional(ctx.slots, { name: 'conversation.chat.commandview', key: BRIEF_COMMAND_NAME, locale: 'deep-ptc-stack' }, quietCommand(BRIEF_COMMAND_NAME));
 +    optional(ctx.slots, { name: 'conversation.chat.commandview', key: PROJECT_COMMAND_NAME, locale: 'deep-ptc-stack' }, quietCommand(PROJECT_COMMAND_NAME));
 +    optional(ctx.slots, { name: 'conversation.chat.commandview', key: TASK_CONTROL_COMMAND_NAME, locale: 'deep-ptc-stack' }, quietCommand(TASK_CONTROL_COMMAND_NAME));
-@@ -549 +569 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -552 +572 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -      optional(ctx.slots, { name: 'conversation.chat.commandview', key, locale: 'deep-ptc' }, quietCommand(key));
 +      optional(ctx.slots, { name: 'conversation.chat.commandview', key, locale: 'deep-ptc-stack' }, quietCommand(key));
-@@ -551 +571 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -554 +574 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -    optional(ctx.slots, { name: 'conversation.chat.commandview', key: GROUP_COMMAND, locale: 'deep-ptc' }, quietCommand(GROUP_COMMAND));
 +    optional(ctx.slots, { name: 'conversation.chat.commandview', key: GROUP_COMMAND, locale: 'deep-ptc-stack' }, quietCommand(GROUP_COMMAND));
-@@ -553 +573 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -556 +576 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -    optional(ctx.slots, { name: 'conversation.session.header.actions', id: 'deep-ptc-group', order: 30, locale: 'deep-ptc' },
 +    optional(ctx.slots, { name: 'conversation.session.header.actions', id: 'deep-ptc-group', order: 30, locale: 'deep-ptc-stack' },
-@@ -562 +582 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -559 +579 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-      // Only an explicit legacy session opt-in can mount one of the old chat tabs.
++      // Dynamic CLI chat tabs (Codex 对话 / Claude 对话 / Antigravity 对话) next to 对话 / 轨迹 / 统计 / 特点卡片.
+@@ -565 +585 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -            const deepOn = current?.preset === 'deep-ptc' && formValue(form, 'deepGroup') !== false;
 +            const deepOn = current?.preset === 'deep-ptc-stack' && formValue(form, 'deepGroup') !== false;
-@@ -572 +592 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -575 +595 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -                  locale: 'deep-ptc',
 +                  locale: 'deep-ptc-stack',
-@@ -588 +608 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -591 +611 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -            const wanted = current?.preset === 'deep-ptc' && formValue(form, 'deepGroup') !== false;
 +            const wanted = current?.preset === 'deep-ptc-stack' && formValue(form, 'deepGroup') !== false;
-@@ -591 +611 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -594 +614 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -                name: 'conversation.view', id: 'deep-ptc-team', order: 51, locale: 'deep-ptc', label: () => t('teamTab'),
 +                name: 'conversation.view', id: 'deep-ptc-team', order: 51, locale: 'deep-ptc-stack', label: () => t('teamTab'),
-@@ -619 +639 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -622 +642 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -            const wanted = SESSIONS.current()?.preset === 'deep-ptc' && formValue(form, 'projectCards') !== false;
 +            const wanted = SESSIONS.current()?.preset === 'deep-ptc-stack' && formValue(form, 'projectCards') !== false;
-@@ -622 +642 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -625 +645 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -                name: 'conversation.view', id: 'deep-ptc-project', order: 50, locale: 'deep-ptc', label: () => t('projectTab'),
 +                name: 'conversation.view', id: 'deep-ptc-project', order: 50, locale: 'deep-ptc-stack', label: () => t('projectTab'),
-@@ -642 +662 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -645 +665 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -        locale: 'deep-ptc', label: () => t('castTitle') },
 +        locale: 'deep-ptc-stack', label: () => t('castTitle') },
-@@ -648,2 +668,2 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -652 +672 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-          const run = (id, input) => child.remote.commands.execute(id, '/deep-ptc-group ' + JSON.stringify({ ...input, sessionId:id }), []);
++          const run = (id, input) => child.remote.commands.execute(id, '/deep-ptc-group ' + JSON.stringify({ ...input, sessionId: id }), []);
+@@ -656,5 +676,5 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+-        optional(child.slots, { name:'conversation.session.panel.section', id:'deep-ptc-stackls', order:3,
+-          locale:'deep-ptc', label:()=>t('groupTitle') },
+-          props => h(Boundary,null,h(LocalizedSlot,{ ...props, form, component:ModelPanel })));
 -        optional(child.slots, { name: 'conversation.session.panel.section', id: 'deep-ptc', order: 5,
 -          locale: 'deep-ptc', label: () => t('sideTitle'), inject: sessionTools(child) },
++        optional(child.slots, { name: 'conversation.session.panel.section', id: 'deep-ptc-models', order: 3,
++          locale: 'deep-ptc-stack', label: () => t('groupTitle') },
++          props => h(Boundary, null, h(LocalizedSlot, { ...props, form, component: ModelPanel })));
 +        optional(child.slots, { name: 'conversation.session.panel.section', id: 'deep-ptc-stack', order: 5,
 +          locale: 'deep-ptc-stack', label: () => t('sideTitle'), inject: sessionTools(child) },
-@@ -652 +672 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -663 +683 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -        optional(child.slots, { name: 'conversation.composer.dock', id: 'deep-ptc-side', order: 89, locale: 'deep-ptc', inject: sessionTools(child) },
 +        optional(child.slots, { name: 'conversation.composer.dock', id: 'deep-ptc-side', order: 89, locale: 'deep-ptc-stack', inject: sessionTools(child) },
-@@ -655 +675 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -666 +686 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -        optional(child.slots, { name: 'conversation.input.right', id: 'deep-ptc-capsule', order: 80, locale: 'deep-ptc' },
 +        optional(child.slots, { name: 'conversation.input.right', id: 'deep-ptc-capsule', order: 80, locale: 'deep-ptc-stack' },
-@@ -681 +701 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -692 +712 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -          name: 'sidebar.right.pane.tab', key: PLUGIN, locale: 'deep-ptc', inject: sessionTools(child),
 +          name: 'sidebar.right.pane.tab', key: PLUGIN, locale: 'deep-ptc-stack', inject: sessionTools(child),
 diff --git a/src/client/live-compact-settings.js b/src/client/live-compact-settings.js
@@ -2548,6 +2737,13 @@ index 0000000000000000000000000000000000000000..902b4a5ded62dc0bbbb1ade9ad83b2cb
 +
 +  return { LiveCompactSettings, dictionaries: { zh, en }, defaultNamespace: NS };
 +}
+diff --git a/src/client/model-console.js b/src/client/model-console.js
+index f582e17ef8ab4f2386f3741f6c5b47da4dd0374f..da730032ece08e66564e60f806e20c36a1b8b7da 100644
+--- a/src/client/model-console.js
++++ b/src/client/model-console.js
+@@ -28 +28 @@ export function createModelConsole({
+-    return preset === 'deep-ptc' && features.effective('deepGroup') && !task?.delegated && !task?.side && !cards?.side;
++    return preset === 'deep-ptc-stack' && features.effective('deepGroup') && !task?.delegated && !task?.side && !cards?.side;
 diff --git a/src/client/notice-open.js b/src/client/notice-open.js
 index 5a78cd5e037333908ce274303223a8bfde8c97b1..deddecafb4bd13d77c0a66a7a4b0a0b2f9a9d72b 100644
 --- a/src/client/notice-open.js
@@ -2576,7 +2772,7 @@ index 6abf37943d7199a32a9ae4fd13e91f92b798ad6f..0b9cd56c60609ca51058eaaebda6a6b1
 -    if (projectionValue(props.useProjection, 'agentPreset') !== 'deep-ptc' || placement !== 'toolbar') return null;
 +    if (projectionValue(props.useProjection, 'agentPreset') !== 'deep-ptc-stack' || placement !== 'toolbar') return null;
 diff --git a/src/client/panel-sections.js b/src/client/panel-sections.js
-index f1e5f9661cced240201dbcc5ff2424ddd1b0bb17..5ee94624c2355c73bce92c0699c3f9bf8fa34abb 100644
+index fe33767c019c42a5d85ff6ee80135e3a8956fe46..3ec77c85690bf51c2fe9a09641fd682b15e50fbf 100644
 --- a/src/client/panel-sections.js
 +++ b/src/client/panel-sections.js
 @@ -16 +16 @@ export function createPanelSections({ React, h, tf, commandCode, stripCode, comm
@@ -2595,7 +2791,7 @@ index 05093e196a8202d1f426fdc32560819504605d11..6d83fd94d11612f719aecce653a91802
 +      const hasPreset = Array.isArray(rows) && rows.some(row => row.id === 'deep-ptc-stack');
 +      const hasPresetError = error?.preset?.id === 'deep-ptc-stack';
 diff --git a/src/client/side-panel.js b/src/client/side-panel.js
-index 2d0b91305a07dc08874a4f232cf12d0337878ea8..54960f4317b00f46c95ae341bb3ce60687b10825 100644
+index 0156ec8482a5f10be83858780e0efd8c7f691b0e..fd7a7f39fb4aff2e43c68b6ed41e77dd926aa86f 100644
 --- a/src/client/side-panel.js
 +++ b/src/client/side-panel.js
 @@ -73 +73 @@ export function createSidePanel({ React, h, tf, HOST, PLUGIN, useFeatures, ToolS

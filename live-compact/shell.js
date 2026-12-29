@@ -7,7 +7,7 @@
  */
 import { contextProperty, entryOf, loadBase, loadCompaction, loadSchema, STOCK_ENGINE } from "./adapter.js";
 import { configSchema, engineConfig } from "./settings.js";
-import { installPresetGate } from "./gate.js";
+import { installPresetGate, ENGINE_GENERATION, ENGINE_GENERATION_KEY } from "./gate.js";
 
 const CORDIS_INIT = Symbol.for("cordis.init");
 const ISOLATE = Symbol.for("cordis.isolate");
@@ -73,7 +73,7 @@ function ensureEngineLoaded() {
 }
 
 export function preflightConfig(config = {}) {
-  return engineConfig(config);
+  return engineConfig(config, process.env, Stock?.Config);
 }
 
 function compactionRecord(ctx) {
@@ -233,6 +233,7 @@ const UnavailableCompaction = CompactionEngine
   : null;
 
 export default class LiveCompactEntry {
+  static [ENGINE_GENERATION_KEY] = ENGINE_GENERATION;
   static inject = Stock?.inject ?? ["llm", "tokenMeter", "sessions"];
   static Config = Schema || Stock?.Config || Engine?.Config;
 
@@ -361,7 +362,7 @@ export default class LiveCompactEntry {
     if (!skipStock && process.env.SPINE_STOCK_FAIL !== "1" && Stock) {
       try {
         visibleTakeover(ctx, `这一轮用原版压缩。${reasonText(cause)}`);
-        return new Stock(ctx, engineConfig(config));
+        return new Stock(ctx, engineConfig(config, process.env, Stock.Config));
       } catch (error) {
         cause = error instanceof Error ? error : new Error(String(error));
         releaseCompaction(ctx, previousCompaction);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COMPACTION_NOTE, GUIDANCE_KIND, installContextModules, STATE_KIND, SUPERSEDED_KIND, syncModules } from '../lib/context/context-modules.mjs';
+import { GUIDANCE_KIND, installContextModules, STATE_KIND, SUPERSEDED_KIND, syncModules } from '../lib/context/context-modules.mjs';
 import { isManaged, registerPart } from '../lib/context/context-parts.mjs';
 import { catalogSource, catalogText, CATALOG_KIND } from '../lib/skill/skill-catalog.mjs';
 
@@ -137,23 +137,14 @@ function host(session) {
   return { ctx, on, warnings, dispose: () => disposers.forEach(fn => fn?.()) };
 }
 
-test('the summarizer request gets the compaction note on its last message only', async () => {
-  const session = fixture();
-  const { ctx, on } = host(session);
-  installContextModules(ctx, { record: () => true });
-  const [stream] = on.get('llm/stream');
-  const messages = [{ role: 'user', content: [{ type: 'text', text: 'history' }] }, { role: 'user', content: [{ type: 'text', text: 'Summarize.' }] }];
-  const options = { purpose: 'compaction', sessionId: 's1', messages };
-  await stream(options, () => 'ok');
-  assert.equal(options.messages[0], messages[0]);
-  assert.deepEqual(options.messages[1].content.map(block => block.text), ['Summarize.', COMPACTION_NOTE]);
-  assert.equal(messages[1].content.length, 1, 'the host’s frozen message is not mutated');
-  const plain = { purpose: 'chat', sessionId: 's1', messages };
-  await stream(plain, () => 'ok');
-  assert.equal(plain.messages, messages);
+test('state synchronization leaves DSH summary requests alone', () => {
+  const { ctx, on, dispose } = host(fixture());
+  installContextModules(ctx);
+  assert.equal(on.has('llm/stream'), false);
+  dispose();
 });
 
-test('each request delivers the parts; a Live Compact cut rebases once', async () => {
+test('each request delivers the parts; a compaction runs the rebase steps once', async () => {
   const session = fixture();
   const { ctx, on, dispose } = host(session);
   let brief = 'first';
@@ -170,11 +161,7 @@ test('each request delivers the parts; a Live Compact cut rebases once', async (
   brief = 'second';
   await request();
   assert.equal(session.last().data.source.form, 'delta');
-  // dsh-live-compact emits the same lifecycle around a replaced spine-checkpoint message.
-  for (const fn of on.get('session/event')) fn(session, { type: 'compaction/start', data: { compactionId: 'spine-test' } });
-  for (const fn of on.get('session/event')) fn(session, { type: 'compaction/prune', data: { compactionId: 'spine-test' } });
-  for (const fn of on.get('session/event')) fn(session, { type: 'user/message', data: { source: { kind: 'spine-checkpoint' } } });
-  for (const fn of on.get('session/event')) fn(session, { type: 'compaction/end', data: { compactionId: 'spine-test' } });
+  for (const fn of on.get('session/event')) fn(session, { type: 'compaction/end', data: {} });
   assert.equal(modules.rebasing(session), true);
   await request();
   assert.deepEqual(steps, [session]);

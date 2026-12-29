@@ -81,6 +81,9 @@ function standInHost(record, owner) {
   };
   const services = {
     agentPresets: presets,
+    // Native model adapters are unavailable in the stand-in host. Keep the optional layer out of
+    // this contract run instead of treating the generic proxy as a real LLM service.
+    llm: {},
     workingDirectory: { get: session => session.header.cwd, host: () => undefined },
     toolExecHosts: { selectionOf: () => undefined },
     systemPrompt: {

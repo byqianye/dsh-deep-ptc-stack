@@ -9,7 +9,7 @@ import { readFile, replaceFiles } from './upstream-transaction.mjs';
 const root = resolve(import.meta.dirname, '..');
 const lockPath = 'upstreams.lock.json';
 const ids = Object.keys(components);
-const help = 'upstream.mjs verify|check|diff|sync|refresh|rebuild|rollback [deep-ptc|pstack|live-compact] [--sources DIR] [--ref REF] [--out DIR] [--accept-local]';
+const help = 'upstream.mjs verify|check|diff|sync|refresh|rebuild|rollback [deep-ptc|pstack|live-compact] [--sources DIR] [--ref REF] [--out DIR] [--accept-local] [--json]';
 const sha256 = /^[\w-]{43}$/u;
 const fileFingerprint = /^[-x][\w-]{43}$/u;
 
@@ -108,7 +108,7 @@ function rollback(lock) {
 
 function main(temp) {
   const { positionals, values } = parseArgs({ allowPositionals: true, options: {
-    sources: { type: 'string' }, ref: { type: 'string' }, out: { type: 'string' }, 'accept-local': { type: 'boolean' }, help: { type: 'boolean' },
+    sources: { type: 'string' }, ref: { type: 'string' }, out: { type: 'string' }, 'accept-local': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean' },
   } });
   if (values.help) return console.log(help);
   const [command, name] = positionals;
@@ -119,6 +119,7 @@ function main(temp) {
   if ((command === 'refresh') !== Boolean(values['accept-local'])) throw new Error('only refresh requires --accept-local');
   if ((command === 'rebuild') !== Boolean(values.out)) throw new Error('only rebuild requires --out DIR');
   if (values.ref && !['check', 'sync', 'diff'].includes(command)) throw new Error('unexpected --ref');
+  if (values.json && command !== 'check') throw new Error('--json is only supported by check');
   if (command === 'rollback' && (name || values.sources)) throw new Error(help);
   const sources = values.sources && resolve(values.sources);
   const currentLock = readFile(root, lockPath);
@@ -127,6 +128,7 @@ function main(temp) {
   validateLock(lock);
   if (command === 'rollback') return rollback(currentLock);
   const changes = new Map();
+  const candidates = [];
   for (const id of selected) {
     const pin = lock.components[id];
     const files = command === 'rebuild' ? null : managedFiles(root, id);
@@ -135,12 +137,23 @@ function main(temp) {
       if (!patch || digest(patch) !== pin.patchSha256) throw new Error('patch drift: ' + pin.patch);
       if (files) checkFiles(id, pin, files);
     }
-    console.log(id, pin.version, pin.commit);
+    if (!values.json) console.log(id, pin.version, pin.commit);
     if (command === 'verify' && !sources) continue;
     const repo = sourceRepo(id, temp, sources);
     if (command === 'check') {
       const target = repo.load(values.ref ?? 'HEAD');
-      console.log('candidate', target.version, target.commit, target.commit === pin.commit ? 'current' : 'changed');
+      if (values.json) {
+        candidates.push({
+          component: id,
+          pinnedVersion: pin.version,
+          pinnedCommit: pin.commit,
+          candidateVersion: target.version,
+          candidateCommit: target.commit,
+          changed: target.commit !== pin.commit,
+        });
+      } else {
+        console.log('candidate', target.version, target.commit, target.commit === pin.commit ? 'current' : 'changed');
+      }
       continue;
     }
     const previous = repo.load(pin.commit);
@@ -169,6 +182,7 @@ function main(temp) {
     if (command === 'diff') return;
     for (const path of new Set([...files.keys(), ...next.keys()])) record(changes, path, files.get(path) ?? null, next.get(path) ?? null);
   }
+  if (values.json) console.log(JSON.stringify(candidates));
   if (command === 'rebuild') {
     const dir = resolve(values.out);
     mkdirSync(dir);

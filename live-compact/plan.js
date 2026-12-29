@@ -8,6 +8,9 @@
  * Open background jobs do not delay the cut; the card records that they were still running.
  */
 
+import { validArchiveId } from "./penro-ids.js";
+import { hasPruneMarker } from "./prune-marker.js";
+
 const MARK = "Spine extract.";
 const KEEP_BUDGET = 8000;
 const TEXTUAL = new Set(["text", "input_text", "output_text"]);
@@ -343,9 +346,21 @@ export function callJobId(raw) {
   return String(args.job_id || args.jobId || "");
 }
 
-export function backgroundJobId(text) {
-  const match = String(text || "").match(/(?:started|moved to) background job ([A-Za-z0-9_.:-]+)/);
-  return match ? match[1] : "";
+// Compatibility fallback for old sessions without job events. Match DSH’s
+// complete start response or terminal promotion marker, not arbitrary prose.
+const jobTools = new Set(["bash", "pwsh", "shell", "terminal_send"]);
+export function backgroundJobReceipt(text, name) {
+  if (name && !jobTools.has(name)) return;
+  const output = String(text || "").trimEnd();
+  const raw = output.replace(/\r?\n\[hint: description omitted; include a short summary next time\]$/, "");
+  const direct = /^started background job ([A-Za-z0-9_.:-]+)$/.exec(raw);
+  if (direct) return { id: direct[1], marker: output };
+  const promoted = /(?:^|\n)\[still running after \d+ms; moved to background job ([A-Za-z0-9_.:-]+)\]$/.exec(raw);
+  if (promoted) return { id: promoted[1], marker: output.slice(promoted.index).trimStart() };
+}
+
+export function backgroundJobId(text, name) {
+  return backgroundJobReceipt(text, name)?.id ?? "";
 }
 
 export function readResultLabel(name, filePath, turn) {
@@ -363,27 +378,41 @@ function describedCall(name, raw, turn) {
   };
 }
 
+function indexEventCalls(calls, event, replace) {
+  const data = event?.data || {};
+  if (event?.type === "tool/call" && data.callId && (replace || !calls.has(data.callId))) {
+    calls.set(data.callId, describedCall(data.name, data.arguments, data.turn));
+  }
+  if (event?.type !== "assistant/message") return;
+  for (const block of data.message?.content || []) {
+    if (block?.type !== "tool-call" || !block.id || (!replace && calls.has(block.id))) continue;
+    calls.set(block.id, describedCall(block.name, block.arguments, data.turn));
+  }
+}
+
 export function indexToolCalls(events) {
   const calls = new Map();
-  for (const event of events || []) {
-    const data = event?.data || {};
-    if (event?.type === "tool/call" && data.callId && !calls.has(data.callId)) {
-      calls.set(data.callId, describedCall(data.name, data.arguments, data.turn));
-    }
-    if (event?.type !== "assistant/message") continue;
-    for (const block of data.message?.content || []) {
-      if (block?.type !== "tool-call" || !block.id || calls.has(block.id)) continue;
-      calls.set(block.id, describedCall(block.name, block.arguments, data.turn));
-    }
-  }
+  for (const event of events || []) indexEventCalls(calls, event, false);
   return calls;
 }
 
 export function collectJobs(events) {
-  const calls = indexToolCalls(events);
+  const calls = new Map();
   const jobs = new Map();
+  // Prefer real lifecycle events regardless of delivery order. A settlement
+  // alone can still use a matching legacy start to recover its original turn.
+  const registered = new Map(), recordedCalls = new Map();
+  for (const event of events || []) {
+    if (event?.type !== "job/registered" && event?.type !== "job/settled") continue;
+    const data = event.data;
+    if (!data?.jobId) continue;
+    if (event.type === "job/registered") registered.set(data.jobId, data);
+    if (data.toolCall?.callId) recordedCalls.set(data.toolCall.callId, data.jobId);
+  }
   let turn = 0;
   for (const event of events || []) {
+    // Match the latest preceding call when a legacy session reuses an ID.
+    indexEventCalls(calls, event, true);
     const data = event?.data || {};
     if (Number.isInteger(data.turn)) turn = data.turn;
     const eventTurn = turn;
@@ -395,6 +424,7 @@ export function collectJobs(events) {
         command: call?.command || data.label || data.kind || "",
         toolCallId: data.toolCall?.callId || "",
         startTurn: eventTurn,
+        startSeq: event.seq,
         open: true,
       });
     }
@@ -406,8 +436,10 @@ export function collectJobs(events) {
         command: prev?.command || data.label || data.kind || "",
         toolCallId: data.toolCall?.callId || prev?.toolCallId || "",
         startTurn: prev?.startTurn ?? eventTurn,
+        startSeq: prev ? prev.startSeq : event.seq,
         open: false,
         endTurn: eventTurn,
+        endSeq: event.seq,
         status: data.status || "completed",
       });
     }
@@ -415,30 +447,41 @@ export function collectJobs(events) {
     const message = data.message || {};
     const call = calls.get(message.toolCallId);
     const text = messageText(message);
-    const started = backgroundJobId(text);
-    if (started && !jobs.has(started)) {
+    const failed = message.isError || data.isError || data.error;
+    const expected = recordedCalls.get(message.toolCallId);
+    const started = !failed && backgroundJobId(text, call?.name);
+    const registration = registered.get(started);
+    // A matching receipt can precede registration. Keep its in-cut sequence
+    // while taking the label and identity from the recorded lifecycle.
+    if (started && !jobs.has(started) && (!expected || expected === started) &&
+        (!registration || (message.toolCallId && registration.toolCall?.callId === message.toolCallId))) {
       jobs.set(started, {
         jobId: started,
-        label: call?.command || "",
-        command: call?.command || "",
+        label: registration?.label || call?.command || "",
+        command: call?.command || registration?.label || registration?.kind || "",
         toolCallId: message.toolCallId || "",
         startTurn: eventTurn,
+        startSeq: event.seq,
         open: true,
       });
     }
     const killer = call?.name === "job_kill" || call?.name === "KillShell";
-    if (!killer || message.isError || data.isError || data.error || isToolFailure(text, false)) continue;
+    if (!killer || failed || isToolFailure(text, false)) continue;
     const killed = call.jobId || backgroundJobId(text);
-    if (!killed || !jobs.has(killed)) continue;
+    if (!killed || !jobs.get(killed)?.open) continue;
     const prev = jobs.get(killed);
-    jobs.set(killed, { ...prev, open: false, endTurn: eventTurn, status: prev.status || "killed" });
+    jobs.set(killed, { ...prev, open: false, endTurn: eventTurn, endSeq: event.seq, status: prev.status || "killed" });
   }
   return [...jobs.values()];
 }
 
 export function jobCardLines(jobs, range = null) {
   const lines = [];
-  const inside = (turn) => Number.isInteger(turn) && range && turn >= range.startTurn && turn <= range.endTurn;
+  const inside = (turn, seq) => {
+    if (Number.isSafeInteger(seq) && Number.isSafeInteger(range.startSeq) && Number.isSafeInteger(range.endSeq))
+      return seq >= range.startSeq && seq <= range.endSeq;
+    return Number.isInteger(turn) && turn >= range.startTurn && turn <= range.endTurn;
+  };
   for (const job of jobs || []) {
     if (!job?.jobId) continue;
     const cmd = String(job.command || job.label || job.kind || "job").split("\n")[0].slice(0, 80);
@@ -447,7 +490,7 @@ export function jobCardLines(jobs, range = null) {
       lines.push(`后台任务 ${job.jobId} 第 ${job.startTurn ?? "?"} 轮启动 \`${cmd}\` 切时未结束，之后的文件以磁盘为准${cite}`);
       continue;
     }
-    if (range && !inside(job.startTurn) && !inside(job.endTurn)) continue;
+    if (range && !inside(job.startTurn, job.startSeq) && !inside(job.endTurn, job.endSeq)) continue;
     const status = job.status ? `（${job.status}）` : "";
     lines.push(`后台任务 ${job.jobId} 第 ${job.startTurn ?? "?"} 轮启动，第 ${job.endTurn ?? "?"} 轮结束${status}${cite}`);
   }
@@ -465,7 +508,7 @@ export function toolEvidenceLine(span) {
 
 function formatToolEvidence(span, location = "") {
   if (!span?.toolCallId || span.known === false) return "";
-  if (span.backgroundStart || backgroundJobId(span.text)) return "";
+  if (!span.isError && (span.backgroundStart ?? backgroundJobId(span.text, span.name))) return "";
   const cmd = String(span.command || span.name || "tool").split("\n")[0].trim().slice(0, 80) || "tool";
   const turn = span.turn ?? "?";
   const failed = Boolean(span.isError) || isToolFailure(span.text, false);
@@ -794,8 +837,9 @@ export function resolveProviderBaseURL({
   return catalogProviderURL(provider, catalog, model);
 }
 
-export function resolveEngine({ provider = "", baseURL = "", env = process.env } = {}) {
-  const override = String(env.SPINE_ENGINE || "").trim().toLowerCase();
+export function resolveEngine({ provider = "", baseURL = "", engineMode, cacheObserved = false, env = process.env } = {}) {
+  if (engineMode === "cloud" || engineMode === "local") return { engine: engineMode, source: "config" };
+  const override = engineMode === "auto" ? "" : String(env.SPINE_ENGINE || env.SPINE_ENGINE_MODE || "").trim().toLowerCase();
   if (override === "local" || override === "cloud") return { engine: override, source: "env" };
   if (/strata/i.test(String(provider || ""))) return { engine: "local", source: "provider" };
   if (provider === "deepseek-account" && baseURL) {
@@ -808,11 +852,16 @@ export function resolveEngine({ provider = "", baseURL = "", env = process.env }
       return { engine: "local", source: "invalid-address" };
     }
   }
-  const host = hostOf(baseURL);
+  // A bridge URI can point to a local transport even when inference is
+  // remote. Only HTTP endpoints and legacy bare hosts identify the server.
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(String(baseURL).trim())?.[1];
+  const host = scheme && !/^https?$/i.test(scheme) ? "" : hostOf(baseURL);
   if (!host) {
     if (provider === "deepseek-account") return baseURL
       ? { engine: "local", source: "invalid-address" }
       : { engine: "cloud", source: "provider" };
+    if (/^(?:antigravity|workbuddy)/i.test(provider)) return { engine: "cloud", source: "provider" };
+    if (cacheObserved) return { engine: "cloud", source: "observed-cache" };
     return { engine: "local", source: "unknown" };
   }
   if (isLocalHost(host)) return { engine: "local", source: "address" };
@@ -1192,7 +1241,7 @@ export function checkpointPointers(compactionId, messages) {
   const pointers = new Set(["[shadow:cut:" + compactionId + "]"]);
   for (const message of messages) {
     const id = message.toolCallId;
-    if (!id || !/^[A-Za-z0-9_@.-]{1,240}$/.test(id) || id.includes("..")) continue;
+    if (!validArchiveId("ingress", id)) continue;
     const pointer = "[shadow:ingress:" + id + "]";
     if (messageText(message).includes(pointer)) pointers.add(pointer);
   }
@@ -1214,7 +1263,7 @@ export function withoutFullBackupClaim(text, shadowFile) {
 }
 
 export function backupClaimOk(messages) {
-  return !(messages || []).some((message) => messageText(message).includes("[... tool result middle pruned ...]"));
+  return !(messages || []).some((message) => hasPruneMarker(messageText(message)));
 }
 
 function toolBlock(span) {
@@ -1368,10 +1417,18 @@ function knownIds(spans) {
   return new Set((spans || []).filter((span) => span.toolCallId && span.known !== false).map((span) => span.toolCallId));
 }
 
-function spanTurnRange(spans) {
-  const turns = (spans || []).map((span) => span.turn).filter((turn) => Number.isInteger(turn));
-  if (turns.length === 0) return null;
-  return { startTurn: Math.min(...turns), endTurn: Math.max(...turns) };
+function spanJobRange(spans) {
+  const turns = (spans || []).map((span) => span.turn).filter(Number.isInteger);
+  if (!turns.length) return null;
+  const range = { startTurn: Math.min(...turns), endTurn: Math.max(...turns) };
+  // A turn can contain many independent cuts. Nested jobs can start between
+  // an assistant tool call and its result, so include both ends of each pair.
+  if (spans.every((s) => Number.isSafeInteger(s.seq))) {
+    range.startSeq = Math.min(...spans.map((s) => Number.isSafeInteger(s.callSeq) && s.callSeq >= 0
+      ? Math.min(s.callSeq, s.seq) : s.seq));
+    range.endSeq = Math.max(...spans.map((s) => s.seq));
+  }
+  return range;
 }
 
 // Only project a short, plain relative target from a structured file call.
@@ -1565,8 +1622,11 @@ export function buildCard(
     .map((source, id) => ({ ...source, id, role: sourceRole(source.role), text: String(source.text || "") }));
   const live = String(liveText || "").replace(/\r\n/g, "\n");
   const liveLines = new Set(live.split("\n").map((line) => line.trim()).filter(Boolean));
-  // 完整原文仍在未切区时不再切它；局部子串不能替硬事实过关。
+  // liveText has no role information. An echo in tool output or assistant
+  // prose must not stand in for an explicit user instruction.
+  const explicitUser = (source) => source.role === "user" && source.source?.kind === "user";
   const sources = originals.filter((source) => !source.pluginNotice && (
+    explicitUser(source) ||
     !source.text.trim() || !`\n${live.trim()}\n`.includes(`\n${source.text.replace(/\r\n/g, "\n").trim()}\n`)
   ));
   const sourceById = new Map(sources.map((source) => [source.id, source]));
@@ -1657,7 +1717,14 @@ export function buildCard(
       }
     });
   }
-  const cleanKept = coverage.keptLines.map((item) => ({
+  // Collapse only adjacent identical user highlights after per-source coverage.
+  // The sequenced, verbatim user messages below still retain every occurrence.
+  const cleanKept = coverage.keptLines.filter((item, i, all) => {
+    const prev = all[i - 1];
+    if (!prev || prev.text !== item.text || prev.sourceId + 1 !== item.sourceId) return true;
+    const a = sourceById.get(prev.sourceId), b = sourceById.get(item.sourceId);
+    return !explicitUser(a) || !explicitUser(b) || a.text !== b.text;
+  }).map((item) => ({
     role: sourceById.get(item.sourceId).role,
     line: item.text,
   }));
@@ -1670,7 +1737,7 @@ export function buildCard(
     : { evidence: admitEvidence(evidenceLines(claims), ids), pointers: pointerLines(claims) };
   const jobs = jobCardLines(
     extras?.jobs || [],
-    spanTurnRange(claims),
+    spanJobRange(claims),
   );
 
   const text = [

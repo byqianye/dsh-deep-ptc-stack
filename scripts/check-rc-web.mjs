@@ -13,7 +13,7 @@ import { connect } from '../lib/creative/virtual-client.mjs';
 const src = path.resolve(import.meta.dirname, '..');
 const { values: args } = parseArgs({ options: {
   package: { type: 'string' }, 'legacy-package': { type: 'string' }, matrix: { type: 'boolean' },
-  timeline: { type: 'boolean' }, resume: { type: 'boolean' },
+  timeline: { type: 'boolean' }, resume: { type: 'boolean' }, search: { type: 'boolean' },
 } });
 assert.ok(process.env.PTC_RUNTIME_MODULES, 'Set PTC_RUNTIME_MODULES to the DSH installation');
 const modules = path.resolve(process.env.PTC_RUNTIME_MODULES);
@@ -107,6 +107,7 @@ function configure({ root, home, profile, user }, scenario, { prefix = install, 
   const bundles = ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', manifest.name];
   if (args.timeline) bundles.push('@deepseek-ai/dsh-timeline');
   if (args.resume) bundles.push('@deepseek-ai/dsh-session-auto-resume');
+  if (args.search) bundles.push('@deepseek-ai/dsh-experimental-session-search');
   write(path.join(profile, 'package.json'), { name: 'dsh-profile-web', private: true,
     dependencies: { [manifest.name]: manifest.version }, dsh: { profile: { bundles } } });
   const observer = path.join(profile, 'rc-observer.mjs');
@@ -165,6 +166,22 @@ function assertSession(facts, scenario) {
   assert.deepEqual(facts.control, ['success', 'error', true, 'success', false]);
   assert.equal(facts.kind, 'main');
   assert.equal(facts.workspace, 'local');
+  if (args.search) {
+    assert.match(facts.searchResult, /projectmarkeralpha/u, 'PTC history is searchable from Deep PTC');
+    for (const name of ['session_search', 'session_event_search', 'session_trace', 'session_event_trace', 'session_event_read']) {
+      assert.ok(facts.bindings.includes(name), name + ' is registered');
+      assert.ok(facts.searchSdk.includes(name), name + ' is visible to the model');
+    }
+  }
+  assert.equal(facts.projectFile, 'workspace:' + facts.workspaceId, 'project cards use the registry identity');
+  assert.equal(facts.workspaceRule, true);
+  for (const dir of [facts.projectDirectory, facts.sessionDirectory, facts.otherProjectDirectory]) {
+    assert.equal(fs.existsSync(path.join(dir, 'PROJECT-CARDS.md')), false);
+  }
+  if (facts.reorderedFile !== undefined) {
+    assert.equal(facts.reorderedFile, facts.projectFile, 'a reordered workspace keeps its attached session');
+    assert.equal(facts.afterReorder, 'deferred');
+  }
   assert.deepEqual(facts.missing, []);
   assert.equal(facts.deferred, true, 'first SDK hides external schemas');
   assert.equal(facts.disclosed, true, 'load makes the selected schema visible');
@@ -218,8 +235,13 @@ function remove(root) {
 
 async function checkSessions(client, sessionFacts, root, scenario) {
   const failures = [];
-  for (const agentPreset of ['deep-ptc-stack', 'ptc']) {
-    const created = await createSession(client, root, agentPreset);
+  const project = path.join(root, 'project');
+  const cwd = path.join(project, 'src');
+  fs.mkdirSync(cwd, { recursive: true });
+  fs.mkdirSync(path.join(root, 'second-project'), { recursive: true });
+  const presets = args.search ? ['ptc', 'deep-ptc-stack'] : ['deep-ptc-stack', 'ptc'];
+  for (const agentPreset of presets) {
+    const created = await createSession(client, cwd, agentPreset);
     const facts = await sessionFacts(created.sessionId);
     console.log(clean(JSON.stringify({ host, ...scenario, ...facts }), root));
     try { assertSession(facts, scenario); }

@@ -1,5 +1,10 @@
 # 插件协作与验证范围 / Plugin workflows and verification
 
+## 3.0.4 · 2026-12-29 · Deep PTC 3.7.0 sync
+
+- 主包 3.0.4 锁定 Deep PTC 3.7.0 提交 1b78b31ee055f9cde9ae7e270f1bf1b3664f2347、pstack 1.0.3 提交 7a08148e166b5a0f1596f831bfb7aa66234489c5、Live Compact 1.3.5 提交 4f818bae75e5a69435904fe2431507a7aa6a8213。
+- DSH 发布宿主仍为 0.3.0-rc.3 和 0.3.0-rc.4。完整归档与宿主验收结果在验证完成后记录于 TEST_REPORT.md。
+
 ## 3.0.3 · 2026-12-24 · Deep PTC 3.0.1 sync
 
 - `dsh-deep-ptc-stack@3.0.3` locks `dsh-deep-ptc-mode@3.0.1` at commit `5c5445084b5e43ac7f8df6405c0f673acf7340b9`. pstack 1.0.1 and Live Compact 1.2.0 remain at their existing pins.

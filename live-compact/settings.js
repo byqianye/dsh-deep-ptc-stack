@@ -7,6 +7,7 @@ export const DEFAULTS = Object.freeze({
   keepRoundTokens: 32000, // 云端收尾停止线
   pointerTokens: 0, // 0 = 跟随 chunkMax
   chunkMin: 1000, // 不够这一刀就不切
+  turnEndMinGain: 0, // 轮末净减下限，未显式设置时另用缓存倍率保护
   chunkMax: 32000, // 一刀上限，等于卡片轨道
   bigGate: 650000, // 绝对停切线
   cooldownMs: 0, // 0 = 只用 seq 一次性跳过
@@ -19,12 +20,14 @@ export const ENV = Object.freeze({
   keepRoundTokens: "SPINE_KEEP_ROUND_TOKENS",
   pointerTokens: "SPINE_POINTER_TOKENS",
   chunkMin: "SPINE_CHUNK_MIN",
+  turnEndMinGain: "SPINE_TURN_END_MIN_GAIN",
   chunkMax: "SPINE_CHUNK_MAX",
   cooldownMs: "SPINE_COOLDOWN_MS",
 });
 
 // volatile 字段的现值是 cosmokit 的取值对象，读之前先摊平。
 const plain = (value) => (value && typeof value === "object" && typeof value.get === "function" ? value.get() : value);
+const INHERITED_ARRAY_KEYS = new Set(["modelPolicies", "statelessResponsesRoutes", "presetEngines"]);
 
 /** 预设加载时取得独立快照；未配置的 volatile 引用不能覆盖较低优先级的值。 */
 export function configSnapshot(config = {}) {
@@ -40,6 +43,7 @@ export const ENGINE_DEFAULTS = Object.freeze({
   headroomTokens: 65536,
   retainTokens: 8192,
   compactionRetries: 0,
+  maxOverflowRetries: 1,
 });
 
 const ENGINE_ENV = Object.freeze({
@@ -48,6 +52,8 @@ const ENGINE_ENV = Object.freeze({
   retainTokens: "SPINE_RETAIN_TOKENS",
 });
 export const HYBRID_DEFAULTS = Object.freeze({
+  penroPreset: "latest", activeWorkHysteresis: 2,
+  firstStepPrefix: false, showStatusPill: true,
   localCut: true, ingressOffload: true, ingressMinTokens: 0, stageFold: true, foldConservatism: "auto",
 });
 
@@ -61,10 +67,28 @@ function bool(cfgVal, envVal, fallback) {
   return fallback;
 }
 
+export function routeSettings(config = {}, env = process.env) {
+  const mode = plain(config?.engineMode);
+  const guard = plain(config?.appendOnlyReasoningGuard) ?? env.SPINE_APPEND_ONLY_GUARD?.trim().toLowerCase();
+  const routes = plain(config?.statelessResponsesRoutes);
+  return {
+    // Preserve absence so resolveEngine can still identify environment overrides.
+    engineMode: ["auto", "local", "cloud"].includes(mode) ? mode : undefined,
+    appendOnlyReasoningGuard: ["on", "off"].includes(guard) ? guard : "auto",
+    statelessResponsesRoutes: Array.isArray(routes) ? routes : [],
+  };
+}
+
 export function hybridSettings(config = {}, env = process.env) {
   const floor = finite(config.ingressMinTokens) ?? finite(env?.SPINE_INGRESS_MIN_TOKENS);
   const mode = plain(config.foldConservatism);
+  const preset = plain(config.penroPreset) ?? env?.SPINE_PENRO_PRESET ?? env?.PENRO_PRESET;
+  const hysteresis = finite(config.activeWorkHysteresis) ?? finite(env?.SPINE_ACTIVE_WORK_HYSTERESIS);
   return {
+    penroPreset: ["paper-v1", "experimental"].includes(preset) ? preset : HYBRID_DEFAULTS.penroPreset,
+    activeWorkHysteresis: hysteresis > 0 ? hysteresis : HYBRID_DEFAULTS.activeWorkHysteresis,
+    showStatusPill: bool(config.showStatusPill, undefined, HYBRID_DEFAULTS.showStatusPill),
+    firstStepPrefix: bool(config.firstStepPrefix, env?.SPINE_FIRST_STEP_PREFIX, HYBRID_DEFAULTS.firstStepPrefix),
     localCut: bool(config.localCut, env?.SPINE_LOCAL_CUT, true),
     ingressOffload: bool(config.ingressOffload, env?.SPINE_INGRESS_OFFLOAD, true),
     ingressMinTokens: Number.isSafeInteger(floor) && floor >= 0 ? floor : HYBRID_DEFAULTS.ingressMinTokens,
@@ -73,15 +97,58 @@ export function hybridSettings(config = {}, env = process.env) {
   };
 }
 
-const PLUGIN_KEYS = new Set([...Object.keys(HYBRID_DEFAULTS), "takeoverPresets", "forceCurrentModel", ...Object.keys(DEFAULTS)]);
+const PLUGIN_KEYS = new Set([
+  ...Object.keys(HYBRID_DEFAULTS), "takeoverPresets", "forceCurrentModel", "engineMode",
+  "appendOnlyReasoningGuard", "statelessResponsesRoutes", "presetEngines", "summaryProfile", "implicitHeadroomTokens", ...Object.keys(DEFAULTS),
+]);
+
+const RETRY_KEYS = ["compactionRetries", "maxOverflowRetries"];
+
+/** Peer-only options are read by the adapter, never passed to the stock validator. */
+export function peerConfig(config = {}, stockSchema) {
+  const fields = stockSchema?.dict ?? ENGINE_DEFAULTS;
+  return Object.fromEntries(Object.entries(config).filter(([key]) =>
+    PLUGIN_KEYS.has(key) || RETRY_KEYS.includes(key) || Object.hasOwn(fields, key)));
+}
+
+/** Read capabilities from the loaded host rather than assuming a release number. */
+export function stockRetryKeys(stockSchema) {
+  const fields = stockSchema?.dict ?? { compactionRetries: true, maxOverflowRetries: true };
+  return RETRY_KEYS.filter((key) => Object.hasOwn(fields, key));
+}
+
+/** Translate only unsupported aliases; hosts exposing both retain independent budgets. */
+export function normalizeRetryConfig(config = {}, stockSchema) {
+  const supported = new Set(stockRetryKeys(stockSchema));
+  const translate = (source) => {
+    const next = { ...source };
+    for (const key of RETRY_KEYS) {
+      if (Object.hasOwn(next, key)) next[key] = plain(next[key]);
+    }
+    for (const key of RETRY_KEYS) {
+      if (supported.has(key)) continue;
+      const native = RETRY_KEYS.find((candidate) => supported.has(candidate));
+      if (native && next[native] == null && next[key] != null) next[native] = next[key];
+      delete next[key];
+    }
+    return next;
+  };
+  const next = translate(config);
+  const policies = plain(next.modelPolicies);
+  if (Array.isArray(policies)) next.modelPolicies = policies.map((policy) =>
+    policy && typeof policy === "object" && !Array.isArray(policy) ? translate(policy) : policy);
+  return next;
+}
 
 /** 只剥离本插件字段；其余字段（包括未知键）交给实际安装的 stock 校验。 */
-export function engineConfig(config = {}, env = process.env) {
+export function engineConfig(config = {}, env = process.env, stockSchema) {
   const next = {};
-  for (const [key, value] of Object.entries(config ?? {})) {
+  for (const [key, value] of Object.entries(normalizeRetryConfig(config, stockSchema))) {
     if (!PLUGIN_KEYS.has(key)) next[key] = plain(value);
   }
+  const retryKeys = stockRetryKeys(stockSchema);
   for (const [key, fallback] of Object.entries(ENGINE_DEFAULTS)) {
+    if (RETRY_KEYS.includes(key) && !retryKeys.includes(key)) continue;
     // retainRatio / retainTokens 是宿主互斥选项，不能用默认 token 数盖掉显式比例。
     if (key === "retainTokens" && next.retainRatio != null) continue;
     const envName = ENGINE_ENV[key];
@@ -90,7 +157,7 @@ export function engineConfig(config = {}, env = process.env) {
   return next;
 }
 
-const finite = (value) => {
+export const finite = (value) => {
   const source = plain(value);
   if (typeof source !== "number" && typeof source !== "string") return undefined;
   if (typeof source === "string" && !source.trim()) return undefined;
@@ -102,10 +169,22 @@ export function forceCurrentModel(config) {
   return plain(config?.forceCurrentModel) === true;
 }
 
+// Explicit zero opts out of both turn-end guards. Preserve absence through volatile config.
+export function turnEndGainSetting(config = {}, env = process.env) {
+  for (const raw of [config?.turnEndMinGain, env?.[ENV.turnEndMinGain]]) {
+    const value = finite(raw);
+    if (Number.isSafeInteger(value) && value >= 0) return value;
+  }
+}
+
 export function readSettings(config = {}, env = process.env) {
   const next = {};
   for (const [key, fallback] of Object.entries(DEFAULTS)) {
     const envName = ENV[key];
+    if (key === "turnEndMinGain") {
+      next[key] = turnEndGainSetting(config, env) ?? fallback;
+      continue;
+    }
     const numeric = (value) => {
       const number = finite(value);
       return key === "keepRounds" && (!Number.isInteger(number) || number < 1) ? undefined : number;
@@ -132,22 +211,53 @@ export function configSchema(z, stockSchema) {
     compactionRetries: count(0),
   };
   return z.object({
-    ...Object.fromEntries(Object.entries(stockFields).map(([key, field]) => [
-      key, field.meta?.volatile ? field : z(field).volatile(),
+    ...Object.fromEntries(Object.entries(stockFields).map(([key, field]) => {
+      // Array schemas otherwise synthesize [] for absence, losing the distinction
+      // from an explicit reset in a child preset or a live settings update.
+      const optional = INHERITED_ARRAY_KEYS.has(key) ? z(field).default(undefined) : field;
+      return [key, optional.meta?.volatile ? optional : z(optional).volatile()];
+    })),
+    ...Object.fromEntries(RETRY_KEYS.filter((key) => !Object.hasOwn(stockFields, key)).map((key) => [
+      key, count(0).description("旧版宿主兼容设置；映射到宿主原生重试字段，原生字段显式值优先。").volatile(),
     ])),
+    engineMode: z.union([z.const("auto"), z.const("cloud"), z.const("local")])
+      .description("引擎模式：auto 自动选择，cloud 使用云端策略，local 使用本地策略。").volatile(),
+    appendOnlyReasoningGuard: z.union([z.const("auto"), z.const("on"), z.const("off")])
+      .description("追加式推理保护：auto 自动判断，on 启用，off 关闭。").volatile(),
+    statelessResponsesRoutes: z.array(z.object({ provider: z.string().required(), model: z.string().required() })).default(undefined)
+      .description("仅 auto：声明可完全无状态重放的 Responses 路由（精确 provider 和 model）。仅纯文本与工具调用历史可用，默认不声明。")
+      .volatile(),
     takeoverPresets: z.union([z.boolean(), z.array(z.string())]).default(true)
       .description("接管官方预设中的压缩引擎；可填 false 或 preset ID 数组限制接管范围。修改后只影响新加载的预设，已有会话需重建。")
       .volatile(),
-    forceCurrentModel: z.boolean().default(false)
+    forceCurrentModel: z.boolean()
       .description("强制官方大压缩跟随当前会话所选模型，覆盖专用摘要模型。开启后历史内容可能发送至新供应商。")
       .volatile(),
+    // opt-in：默认不接管官方 Basic 与 dsh-live-compact 之外的任何引擎，保持原行为。
+    presetEngines: z.array(z.object({
+      name: z.string().required(),
+      summary: z.union([z.const("native"), z.const("claude-code")]).default("native"),
+    })).default(undefined)
+      .description("可选：声明预设压缩组里可被本插件接管的派生压缩引擎（插件名），默认空不接管。summary=native 使用宿主原生摘要指令；claude-code 要求该引擎模组导出 CLAUDE_CODE_COMPACTION_INSTRUCTION 等约定，沿用它的 9 段式摘要与 <summary> 提取。对端声明 basic/weave/off 模式时让位。修改后只影响新加载或重建的预设。")
+      .volatile(),
+    // 内部字段也保持 volatile，避免破坏宿主表单；hidden 使它不出现在自动设置页。
+    summaryProfile: z.string()
+      .description("本次接管要沿用的摘要约定来源模组，由 presetEngines 的接管自动写入；留空用宿主原生摘要指令。")
+      .hidden().volatile(),
+    implicitHeadroomTokens: z.boolean().hidden().volatile(),
+    showStatusPill: z.boolean().description("显示输入栏压缩状态。关闭后停止轮询，不影响压缩和命令。").volatile(),
+    firstStepPrefix: z.boolean().description("首轮前缀优化（默认关闭）。新会话和独立子代理优先写入工作区指令和技能目录，会改变首轮消息的保存顺序。").volatile(),
     localCut: z.boolean().description("启用本地确定性小切。默认 true（三层融合）适合前端调试、高频命令和测试循环，默认从 20K token 起在本地修剪旧工具轮，无需模型摘要。跨多轮重构、排障或调研需要保留更多原文时，设为 false（原生 Penro Loop），停用轮中和轮末小切，保留动态归档和阶段折叠。").volatile(),
     ingressOffload: z.boolean().description("在工具结果进入上下文前归档大型文本。").volatile(),
     ingressMinTokens: count(0).description("工具结果动态归档的附加下限；0（默认）表示完全由 Penro 信息流缓存经济学动态计算。").volatile(),
     stageFold: z.boolean().description("允许按缓存收益提示折叠已完成阶段。").volatile(),
-    foldConservatism: z.union([z.const("auto"), z.const("light"), z.const("standard"), z.number().min(0.001)])
+    penroPreset: z.union(["latest", "vnext", "paper-v1", "experimental"].map(value => z.const(value)))
+      .description("Penro 策略。默认 latest（别名 vnext），可选择 paper-v1 或 experimental。").volatile(),
+    activeWorkHysteresis: z.number().min(Number.MIN_VALUE)
+      .description("活跃工作首次折叠的触发倍率。默认 2，paper-v1 固定为 2。").volatile(),
+    foldConservatism: z.union([z.const("auto"), z.const("light"), z.const("standard"), z.number().min(Number.MIN_VALUE)])
       .description("折叠策略 auto、light、standard 或正数倍率。").volatile(),
-    minTokens: count(0)
+    minTokens: count(1)
       .description("轮后小切的起点，上下文到这个 token 数才切一刀。")
       .volatile(),
     keepRounds: count(1)
@@ -161,6 +271,9 @@ export function configSchema(z, stockSchema) {
       .volatile(),
     chunkMin: count(0)
       .description("一刀的最小量，不够就不切，避免每轮一张碎卡片。")
+      .volatile(),
+    turnEndMinGain: count(0)
+      .description("留空时，缓存路由有余量时推迟重写量超过净减量 8 倍的批次。显式 0 关闭，正整数指定净减下限。")
       .volatile(),
     chunkMax: count(1)
       .description("一刀的最大量，和卡片轨道同为 32000。")

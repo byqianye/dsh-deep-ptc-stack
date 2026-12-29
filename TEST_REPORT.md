@@ -1,5 +1,21 @@
 # Deep PTC test report
 
+## 3.0.4 · 2026-12-29 · Deep PTC 3.7.0, pstack 1.0.3 and Live Compact 1.3.5
+
+Linux x86_64 · Node.js 26.15.1 · npm 12.2.3. The worktree locks Deep PTC 3.7.0 at 1b78b31ee055f9cde9ae7e270f1bf1b3664f2347, pstack 1.0.3 at 7a08148e166b5a0f1596f831bfb7aa66234489c5, and Live Compact 1.3.5 at 4f818bae75e5a69435904fe2431507a7aa6a8213.
+
+| Check | Result |
+| --- | --- |
+| upstream lock replay | Passed for all three locked sources and replay manifests |
+| npm test | 861 tests, 859 passed, 2 skipped, 0 failed |
+| npm run check | Passed client bundle freshness, live-update checks, contract snapshot and preset checks |
+| npm run check:tui | Passed the v0.15 manifest checks |
+| npm run prepublish:check | Passed package metadata, exports, allowlist, skill catalog and bundled Live Compact checks |
+| git diff --check | Passed with no whitespace errors or conflict markers |
+| npm run check:release | Passed the full gate. It verified a real 1,043-file npm archive and DSH 0.3.0-rc.3 and 0.3.0-rc.4 isolated host matrices. Each host completed the bundled Live Compact compaction and interruption checks. |
+
+The release gate does not certify the active desktop GUI, active user profile, real account, real model request or a full interactive TUI session.
+
 ## 3.0.3 · 2026-12-24 · Deep PTC 3.0.1 upstream sync
 
 Linux x86_64 · Node.js 26.15.1 · npm 12.2.3. This worktree locks `dsh-deep-ptc-mode@3.0.1` at commit `5c5445084b5e43ac7f8df6405c0f673acf7340b9`.

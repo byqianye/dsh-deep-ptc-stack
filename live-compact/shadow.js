@@ -9,9 +9,9 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { performance } from "node:perf_hooks";
-import { getEnvironmentData, isMainThread, setEnvironmentData, threadId, workerData } from "node:worker_threads";
+import { BroadcastChannel, getEnvironmentData, isMainThread, receiveMessageOnPort, setEnvironmentData, threadId, workerData } from "node:worker_threads";
 import {
   constants as fsConstants,
   closeSync,
@@ -40,6 +40,7 @@ const DRIVE_ROOT = /^[A-Za-z]:[\\/]/;
 const HYBRID_NAME = /^(?:ingress-[a-f0-9]{64}\.raw|fold-[a-f0-9-]{36}\.txt|(?:fold-[a-f0-9-]{36}|ingress-[a-f0-9]{64})\.json)$/;
 const PLUGIN_NAME = /^(?:(?:cut|official|shadow)-\d+-[0-9a-f]{8}|raw-[0-9a-f]{16}|\d+-[0-9a-f]{8}-[0-9a-f]{8}|\d+-[0-9a-f]{8,16})\.txt$/;
 let cachedSid = "";
+let windowsAclUseIcacls = false;
 const lockedDirs = new Map();
 const lockedFiles = new Map();
 // 锁表硬上界（P1-4）：两张表只是"该路径已完成 ACL 收紧"的记忆缓存，不是锁本身；
@@ -64,6 +65,7 @@ const DECISION_ROTATION_INTERVAL_MS = 1000;
 const decisionRotationAt = new Map();
 const decisionUsageBytes = new Map();
 const decisionUsageMtime = new Map();
+const decisionBlockedAt = new Map();
 
 // No shared byte ledger. A positively dead holder leaves an immutable fence:
 // recovery enables the original shared scans, never ownership or an estimate.
@@ -81,10 +83,14 @@ const PENDING_SIDECAR_NAME_RE = /^((?:cut|official)-\d+-[0-9a-f]{8}\.txt)\.pendi
 const MAX_PENDING_SIDECAR_BYTES = 512;
 const MAX_RAW_PINS_BYTES = 512 * 1024;
 const MAX_RAW_PIN_ENTRIES = 8192;
-const RAW_PIN_BUS_SYMBOL = Symbol.for("dsh-live-compact.shadowRawPinBus.v15");
-const RAW_PIN_BUS_ENV_KEY = "dsh-live-compact.shadowRawPinBus.v15";
-const RAW_PIN_BUS_ALL_SYMBOL = Symbol.for("dsh-live-compact.shadowRawPinBusAll.v1");
-const WORKER_HOOK_SYMBOL = Symbol.for("dsh-live-compact.workerExitHook.v1");
+const RAW_PIN_BUS_ENV_KEY = "dsh-live-compact.shadowRawPinBus.v16";
+const RAW_PIN_BUS_SYMBOL = Symbol.for(RAW_PIN_BUS_ENV_KEY);
+const RAW_PIN_BUS_ALL_SYMBOL = Symbol.for("dsh-live-compact.shadowRawPinBusAll.v2");
+const WORKER_HOOK_SYMBOL = Symbol.for("dsh-live-compact.workerExitHook.v2");
+const RECOVERY_CHANNEL_NAME = "dsh-live-compact.recovery.v1";
+const TERMINATED_OWNERS_ENV_KEY = "dsh-live-compact.terminatedOwners.v1";
+const TERMINATED_OWNERS_INITIAL_CAPACITY = 4096;
+const TERMINATED_OWNERS_MAX_CAPACITY = 1048576;
 const HOST_OWNERS_SYMBOL = Symbol.for("dsh-live-compact.hostOwners.v1");
 const RAW_PIN_BUS_HEADER = 5; // [0]=primaryHostOwnerTag, [1]=busId, [2]=ringCursor, [3]=globalEpoch, [4]=hostOwnerOverflow
 const RAW_PIN_BUS_SLOTS = 4096; // Lock-free insert-only open-addressed table (no eviction, no -1n lock state)
@@ -105,18 +111,22 @@ const HOST_OWNERS_OFFSET = LIVE_PENDING_OVERFLOW_OFFSET + LIVE_PENDING_OVERFLOW_
 const HOST_OWNERS_SLOTS = 64;
 const ACTIVE_WORKERS_OFFSET = HOST_OWNERS_OFFSET + HOST_OWNERS_SLOTS;
 const ACTIVE_WORKERS_SLOTS = 256;
-const ACTIVE_WORKERS_STRIDE = 2; // [ownerTag, workerThreadId]
+const ACTIVE_WORKERS_STRIDE = 2; // [targetTag, state]: free, live unbound/bound, publishing, cleaner claim
+const WORKER_PUBLISH_BIT = 1n << 62n;
 const ACTIVE_WRITES_OFFSET = ACTIVE_WORKERS_OFFSET + ACTIVE_WORKERS_SLOTS * ACTIVE_WORKERS_STRIDE;
 const ACTIVE_WRITES_SLOTS = 256;
-const ACTIVE_WRITES_STRIDE = 2; // [writeTokenTag, threadId]
+const ACTIVE_WRITES_STRIDE = 2; // [writeTokenTag, ownerKey]
+const MAIN_THREAD_FIELD = 0xffffffn;
 const STRANDED_WXI_OFFSET = ACTIVE_WRITES_OFFSET + ACTIVE_WRITES_SLOTS * ACTIVE_WRITES_STRIDE;
 const STRANDED_WXI_SLOTS = 256;
 const STRANDED_WXI_STRIDE = 7; // [tokenTag, pathInodeTag, expectedBytes, sha0, sha1, sha2, sha3]
 const STRANDED_WXI_OVERFLOW_OFFSET = STRANDED_WXI_OFFSET + STRANDED_WXI_SLOTS * STRANDED_WXI_STRIDE;
-const RAW_PIN_BUS_LENGTH = STRANDED_WXI_OVERFLOW_OFFSET + 1;
+const ACTIVE_CLEANERS_OFFSET = STRANDED_WXI_OVERFLOW_OFFSET + 1;
+const ACTIVE_CLEANERS_SLOTS = 256;
+const ACTIVE_CLEANERS_STRIDE = 2; // [targetTag64, cleanerOwnerKey]
+const RAW_PIN_BUS_LENGTH = ACTIVE_CLEANERS_OFFSET + ACTIVE_CLEANERS_SLOTS * ACTIVE_CLEANERS_STRIDE;
 const RAW_PIN_BUS_BYTES = RAW_PIN_BUS_LENGTH * BigInt64Array.BYTES_PER_ELEMENT;
 const localObservedRawPinSeq = new Map();
-const activeWorkerOwners = new Set();
 const inFlightReleasableClaims = new Set();
 let standaloneWorkerExitHooked = false;
 const LINK_UNSUPPORTED_CODES = new Set(["EPERM", "ENOSYS", "ENOTSUP", "EOPNOTSUPP", "EINVAL", "EXDEV"]);
@@ -509,6 +519,9 @@ function scopedFile(file, root) {
 function verifyRotationScope() {
   try {
     verifyRotationGuard(rotationScope.root, rotationScope.identity, rotationScope.guard);
+    const claim = rotationScope.reclaimClaim;
+    if (claim && shadowFileIdentity(claim.path) !== claim.identity)
+      throw new Error("recovered rotation claim changed");
   } catch (error) {
     shadowUsage = null;
     throw coordinationError(error);
@@ -544,6 +557,7 @@ export function withShadowRoot(dir, action) {
   let root;
   try { root = realDirectory(dir); } catch (error) { throw coordinationError(error); }
   if (rotationScope) {
+    if (rotationScope.reclaiming) throw coordinationError(new Error("retired session reclamation in progress"));
     if (rotationScope.root !== root) throw coordinationError(new Error("nested shadow roots"));
     verifyRotationScope();
     return action();
@@ -580,8 +594,20 @@ export function withShadowRoot(dir, action) {
     const exclusive = optedIn && token === rotationOwner && !existsSync(shared);
     if (!exclusive || shadowUsage?.root !== root || shadowUsage?.identity !== identity) shadowUsage = null;
     rotationScope = { root, identity, guard, exclusive, parents: new Map() };
+    // The dead holder's immutable record never gives us ownership. Serialize
+    // *all* recovered transactions (including raw capture before owner
+    // publication) on a separate, crash-recoverable claim. Never re-enable
+    // estimates, current-session eviction or pending sweeps on this path.
+    if (!guard.owned && guard.record) {
+      const claim = acquireExclusiveClaimChain(root, "rotation", {}, root, { releasable: true });
+      if (!claim.won || !claim.releasable || !claim.identity)
+        throw coordinationError(new Error("recovered shadow transaction busy"));
+      rotationScope.reclaimClaim = claim;
+      verifyRotationScope();
+    }
     return action();
   } finally {
+    releaseExclusiveClaim(rotationScope?.reclaimClaim);
     rotationScope = null;
     try {
       releaseRotationGuard(root, identity, guard);
@@ -599,16 +625,26 @@ export function withShadowRoot(dir, action) {
 // a parent from deleting another process's live rotation lock when recovering
 // a timed-out worker that shares process.pid with the host.
 export function recoverTimedOutShadowWorker(root, owner) {
+  if (typeof owner !== "string" || !/^[0-9a-f]{48}$/.test(owner)) return false;
+  // Termination is confirmed even when the writer never reached open("wx").
+  clearOwnerLivePendingBackups(owner);
+  recoveryChannel.postMessage({ type: "terminated", owner, source: terminatedOwners.id });
   // Always unregister the terminated worker from active same-process owners and
   // clear its live-pending registrations so interrupted partial claims and
   // staging pairs recover cleanly across the host and all future workers.
   unregisterActiveShadowWorkerOwner(owner);
-  clearOwnerLivePendingBackups(owner);
   try {
     const real = realDirectory(root);
+    // In recovered mode the immutable lock still identifies the original
+    // crashed process, independently of the worker holding the active claim.
+    // A partial claim still needs its intent as evidence. Inspect it before
+    // clearing intents, including when the worker never opened a claim.
+    const retired = retireWorkerClaim(real, owner);
+    const recovered = settleWorkerRecoveryIntents(real, owner) || retired;
     const lock = join(real, ROTATION_LOCK);
-    const record = readRotationRecord(lock);
-    if (record.pid !== process.pid || record.id !== owner) return false;
+    let record;
+    try { record = readRotationRecord(lock); } catch { return recovered; }
+    if (record.pid !== process.pid || record.id !== owner) return recovered;
     try { unlinkSync(lock); } catch (error) { if (error?.code !== "ENOENT") return false; }
     const ownerFile = join(real, ROTATION_OWNER);
     try {
@@ -628,6 +664,7 @@ export function recoverTimedOutShadowWorker(root, owner) {
 
 export function resetShadowAccessState() {
   cachedSid = "";
+  windowsAclUseIcacls = false;
   lockedDirs.clear();
   lockedFiles.clear();
   // Test/restart helper only: callers must have no in-flight workers. Keep the
@@ -701,71 +738,278 @@ function trackRawPinBusBuffer(buffer) {
   list.push(new WeakRef(buffer));
 }
 
+function enterActiveCleaner(view, targetTag) {
+  const ownerKey = encodeActiveWriteOwner(rotationOwner);
+  if (!ownerKey) return null;
+  for (let i = 0; i < ACTIVE_CLEANERS_SLOTS; i += 1) {
+    const offset = ACTIVE_CLEANERS_OFFSET + i * ACTIVE_CLEANERS_STRIDE;
+    // Either recovery path can identify the reservation even without a target.
+    if (Atomics.compareExchange(view, offset + 1, 0n, ownerKey) !== 0n) continue;
+    Atomics.store(view, offset, targetTag);
+    return { offset, ownerKey };
+  }
+  return null;
+}
+
+function leaveActiveCleaner(view, slot, targetTag) {
+  if (slot && Atomics.compareExchange(view, slot.offset, targetTag, 0n) === targetTag)
+    Atomics.compareExchange(view, slot.offset + 1, slot.ownerKey, 0n);
+}
+
+function reclaimActiveCleanerSlot(view, offset, expectedOwnerKey) {
+  const tag = Atomics.load(view, offset);
+  if (tag === 0n) {
+    if (Atomics.compareExchange(view, offset, 0n, 0n) === 0n)
+      Atomics.compareExchange(view, offset + 1, expectedOwnerKey, 0n);
+    return;
+  }
+  // Preserve the full target if this cleaner also dies during recovery.
+  const myKey = encodeActiveWriteOwner(rotationOwner);
+  if (!myKey) return;
+  if (Atomics.compareExchange(view, offset + 1, expectedOwnerKey, myKey) !== expectedOwnerKey) return;
+  if (!clearOwnerTagLivePendingBackups(view, tag)) return;
+  leaveActiveCleaner(view, { offset, ownerKey: myKey }, tag);
+}
+
 function clearOwnerTagLivePendingBackups(view, ownerTag) {
-  if (!ownerTag) return;
-  for (let index = 0; index < LIVE_PENDING_SLOTS; index += 1) {
-    const offset = LIVE_PENDING_OFFSET + index * LIVE_PENDING_STRIDE;
-    if (Atomics.load(view, offset + 2) !== ownerTag) continue;
-    // Only called after the worker is terminated; zero count & pathTag first,
-    // then clear ownerTag LAST so no other thread can claim the slot mid-clear.
-    Atomics.store(view, offset + 1, 0n);
-    Atomics.store(view, offset, 0n);
-    Atomics.store(view, offset + 2, 0n);
+  if (!ownerTag || ownerTag === -1n) return true;
+  const cleanerTag = selfLivePendingOwnerTag();
+  // An interrupted cleaner must itself be recoverable, even on a bus where
+  // it has no ACTIVE_WORKERS entry. Never claim without a reservation.
+  const register = cleanerTag !== ownerTag && !isMainThread && threadId > 0;
+  const slot = register ? enterActiveCleaner(view, cleanerTag) : null;
+  if (register && !slot) return false;
+  try {
+    // A same-owner cleanup already owns the slot. Otherwise only one of the
+    // exit hook and explicit recovery can take it. Release the owner last.
+    for (let index = 0; index < LIVE_PENDING_SLOTS; index += 1) {
+      const offset = LIVE_PENDING_OFFSET + index * LIVE_PENDING_STRIDE;
+      if (cleanerTag === ownerTag) {
+        if (Atomics.load(view, offset + 2) !== ownerTag) continue;
+      } else if (Atomics.compareExchange(view, offset + 2, ownerTag, cleanerTag) !== ownerTag) continue;
+      Atomics.store(view, offset + 1, 0n);
+      Atomics.store(view, offset, 0n);
+      Atomics.compareExchange(view, offset + 2, cleanerTag, 0n);
+    }
+    for (let index = 0; index < LIVE_PENDING_OVERFLOW_SLOTS; index += 1) {
+      const offset = LIVE_PENDING_OVERFLOW_OFFSET + index * LIVE_PENDING_OVERFLOW_STRIDE;
+      if (cleanerTag === ownerTag) {
+        if (Atomics.load(view, offset) !== ownerTag) continue;
+      } else if (Atomics.compareExchange(view, offset, ownerTag, cleanerTag) !== ownerTag) continue;
+      Atomics.store(view, offset + 1, 0n);
+      Atomics.compareExchange(view, offset, cleanerTag, 0n);
+    }
+  } finally {
+    leaveActiveCleaner(view, slot, cleanerTag);
   }
-  for (let index = 0; index < LIVE_PENDING_OVERFLOW_SLOTS; index += 1) {
-    const offset = LIVE_PENDING_OVERFLOW_OFFSET + index * LIVE_PENDING_OVERFLOW_STRIDE;
-    if (Atomics.load(view, offset) !== ownerTag) continue;
-    Atomics.store(view, offset + 1, 0n);
-    Atomics.store(view, offset, 0n);
+  return true;
+}
+
+function activeWriteOwnerTag(tag) {
+  return BigInt.asUintN(40, tag) || 1n;
+}
+
+function encodeActiveWriteOwner(ownerToken) {
+  const tid = BigInt(threadId);
+  if (tid >= MAIN_THREAD_FIELD) return 0n; // Never alias another thread or the main thread.
+  const tidField = tid > 0n ? tid : MAIN_THREAD_FIELD;
+  return BigInt.asIntN(64, (activeWriteOwnerTag(rawPinBusHashTag(ownerToken)) << 24n) | tidField);
+}
+
+function decodeActiveWriteTid(ownerKey) {
+  const tid = BigInt.asUintN(24, ownerKey);
+  return tid === MAIN_THREAD_FIELD ? -1n : tid;
+}
+
+function decodeActiveWriteOwnerTag(ownerKey) {
+  return BigInt.asUintN(64, ownerKey) >> 24n;
+}
+
+function workerOwnerTag38(tag) {
+  // Reserve bits 63 and 62 for the state and exclude all ones even on the main thread.
+  const bits = BigInt.asUintN(38, tag);
+  return bits === 0x3fffffffffn ? 0x3ffffffffen : bits || 1n;
+}
+
+// Keep the owner in the CAS word even before the thread ID is known.
+function encodeLiveWorkerState(tag, tid) {
+  if (tid < 0n || tid >= MAIN_THREAD_FIELD) return 0n;
+  return (workerOwnerTag38(tag) << 24n) | tid;
+}
+
+function decodeWorkerTid(state) {
+  return decodeActiveWriteTid(state);
+}
+
+function decodeWorkerOwnerTag38(state) {
+  return BigInt.asUintN(38, state >> 24n);
+}
+
+function isLiveWorkerState(state, tag) {
+  return state > 0n && decodeWorkerOwnerTag38(state) === workerOwnerTag38(tag);
+}
+
+// Negative states name the thread operating on the slot, which can differ
+// from the target whose full tag is stored in the first word.
+function encodeWorkerReservation(ownerToken, kind) {
+  const tid = BigInt(threadId);
+  if (tid >= MAIN_THREAD_FIELD) return 0n;
+  const tidField = tid > 0n ? tid : MAIN_THREAD_FIELD;
+  const tag = workerOwnerTag38(rawPinBusHashTag(ownerToken));
+  return BigInt.asIntN(64, (1n << 63n) | kind | (tag << 24n) | tidField);
+}
+
+function encodeWorkerPublishState(ownerToken) {
+  return encodeWorkerReservation(ownerToken, WORKER_PUBLISH_BIT);
+}
+
+function encodeWorkerClaimState(ownerToken) {
+  return encodeWorkerReservation(ownerToken, 0n);
+}
+
+function isWorkerPublishState(state) {
+  return state < 0n && (state & WORKER_PUBLISH_BIT) !== 0n;
+}
+
+function isWorkerClaimState(state) {
+  return state < 0n && (state & WORKER_PUBLISH_BIT) === 0n;
+}
+
+// Explicit recovery and the exit hook can race. Match the publication before
+// releasing its reservation, and never overwrite a slot a peer has reused.
+function clearActiveWriteSlot(view, offset, tag, ownerKey) {
+  if (!ownerKey || Atomics.load(view, offset + 1) !== ownerKey) return;
+  if (Atomics.compareExchange(view, offset, tag, 0n) !== tag) return;
+  // A second cleaner may see a zero publication and finish first. Never
+  // store unconditionally through a stale reservation, even for tag === 0n.
+  Atomics.compareExchange(view, offset + 1, ownerKey, 0n);
+}
+
+function reclaimWorkerPublication(view, offset, state) {
+  // Only the publisher died. Keep the publishing bit through takeover so a
+  // second interruption cannot turn a live target into a pending sweep.
+  const myPublish = encodeWorkerPublishState(rotationOwner);
+  if (!myPublish || state === myPublish ||
+      Atomics.compareExchange(view, offset + 1, state, myPublish) !== state) return;
+  const tag = Atomics.load(view, offset);
+  if (tag === 0n || Atomics.compareExchange(view, offset, tag, 0n) === tag)
+    Atomics.compareExchange(view, offset + 1, myPublish, 0n);
+}
+
+function reclaimActiveWorkerSlot(view, offset, state, ownerTag, myClaim, sweepPending = true) {
+  // Keep the full target in place until the sweep completes. Only the sweep
+  // itself needs an ACTIVE_CLEANERS reservation, even in a nested worker.
+  if (!myClaim || Atomics.compareExchange(view, offset + 1, state, myClaim) !== state) return;
+  if (Atomics.load(view, offset) !== ownerTag) {
+    Atomics.compareExchange(view, offset + 1, myClaim, state);
+    return;
   }
+  // An interrupted release can leave a zero tag until the last CAS.
+  if (ownerTag && sweepPending && !clearOwnerTagLivePendingBackups(view, ownerTag)) return;
+  if (Atomics.compareExchange(view, offset, ownerTag, 0n) === ownerTag)
+    Atomics.compareExchange(view, offset + 1, myClaim, 0n);
+}
+
+function reconcileTerminatedOwners(view, tags64 = syncTerminatedOwners()) {
+  if (!tags64.size) return;
+  for (let i = 0; i < ACTIVE_WRITES_SLOTS; i += 1) {
+    const offset = ACTIVE_WRITES_OFFSET + i * ACTIVE_WRITES_STRIDE;
+    const ownerKey = Atomics.load(view, offset + 1);
+    if (!ownerKey) continue;
+    if (retiredWriteOwnerTags.has(decodeActiveWriteOwnerTag(ownerKey)))
+      clearActiveWriteSlot(view, offset, Atomics.load(view, offset), ownerKey);
+  }
+  // Scan the bounded tables, not the entire retirement history. Release dead
+  // reservations first so a surviving worker can register its own cleanup.
+  const myKey = encodeActiveWriteOwner(rotationOwner);
+  for (let i = 0; i < ACTIVE_CLEANERS_SLOTS; i += 1) {
+    const offset = ACTIVE_CLEANERS_OFFSET + i * ACTIVE_CLEANERS_STRIDE;
+    const ownerKey = Atomics.load(view, offset + 1);
+    if (!ownerKey || ownerKey === myKey) continue;
+    const tag = Atomics.load(view, offset);
+    if (retiredWriteOwnerTags.has(decodeActiveWriteOwnerTag(ownerKey)) || (tag && tags64.has(tag)))
+      reclaimActiveCleanerSlot(view, offset, ownerKey);
+  }
+  const myClaim = encodeWorkerClaimState(rotationOwner);
+  for (let i = 0; i < ACTIVE_WORKERS_SLOTS; i += 1) {
+    const offset = ACTIVE_WORKERS_OFFSET + i * ACTIVE_WORKERS_STRIDE;
+    const state = Atomics.load(view, offset + 1);
+    if (!state || state === myClaim) continue;
+    const tag38 = decodeWorkerOwnerTag38(state);
+    if (!retiredWorkerTags38.has(tag38)) continue;
+    if (isWorkerPublishState(state)) {
+      reclaimWorkerPublication(view, offset, state);
+      continue;
+    }
+    const ownerTag = Atomics.load(view, offset);
+    if (state > 0n && ownerTag && (!tags64.has(ownerTag) || tag38 !== workerOwnerTag38(ownerTag))) continue;
+    reclaimActiveWorkerSlot(view, offset, state, ownerTag, myClaim);
+  }
+  const pending = new Set();
+  for (let i = 0; i < LIVE_PENDING_SLOTS; i += 1) {
+    const tag = Atomics.load(view, LIVE_PENDING_OFFSET + i * LIVE_PENDING_STRIDE + 2);
+    if (tag && tags64.has(tag)) pending.add(tag);
+  }
+  for (let i = 0; i < LIVE_PENDING_OVERFLOW_SLOTS; i += 1) {
+    const tag = Atomics.load(view, LIVE_PENDING_OVERFLOW_OFFSET + i * LIVE_PENDING_OVERFLOW_STRIDE);
+    if (tag && tags64.has(tag)) pending.add(tag);
+  }
+  for (const tag of pending) clearOwnerTagLivePendingBackups(view, tag);
 }
 
 function clearActiveWorkerByThreadId(view, tid) {
   if (tid <= 0n) return;
   for (let i = 0; i < ACTIVE_WRITES_SLOTS; i += 1) {
     const offset = ACTIVE_WRITES_OFFSET + i * ACTIVE_WRITES_STRIDE;
-    if (Atomics.load(view, offset + 1) !== tid) continue;
-    // Worker thread has exited (normal exit or Worker.terminate()): clear tag
-    // first, then release ownerTid so no concurrent thread can claim the slot
-    // before tag is zeroed.
-    Atomics.store(view, offset, 0n);
-    Atomics.compareExchange(view, offset + 1, tid, 0n);
+    // Read the tag BEFORE checking the exited thread, including a zero tag
+    // if it died between reserving the slot and publishing its write.
+    const tag = Atomics.load(view, offset);
+    const ownerKey = Atomics.load(view, offset + 1);
+    if (decodeActiveWriteTid(ownerKey) === tid)
+      clearActiveWriteSlot(view, offset, tag, ownerKey);
   }
+  const myClaim = encodeWorkerClaimState(rotationOwner);
   for (let i = 0; i < ACTIVE_WORKERS_SLOTS; i += 1) {
     const offset = ACTIVE_WORKERS_OFFSET + i * ACTIVE_WORKERS_STRIDE;
-    if (Atomics.load(view, offset + 1) !== tid) continue;
-    const ownerTag = Atomics.load(view, offset);
-    // Worker thread has already exited (normal exit OR forced Worker.terminate()):
-    // clear its LIVE_PENDING / LIVE_PENDING_OVERFLOW entries BEFORE freeing
-    // its ACTIVE_WORKERS slot so terminated standalone workers never strand
-    // permanently-live backup registrations on the shared bus.
-    if (ownerTag !== 0n) clearOwnerTagLivePendingBackups(view, ownerTag);
-    if (Atomics.compareExchange(view, offset + 1, tid, 0n) === tid && ownerTag !== 0n) {
-      Atomics.compareExchange(view, offset, ownerTag, 0n);
-    }
+    const state = Atomics.load(view, offset + 1);
+    if (decodeWorkerTid(state) !== tid) continue;
+    if (isWorkerPublishState(state)) reclaimWorkerPublication(view, offset, state);
+    else if (state > 0n || isWorkerClaimState(state))
+      reclaimActiveWorkerSlot(view, offset, state, Atomics.load(view, offset), myClaim);
+  }
+  for (let i = 0; i < ACTIVE_CLEANERS_SLOTS; i += 1) {
+    const offset = ACTIVE_CLEANERS_OFFSET + i * ACTIVE_CLEANERS_STRIDE;
+    const ownerKey = Atomics.load(view, offset + 1);
+    if (decodeActiveWriteTid(ownerKey) === tid)
+      reclaimActiveCleanerSlot(view, offset, ownerKey);
   }
 }
 
-function registerActiveLinklessWrite(writeToken) {
+function registerActiveLinklessWrite(writeToken, ownerToken = rotationOwner) {
+  drainRecoveryChannel();
   if (!writeToken || typeof writeToken !== "string") return false;
   const tag = rawPinBusHashTag(writeToken);
   if (!tag) return false;
-  // Claim slot via non-zero ownerTid (-1n for main thread, +threadId for
-  // workers) BEFORE writing tag, so forced Worker.terminate() at any point
-  // always exposes ownerTid to clearActiveWorkerByThreadId.
-  const ownerTid = BigInt(threadId > 0 ? threadId : -1);
+  // Either cleanup path can identify a reservation even before publication.
+  const ownerKey = encodeActiveWriteOwner(ownerToken);
+  if (!ownerKey) return false;
   for (let i = 0; i < ACTIVE_WRITES_SLOTS; i += 1) {
     const offset = ACTIVE_WRITES_OFFSET + i * ACTIVE_WRITES_STRIDE;
     if (Atomics.load(shadowRawPinBus, offset) === tag) {
       return true;
     }
   }
-  for (let i = 0; i < ACTIVE_WRITES_SLOTS; i += 1) {
-    const offset = ACTIVE_WRITES_OFFSET + i * ACTIVE_WRITES_STRIDE;
-    if (Atomics.load(shadowRawPinBus, offset + 1) === 0n &&
-        Atomics.compareExchange(shadowRawPinBus, offset + 1, 0n, ownerTid) === 0n) {
-      Atomics.store(shadowRawPinBus, offset, tag);
-      return true;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt) {
+      drainRecoveryChannel();
+      reconcileTerminatedOwners(shadowRawPinBus);
+    }
+    for (let i = 0; i < ACTIVE_WRITES_SLOTS; i += 1) {
+      const offset = ACTIVE_WRITES_OFFSET + i * ACTIVE_WRITES_STRIDE;
+      if (Atomics.compareExchange(shadowRawPinBus, offset + 1, 0n, ownerKey) === 0n) {
+        Atomics.store(shadowRawPinBus, offset, tag);
+        return true;
+      }
     }
   }
   return false;
@@ -777,10 +1021,8 @@ export function unregisterActiveLinklessWrite(writeToken) {
   if (!tag) return;
   for (let i = 0; i < ACTIVE_WRITES_SLOTS; i += 1) {
     const offset = ACTIVE_WRITES_OFFSET + i * ACTIVE_WRITES_STRIDE;
-    if (Atomics.load(shadowRawPinBus, offset) === tag &&
-        Atomics.compareExchange(shadowRawPinBus, offset, tag, 0n) === tag) {
-      Atomics.store(shadowRawPinBus, offset + 1, 0n);
-    }
+    if (Atomics.load(shadowRawPinBus, offset) === tag)
+      clearActiveWriteSlot(shadowRawPinBus, offset, tag, Atomics.load(shadowRawPinBus, offset + 1));
   }
 }
 
@@ -950,58 +1192,30 @@ function clearStrandedWxiByPathInode(file, inodeIdentity) {
   }
 }
 
+function forEachRawPinBus(visit) {
+  const list = globalThis[RAW_PIN_BUS_ALL_SYMBOL];
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const buffer = list[i].deref();
+    if (buffer) visit(new BigInt64Array(buffer));
+    else list.splice(i, 1);
+  }
+}
+
 function installWorkerExitHook() {
   if (globalThis[WORKER_HOOK_SYMBOL]) return;
   globalThis[WORKER_HOOK_SYMBOL] = true;
   process.on("worker", (worker) => {
     const tid = BigInt(worker?.threadId || 0);
     if (tid <= 0n) return;
-    worker.once("exit", () => {
-      const seen = new Set();
-      const primary = globalThis[RAW_PIN_BUS_SYMBOL];
-      if (primary instanceof SharedArrayBuffer && primary.byteLength === RAW_PIN_BUS_BYTES) {
-        seen.add(primary);
-        clearActiveWorkerByThreadId(new BigInt64Array(primary), tid);
-      }
-      const list = globalThis[RAW_PIN_BUS_ALL_SYMBOL];
-      if (Array.isArray(list)) {
-        for (let i = list.length - 1; i >= 0; i -= 1) {
-          const buf = list[i].deref();
-          if (!buf) { list.splice(i, 1); continue; }
-          if (seen.has(buf)) continue;
-          seen.add(buf);
-          clearActiveWorkerByThreadId(new BigInt64Array(buf), tid);
-        }
-      }
-    });
+    worker.once("exit", () => forEachRawPinBus(view => clearActiveWorkerByThreadId(view, tid)));
   });
 }
 
 function registerStandaloneWorkerOwner(view, ownerToken) {
   if (isMainThread || /^[0-9a-f]{48}$/.test(workerData?.spineOwner || "")) return;
-  if (!ownerToken || typeof ownerToken !== "string") return;
-  const tag = rawPinBusHashTag(ownerToken);
-  if (!tag) return;
-  const tid = BigInt(threadId > 0 ? threadId : 0);
-  let inserted = false;
-  for (let i = 0; i < ACTIVE_WORKERS_SLOTS; i += 1) {
-    const offset = ACTIVE_WORKERS_OFFSET + i * ACTIVE_WORKERS_STRIDE;
-    const cur = Atomics.load(view, offset);
-    if (cur === tag) {
-      if (tid > 0n) Atomics.store(view, offset + 1, tid);
-      inserted = true;
-      break;
-    }
-    if (cur === 0n && Atomics.compareExchange(view, offset, 0n, tag) === 0n) {
-      Atomics.store(view, offset + 1, tid);
-      inserted = true;
-      break;
-    }
-  }
-  if (!inserted) {
+  if (!registerWorkerOwner(view, ownerToken, threadId)) {
     throw Object.assign(new Error("spine: active shadow worker registry is saturated"), { code: "ESHADOWBUSY" });
   }
-  activeWorkerOwners.add(ownerToken);
   if (!standaloneWorkerExitHooked) {
     standaloneWorkerExitHooked = true;
     process.once("exit", () => unregisterActiveShadowWorkerOwner(rotationOwner));
@@ -1051,7 +1265,136 @@ function initShadowRawPinBus() {
   return view;
 }
 
+function terminationRing(capacity) {
+  const bytes = (capacity + 1) * BigInt64Array.BYTES_PER_ELEMENT;
+  const maxByteLength = (TERMINATED_OWNERS_MAX_CAPACITY + 1) * BigInt64Array.BYTES_PER_ELEMENT;
+  // Beyond the in-place limit, use the existing replacement and broadcast path.
+  const sab = bytes <= maxByteLength
+    ? new SharedArrayBuffer(bytes, { maxByteLength })
+    : new SharedArrayBuffer(bytes);
+  return new BigInt64Array(sab);
+}
+
+// The shared prefix is immutable. Keep the index local so spawning a worker
+// never clones a growing Set through environment data.
+const terminatedOwners = getEnvironmentData(TERMINATED_OWNERS_ENV_KEY) ?? {
+  id: randomBytes(16).toString("hex"),
+  ring: terminationRing(TERMINATED_OWNERS_INITIAL_CAPACITY),
+};
+const retiredOwnerTags = new Set();
+const retiredWriteOwnerTags = new Set();
+const retiredWorkerTags38 = new Set();
+let retiredOwnerCount = 0;
+setEnvironmentData(TERMINATED_OWNERS_ENV_KEY, terminatedOwners);
+const recoveryChannel = new BroadcastChannel(RECOVERY_CHANNEL_NAME);
+recoveryChannel.onmessage = event => handleRecoveryNotice(event.data);
+recoveryChannel.unref();
 let shadowRawPinBus = initShadowRawPinBus();
+drainRecoveryChannel();
+reconcileTerminatedOwners(shadowRawPinBus);
+recoveryChannel.postMessage({ type: "sync", source: terminatedOwners.id, length: terminatedOwners.ring.length });
+
+function syncTerminatedOwners() {
+  const { ring } = terminatedOwners;
+  const count = Math.min(Number(Atomics.load(ring, 0)), ring.length - 1);
+  while (retiredOwnerCount < count) {
+    const tag = Atomics.load(ring, ++retiredOwnerCount);
+    retiredOwnerTags.add(tag);
+    retiredWriteOwnerTags.add(activeWriteOwnerTag(tag));
+    retiredWorkerTags38.add(workerOwnerTag38(tag));
+  }
+  return retiredOwnerTags;
+}
+
+function replaceTerminationRing(ring) {
+  terminatedOwners.ring = ring;
+  setEnvironmentData(TERMINATED_OWNERS_ENV_KEY, terminatedOwners);
+}
+
+function appendTermination(tag) {
+  while (!syncTerminatedOwners().has(tag)) {
+    const { ring } = terminatedOwners;
+    // Only append at the end of the prefix we checked for this tag. A
+    // concurrent publication must be indexed before we try the next cell.
+    const pos = retiredOwnerCount;
+    const capacity = ring.length - 1;
+    if (pos >= capacity) {
+      const nextCapacity = 2 * capacity;
+      const nextBytes = (nextCapacity + 1) * BigInt64Array.BYTES_PER_ELEMENT;
+      // Workers spawned before growth may not have opened their channel yet.
+      // Their inherited length-tracking views see in-place growth immediately.
+      if (ring.buffer.growable && nextBytes <= ring.buffer.maxByteLength) {
+        try {
+          ring.buffer.grow(nextBytes);
+        } catch (error) {
+          // A concurrent appender may already have grown past this size.
+          if (ring.buffer.byteLength < nextBytes) throw error;
+        }
+        continue;
+      }
+      const newRing = terminationRing(nextCapacity);
+      newRing.set(ring);
+      replaceTerminationRing(newRing);
+      recoveryChannel.postMessage({ type: "terminated-batch", source: terminatedOwners.id, ring: newRing });
+      continue;
+    }
+    // Fill the cell first. A competing appender can publish our count if we
+    // stop here, and neither readers nor a resize can ever skip a hole.
+    Atomics.compareExchange(ring, pos + 1, 0n, tag);
+    Atomics.compareExchange(ring, 0, BigInt(pos), BigInt(pos + 1));
+  }
+}
+
+function clearOwnerLivePendingBackups(owner) {
+  // Pending slots and cleanup targets keep the full tag. Write and cleaner
+  // reservations pack 40 owner bits, worker states 38, alongside a thread ID.
+  appendTermination(rawPinBusHashTag(owner));
+  forEachRawPinBus(view => reconcileTerminatedOwners(view, retiredOwnerTags));
+}
+
+function terminationSnapshot(ring) {
+  const tags = new Set();
+  const count = Math.min(Number(Atomics.load(ring, 0)), ring.length - 1);
+  for (let i = 1; i <= count; i++) {
+    const tag = Atomics.load(ring, i);
+    if (tag) tags.add(tag);
+  }
+  return tags;
+}
+
+function handleRecoveryNotice(notice) {
+  if (notice?.type === "terminated") {
+    if (typeof notice.owner === "string" && /^[0-9a-f]{48}$/.test(notice.owner))
+      clearOwnerLivePendingBackups(notice.owner);
+  } else if (notice?.type === "sync") {
+    // A worker spawned before a resize may import after the broadcast.
+    const { id, ring } = terminatedOwners;
+    if ((notice.source !== id || notice.length < ring.length) && Atomics.load(ring, 0))
+      recoveryChannel.postMessage({ type: "terminated-batch", source: id, target: notice.source, ring });
+  } else if (notice?.type === "terminated-batch" && (!notice.target || notice.target === terminatedOwners.id)) {
+    const { ring } = notice;
+    if (!(ring instanceof BigInt64Array) || !(ring.buffer instanceof SharedArrayBuffer) || ring.length < 2) return;
+    const incoming = terminationSnapshot(ring);
+    const known = syncTerminatedOwners();
+    // Concurrent resizes may fork a full prefix. Adopt only a superset,
+    // otherwise merge the missing tags without dropping local retirements.
+    if (notice.source === terminatedOwners.id && ring.length > terminatedOwners.ring.length &&
+        known.isSubsetOf(incoming)) {
+      replaceTerminationRing(ring);
+      retiredOwnerCount = 0;
+      syncTerminatedOwners();
+    } else {
+      for (const tag of incoming) if (!known.has(tag)) appendTermination(tag);
+    }
+    forEachRawPinBus(view => reconcileTerminatedOwners(view, known));
+  }
+}
+
+function drainRecoveryChannel() {
+  // A synchronous peer need not yield to the event loop to observe a death.
+  let notice;
+  while ((notice = receiveMessageOnPort(recoveryChannel))) handleRecoveryNotice(notice.message);
+}
 
 export function shadowRawPinBusBuffer() {
   return shadowRawPinBus.buffer;
@@ -1065,6 +1408,8 @@ export function attachShadowRawPinBus(buffer) {
   globalThis[RAW_PIN_BUS_SYMBOL] = buffer;
   trackRawPinBusBuffer(buffer);
   try { setEnvironmentData(RAW_PIN_BUS_ENV_KEY, buffer); } catch {}
+  drainRecoveryChannel();
+  reconcileTerminatedOwners(shadowRawPinBus);
   registerStandaloneWorkerOwner(shadowRawPinBus, rotationOwner);
 }
 
@@ -1186,44 +1531,76 @@ function selfLivePendingOwnerTag() {
 }
 
 export function registerActiveShadowWorkerOwner(ownerToken, workerThreadId = 0) {
+  return registerWorkerOwner(shadowRawPinBus, ownerToken, workerThreadId);
+}
+
+function registerWorkerOwner(view, ownerToken, workerThreadId) {
   if (!ownerToken || typeof ownerToken !== "string") return false;
   const tag = rawPinBusHashTag(ownerToken);
   if (!tag) return false;
-  const tid = BigInt(Number.isSafeInteger(workerThreadId) && workerThreadId > 0 ? workerThreadId : 0);
+  if (typeof workerThreadId !== "bigint" && !Number.isSafeInteger(workerThreadId)) return false;
+  const tid = BigInt(workerThreadId);
+  const unboundState = encodeLiveWorkerState(tag, 0n);
+  const wantState = tid === 0n ? unboundState : encodeLiveWorkerState(tag, tid);
+  if (!wantState) return false;
   for (let i = 0; i < ACTIVE_WORKERS_SLOTS; i += 1) {
     const offset = ACTIVE_WORKERS_OFFSET + i * ACTIVE_WORKERS_STRIDE;
-    const cur = Atomics.load(shadowRawPinBus, offset);
-    if (cur === tag) {
-      if (tid > 0n) Atomics.store(shadowRawPinBus, offset + 1, tid);
-      activeWorkerOwners.add(ownerToken);
-      return true;
+    if (Atomics.load(view, offset) !== tag) continue;
+    if (tid > 0n) Atomics.compareExchange(view, offset + 1, unboundState, wantState);
+    // A delayed bind must not report success or re-register a retired owner
+    // in another slot if the original reservation has already been reused.
+    return isLiveWorkerState(Atomics.load(view, offset + 1), tag) && Atomics.load(view, offset) === tag;
+  }
+  // Reserve as the registering thread until both target words are ready.
+  // Retirement of the target must never free a slot under a delayed tag store.
+  drainRecoveryChannel();
+  if (syncTerminatedOwners().has(tag)) return false;
+  const myPublish = encodeWorkerPublishState(rotationOwner);
+  if (!myPublish) return false;
+  for (let i = 0; i < ACTIVE_WORKERS_SLOTS; i += 1) {
+    const offset = ACTIVE_WORKERS_OFFSET + i * ACTIVE_WORKERS_STRIDE;
+    if (Atomics.compareExchange(view, offset + 1, 0n, myPublish) !== 0n) continue;
+    drainRecoveryChannel();
+    if (syncTerminatedOwners().has(tag)) {
+      Atomics.compareExchange(view, offset + 1, myPublish, 0n);
+      return false;
     }
-    if (cur === 0n && Atomics.compareExchange(shadowRawPinBus, offset, 0n, tag) === 0n) {
-      Atomics.store(shadowRawPinBus, offset + 1, tid);
-      activeWorkerOwners.add(ownerToken);
-      return true;
+    Atomics.store(view, offset, tag);
+    drainRecoveryChannel();
+    if (syncTerminatedOwners().has(tag)) {
+      if (Atomics.compareExchange(view, offset, tag, 0n) === tag)
+        Atomics.compareExchange(view, offset + 1, myPublish, 0n);
+      return false;
     }
+    if (Atomics.compareExchange(view, offset + 1, myPublish, wantState) !== myPublish) return false;
+    drainRecoveryChannel();
+    if (syncTerminatedOwners().has(tag)) {
+      const myClaim = encodeWorkerClaimState(rotationOwner);
+      if (myClaim) reclaimActiveWorkerSlot(view, offset, wantState, tag, myClaim, false);
+      return false;
+    }
+    return true;
   }
   return false;
 }
 
 export function unregisterActiveShadowWorkerOwner(ownerToken) {
   if (!ownerToken || typeof ownerToken !== "string") return;
-  activeWorkerOwners.delete(ownerToken);
   const tag = rawPinBusHashTag(ownerToken);
   if (!tag) return;
+  const myClaim = encodeWorkerClaimState(rotationOwner);
   for (let i = 0; i < ACTIVE_WORKERS_SLOTS; i += 1) {
     const offset = ACTIVE_WORKERS_OFFSET + i * ACTIVE_WORKERS_STRIDE;
-    if (Atomics.load(shadowRawPinBus, offset) === tag) {
-      Atomics.store(shadowRawPinBus, offset + 1, 0n);
-      Atomics.compareExchange(shadowRawPinBus, offset, tag, 0n);
-    }
+    if (Atomics.load(shadowRawPinBus, offset) !== tag) continue;
+    const state = Atomics.load(shadowRawPinBus, offset + 1);
+    if (isLiveWorkerState(state, tag))
+      reclaimActiveWorkerSlot(shadowRawPinBus, offset, state, tag, myClaim, false);
   }
 }
 
 function isActiveSameProcessOwner(ownerToken) {
   if (!ownerToken || typeof ownerToken !== "string") return false;
-  if (ownerToken === rotationOwner || activeWorkerOwners.has(ownerToken)) return true;
+  if (ownerToken === rotationOwner) return true;
   if (globalThis[HOST_OWNERS_SYMBOL]?.has(ownerToken)) return true;
   const tag = rawPinBusHashTag(ownerToken);
   if (!tag) return false;
@@ -1233,17 +1610,13 @@ function isActiveSameProcessOwner(ownerToken) {
   }
   for (let i = 0; i < ACTIVE_WORKERS_SLOTS; i += 1) {
     const offset = ACTIVE_WORKERS_OFFSET + i * ACTIVE_WORKERS_STRIDE;
-    if (Atomics.load(shadowRawPinBus, offset) === tag) return true;
+    if (Atomics.load(shadowRawPinBus, offset) === tag &&
+        isLiveWorkerState(Atomics.load(shadowRawPinBus, offset + 1), tag)) return true;
   }
   // If >65 distinct host module instances overflowed HOST_OWNERS_SLOTS, fail
   // closed so a worker never mistakes a live host module instance for dead.
   if (Atomics.load(shadowRawPinBus, 4) > 0n) return true;
   return false;
-}
-
-function clearOwnerLivePendingBackups(ownerToken) {
-  if (typeof ownerToken !== "string" || !ownerToken) return;
-  clearOwnerTagLivePendingBackups(shadowRawPinBus, rawPinBusHashTag(ownerToken));
 }
 
 function registerLivePendingOverflow(ownerTag) {
@@ -1366,6 +1739,7 @@ export function unregisterLivePendingBackup(backupPath) {
 
 export function isLiveInProcessPendingBackup(backupPath) {
   if (!backupPath) return false;
+  drainRecoveryChannel();
   if (hasLivePendingOverflow()) return true;
   const tag = rawPinBusHashTag(canonicalRawPinDir(backupPath));
   const start = Number(BigInt.asUintN(64, tag) % BigInt(LIVE_PENDING_SLOTS));
@@ -1448,8 +1822,31 @@ function isTransientShadowIoError(error) {
   return error.code === "ESHADOWACCESS" ? isTransientShadowIoError(error.cause) : false;
 }
 
-function tripFuse() {
-  Atomics.store(shadowFuseState, 0, 1);
+function tripFuse(error, stage, path, kind) {
+  // The parent and all save workers share this transition. Set it before
+  // touching the log: securing a new decisions file can itself fail.
+  if (Atomics.compareExchange(shadowFuseState, 0, 0, 1) !== 0) return;
+  const code = ["EACCES", "EPERM", "ENOENT", "ETIMEDOUT", "EINVAL", "EIO"].includes(error?.code)
+    ? error.code : "ESHADOWACCESS";
+  // Never persist command output, exception messages, paths or account IDs.
+  const root = rotationScope?.root ?? shadowDirectory();
+  // Standalone ACL probes can operate outside the active Shadow store.
+  // Never write their diagnostics into an unrelated profile.
+  if (!rotationScope) {
+    if (typeof path !== "string") return;
+    const target = kind === "file" ? dirname(path) : path;
+    try {
+      const dir = realDirectory(target);
+      const configured = realDirectory(root);
+      if (dir !== configured && dirname(dir) !== configured) return;
+    } catch {
+      // The permission failure itself may prevent canonicalization.
+      if (resolve(target) !== resolve(root) && dirname(resolve(target)) !== resolve(root)) return;
+    }
+  }
+  if (!appendDecision(root, { phase: "shadow-fuse", stage, code })) {
+    process.emitWarning(`spine: shadow-fuse (${stage}, ${code}) could not be logged`);
+  }
 }
 
 function envValue(env, name) {
@@ -1557,28 +1954,21 @@ export function isLiveOtherSessionOwner(dir, alive = processAlive) {
   }
 }
 
-function pathDefinitelyAbsent(path) {
+function pathDefinitelyAbsent(path, { strict = false } = {}) {
   try {
     lstatSync(path);
     return false;
   } catch (error) {
-    return error?.code === "ENOENT" || error?.code === "ENOTDIR";
+    return error?.code === "ENOENT" || (!strict && error?.code === "ENOTDIR");
   }
 }
 
-function readStrictProcessToken(file) {
-  try {
-    const text = readFileSync(file, "utf8");
-    // Require the full 48-hex token (optional trailing newline for upgrade
-    // compatibility with prior complete "<pid>:<48-hex>" claims) so a partial
-    // numeric linkless prefix can never parse as a shorter dead PID.
-    const match = /^([1-9]\d*):([0-9a-f]{48})\n?$/.exec(text);
-    if (!match) return null;
-    const pid = Number(match[1]);
-    return Number.isSafeInteger(pid) ? { pid, token: match[2] } : null;
-  } catch {
-    return null;
-  }
+function parseProcessToken(text) {
+  // A partial numeric prefix must never be parsed as a shorter dead PID.
+  const match = /^([1-9]\d*):([0-9a-f]{48})\n?$/.exec(text);
+  if (!match) return null;
+  const pid = Number(match[1]);
+  return Number.isSafeInteger(pid) && pid <= 0x7fffffff ? { pid, token: match[2] } : null;
 }
 
 export function shadowDescriptorIdentity(fd) {
@@ -1621,7 +2011,8 @@ export function dirSupportsHardlinks(dir) {
   return probeHardlinkSupport(dir) === "supported";
 }
 
-export function inspectLinklessMarkers(dir, file, alive = processAlive) {
+export function inspectLinklessMarkers(dir, file, alive = processAlive, terminatedOwner = "") {
+  drainRecoveryChannel();
   const base = basename(file);
   const wxiPrefix = `${base}.wxi-`;
   const prefix = `${base}.wx-`;
@@ -1632,10 +2023,15 @@ export function inspectLinklessMarkers(dir, file, alive = processAlive) {
   } catch {
     return { state: "live", deadMarkers: [] };
   }
-  const samePidTokenLive = (token) => (token.startsWith("w")
+  // A separate isolate may have its own pin bus. Absence from our bus
+  // cannot prove termination of a root-wide recovery writer.
+  const samePidTokenLive = (token) => base.startsWith(RECOVERY_PREFIX)
+    ? token !== terminatedOwner
+    : (token.startsWith("w")
     ? isActiveLinklessWrite(token)
     : isActiveSameProcessOwner(token));
   const deadMarkers = [];
+  let liveRecoveryIntent = false;
   for (const name of names) {
     if (name.startsWith(wxiPrefix)) {
       const markerPath = join(dir, name);
@@ -1667,6 +2063,34 @@ export function inspectLinklessMarkers(dir, file, alive = processAlive) {
       }
     } else if (name.startsWith(prefix)) {
       const markerPath = join(dir, name);
+      if (base.startsWith(RECOVERY_PREFIX)) {
+        const intent = parseRecoveryIntent(name);
+        const marker = intent && readClaim(markerPath);
+        if (!marker || (marker.text !== "" && marker.text !== TERMINATED_INTENT))
+          return { state: "live", deadMarkers: [] };
+        const { pid, token, id, bus } = intent;
+        if (pid === process.pid) {
+          // The parent may know the worker exited without tracking its bus.
+          // Only the publishing bus can infer completion from a missing slot.
+          if (token === terminatedOwner || marker.text === TERMINATED_INTENT) {
+            unregisterRecoveryIntent(intent);
+          } else if (bus !== shadowRawPinBusId() || isActiveLinklessWrite(id)) {
+            // Still reconcile terminated siblings regardless of directory order.
+            liveRecoveryIntent = true;
+            continue;
+          }
+        } else {
+          let live = true;
+          try { live = alive(pid) !== false; } catch {}
+          if (live) {
+            liveRecoveryIntent = true;
+            continue;
+          }
+        }
+        deadMarkers.push({ path: markerPath, identity: marker.identity, pid, token,
+          expectedInode: null, expectedBytes: null, expectedSha256: null });
+        continue;
+      }
       const rest = name.slice(prefix.length);
       // Pre-open .wx-* markers (and legacy pre-open digest markers) do not
       // prove destination inode ownership, so expectedInode stays null and
@@ -1695,10 +2119,10 @@ export function inspectLinklessMarkers(dir, file, alive = processAlive) {
       }
     } else if (name === legacyName) {
       const markerPath = join(dir, name);
-      const parsed = readStrictProcessToken(markerPath);
-      if (!parsed) return { state: "live", deadMarkers: [] };
+      const parsed = readClaim(markerPath);
+      if (!parsed?.pid) return { state: "live", deadMarkers: [] };
       if (parsed.pid === process.pid) {
-        if (isActiveSameProcessOwner(parsed.token)) return { state: "live", deadMarkers: [] };
+        if (samePidTokenLive(parsed.token)) return { state: "live", deadMarkers: [] };
       } else {
         let isAlive = true;
         try { isAlive = alive(parsed.pid) !== false; } catch { isAlive = true; }
@@ -1712,6 +2136,7 @@ export function inspectLinklessMarkers(dir, file, alive = processAlive) {
       }
     }
   }
+  if (liveRecoveryIntent) return { state: "live", deadMarkers: [] };
   return { state: deadMarkers.length > 0 ? "dead" : "none", deadMarkers };
 }
 
@@ -1731,136 +2156,257 @@ export function clearLinklessMarker(marker, expectedIdentity = "") {
   releaseLockedFile(marker);
 }
 
-function isReleasedClaimFile(claim) {
+// Read the bytes and derive the successor key from ONE opened inode. An
+// unsuccessful read must never be interpreted as an empty or released file.
+function readClaim(path, update) {
+  let fd;
   try {
-    return readFileSync(claim, "utf8").startsWith("released\n");
+    const before = lstatSync(path, { bigint: true });
+    if (!before.isFile() || before.nlink !== 1n || !accessIdentity(before)) return;
+    const mode = update ? fsConstants.O_RDWR : fsConstants.O_RDONLY;
+    fd = openSync(path, mode | (fsConstants.O_NOFOLLOW || 0) | (fsConstants.O_NONBLOCK || 0));
+    const st = fstatSync(fd, { bigint: true });
+    const identity = accessIdentity(st);
+    if (!st.isFile() || st.nlink !== 1n || identity !== accessIdentity(before) || st.size > 96n) return;
+    const buffer = Buffer.alloc(97);
+    const count = readSync(fd, buffer, 0, buffer.length, 0);
+    const after = lstatSync(path, { bigint: true });
+    if (BigInt(count) !== st.size || !after.isFile() || after.nlink !== 1n ||
+        accessIdentity(after) !== identity || after.size !== st.size || after.ctimeNs !== st.ctimeNs) return;
+    const text = buffer.toString("utf8", 0, count);
+    const record = { path, identity, next: st.dev + "-" + st.ino, text, ...parseProcessToken(text) };
+    const result = update ? update(record, fd) : record;
+    const handle = fd;
+    fd = undefined;
+    closeSync(handle);
+    return result;
   } catch {
-    return false;
+    return;
+  } finally {
+    if (fd !== undefined) { try { closeSync(fd); } catch {} }
   }
+}
+
+function sameClaim(record) {
+  const current = readClaim(record.path);
+  return current?.identity === record.identity && current.text === record.text;
+}
+
+const RECOVERY_PREFIX = ".spine-rotation.claim-";
+
+// Legacy intents have only an eight-hex-digit nonce. New intents identify the
+// exact publication on the shared bus, independently of the long-lived owner.
+function parseRecoveryIntent(name) {
+  const match = /^(\.spine-rotation\.claim-(?:rotation|\d+-\d+))\.wx-([1-9]\d*)-([0-9a-f]{48})-(.+)$/.exec(name);
+  if (!match) return;
+  const [, claim, pidText, token, id] = match;
+  const pid = Number(pidText);
+  if (!Number.isSafeInteger(pid) || pid > 0x7fffffff) return;
+  if (/^[0-9a-f]{8}$/.test(id)) return { claim, pid, token };
+  const bus = /^([0-9a-f]{16})-[0-9a-f]{32}$/.exec(id)?.[1];
+  if (bus) return { claim, pid, token, id, bus };
+}
+
+// For rotation use O_EXCL even on hardlink-capable volumes. This avoids a
+// crash window with nlink=2 and makes the exact worker token visible BEFORE
+// the first instant at which a peer could observe an empty destination.
+function publishRecoveryClaim(path, access) {
+  ensureShadowDir(dirname(path), access);
+  // A caller-supplied private bus may still have a zero (unassigned) ID.
+  if (Atomics.load(shadowRawPinBus, 1) === 0n)
+    Atomics.compareExchange(shadowRawPinBus, 1, 0n, randomBytes(8).readBigInt64BE(0) || 1n);
+  const intentId = `${shadowRawPinBusId()}-${randomBytes(16).toString("hex")}`;
+  if (!registerActiveLinklessWrite(intentId, rotationOwner))
+    throw coordinationError(new Error("shadow active linkless write table is saturated"));
+  let intent, fd, identity;
+  let needsIntent = false;
+  try {
+    intent = createPerWriterWxMarker(path, access, rotationOwner, intentId);
+    fd = openSync(path, "wx", 0o600);
+    needsIntent = true;
+    identity = shadowFileIdentity(path, fd);
+    if (!identity) throw coordinationError(new Error("unverified rotation claim"));
+    tightenCreatedShadow(path, fd, access);
+    writeFileSync(fd, process.pid + ":" + rotationOwner + "\n");
+    fsyncSync(fd);
+    needsIntent = false;
+    return identity;
+  } catch (error) {
+    if (identity && shadowFileIdentity(path, fd) === identity) {
+      // Close our Windows handle before unlinking, then guard against replacement.
+      let closed = false;
+      try { closeSync(fd); closed = true; } catch {} finally { fd = undefined; }
+      if (closed && shadowFileIdentity(path) === identity) {
+        try {
+          unlinkSync(path);
+          needsIntent = false;
+        } catch {}
+      }
+    }
+    throw error;
+  } finally {
+    if (fd !== undefined) { try { closeSync(fd); } catch {} }
+    // A failed identity check can leave an empty claim. Its intent is the
+    // only evidence that lets a successor recover it after the writer exits.
+    if (intent && (!needsIntent || pathDefinitelyAbsent(path, { strict: true }))) {
+      clearLinklessMarker(intent.path, intent.identity);
+    }
+    unregisterActiveLinklessWrite(intentId);
+  }
+}
+
+const TERMINATED_INTENT = "terminated\n";
+
+function unregisterRecoveryIntent({ bus, id }) {
+  if (bus === shadowRawPinBusId()) unregisterActiveLinklessWrite(id);
+}
+
+// A live contender may still lose open("wx") and remove its own intent.
+// Preserve proof of termination until the partial claim has been retired.
+function settleWorkerRecoveryIntents(root, owner) {
+  if (!/^[0-9a-f]{48}$/.test(owner)) return false;
+  let names;
+  try { names = readdirSync(root); } catch { return false; }
+  let settled = false;
+  for (const name of names) {
+    const intent = parseRecoveryIntent(name);
+    if (intent?.pid !== process.pid || intent.token !== owner) continue;
+    const claimPath = join(root, intent.claim);
+    const result = readClaim(join(root, name), ({ path, identity, text }, fd) => {
+      if (text !== "" && text !== TERMINATED_INTENT) return;
+      const claim = readClaim(claimPath);
+      if (shadowFileIdentity(path, fd) !== identity) return;
+      // Inspection can stop at a live peer, or skip an absent claim entirely.
+      unregisterRecoveryIntent(intent);
+      if (claim ? !claim.pid && !claim.text.startsWith(RELEASED) : !pathDefinitelyAbsent(claimPath, { strict: true })) {
+        if (!text && writeSync(fd, TERMINATED_INTENT, 0, "utf8") === TERMINATED_INTENT.length) {
+          settled = true;
+          fsyncSync(fd);
+        }
+        return;
+      }
+      return { unlink: true, path, identity };
+    });
+    // readClaim has closed its update handle. Only remove the inspected inode.
+    if (!result?.unlink || shadowFileIdentity(result.path) !== result.identity) continue;
+    try { unlinkSync(result.path); } catch (error) {
+      if (error?.code !== "ENOENT") continue;
+    }
+    releaseLockedFile(result.path);
+    settled = true;
+  }
+  return settled;
+}
+
+// The complete prefix commits the release. An interruption before truncation
+// can leave the old holder's suffix on the same, still-linked inode.
+const RELEASED = "released\n";
+
+// Tombstone in place. Once a successor may exist, unlinking its ancestor
+// would disconnect that entire branch and admit another live holder.
+function retireClaim(record) {
+  return readClaim(record.path, (current, fd) => {
+    if (current.identity !== record.identity || current.text !== record.text) return false;
+    if (writeSync(fd, RELEASED, 0, "utf8") !== RELEASED.length) return false;
+    ftruncateSync(fd, RELEASED.length);
+    try { fsyncSync(fd); } catch {}
+    return true;
+  }) === true;
+}
+
+function retireWorkerClaim(root, owner) {
+  if (!/^[0-9a-f]{48}$/.test(owner)) return false;
+  const seen = new Set();
+  for (let key = "rotation"; !seen.has(key);) {
+    seen.add(key);
+    const claim = readClaim(join(root, RECOVERY_PREFIX + key));
+    if (!claim) return false;
+    if (claim.pid === process.pid && claim.token === owner) return retireClaim(claim);
+    if (!claim.pid && !claim.text.startsWith(RELEASED)) {
+      // A worker can also be killed inside open("wx") / write. Require
+      // its unique intent, a matching prefix and no other possible writer.
+      const markers = inspectLinklessMarkers(root, claim.path, processAlive, owner);
+      if (markers.state !== "dead") return false;
+      if (markers.deadMarkers.some(m => m.pid === process.pid && m.token === owner) &&
+          (process.pid + ":" + owner + "\n").startsWith(claim.text)) return retireClaim(claim);
+    }
+    key = claim.next;
+  }
+  return false;
 }
 
 export function acquireExclusiveClaimChain(dir, initialKey, access, root, { releasable = false } = {}) {
-  let claimKey = initialKey;
-  for (let hop = 0; hop < 64; hop += 1) {
-    const claim = join(dir, `.owner-claim-${claimKey}`);
-    let publishedIdentity = "";
-    try {
-      // Write strict "<pid>:<48-hex-token>\n" and guard linkless open("wx")
-      // with an atomic per-writer .wx-<pid>-<token> filename so a SIGKILL
-      // mid-claim-write never permanently strands takeover.
-      writeShadowFile(claim, `${process.pid}:${rotationOwner}\n`, access, {
-        exclusive: true,
-        trackLinklessMarker: true,
-        root,
-        canRollbackPostPublish: ({ linkless } = {}) => releasable || linkless === true,
-        onPublishedIdentity: (identity) => { publishedIdentity = identity; },
-      });
-      const id = publishedIdentity || shadowFileIdentity(claim);
-      if (releasable && id) inFlightReleasableClaims.add(id);
-      return { won: true, releasable, path: claim, identity: id };
-    } catch (error) {
-      if (releasable && publishedIdentity) {
-        try {
-          if (shadowFileIdentity(claim) === publishedIdentity) unlinkSync(claim);
-        } catch {}
-        releaseLockedFile(claim);
-      }
-      if (error?.code !== "EEXIST") throw error;
-      let claimInfo;
-      let claimIdentity = "";
+  const recovery = initialKey === "rotation";
+  const prefix = recovery ? RECOVERY_PREFIX : ".owner-claim-";
+  const busy = { won: false, releasable: false, path: "", identity: "" };
+  const ancestors = new Map();
+  // Retired inodes stay linked and hence cannot be reallocated. Walk the
+  // finite on-disk chain, detecting cycles instead of expiring after N crashes.
+  for (let key = initialKey; !ancestors.has(key);) {
+    const path = join(dir, prefix + key);
+    const current = readClaim(path);
+    if (!current) {
+      if (!pathDefinitelyAbsent(path) || ![...ancestors.values()].every(sameClaim)) return busy;
+      let identity;
       try {
-        claimInfo = lstatSync(claim, { bigint: true });
-        claimIdentity = claimInfo?.isFile() ? accessIdentity(claimInfo) : "";
-      } catch {
-        return { won: false, releasable: false, path: "", identity: "" };
-      }
-      if (!claimInfo?.isFile() || !claimIdentity) return { won: false, releasable: false, path: "", identity: "" };
-      const nextKey = `${claimInfo.dev}-${claimInfo.ino}`;
-      const parsed = readStrictProcessToken(claim);
-      if (!parsed) {
-        // An explicitly released claim ("released\n", written when release-time
-        // unlink failed transiently) lets any peer or module chain immediately
-        // without waiting for the original owner process to exit.
-        if (isReleasedClaimFile(claim) && shadowFileIdentity(claim) === claimIdentity) {
-          if (nextKey === claimKey) return { won: false, releasable: false, path: "", identity: "" };
-          claimKey = nextKey;
-          continue;
+        if (recovery) {
+          identity = publishRecoveryClaim(path, access);
+        } else {
+          writeShadowFile(path, process.pid + ":" + rotationOwner + "\n", access, {
+            exclusive: true, trackLinklessMarker: true, root,
+            canRollbackPostPublish: ({ linkless } = {}) => releasable || linkless === true,
+            onPublishedIdentity: id => { identity = id; },
+          });
         }
-        // Check whether a linkless claimant died mid-write of this claim inode.
-        const markers = inspectLinklessMarkers(dir, claim);
-        if (markers.state !== "dead") return { won: false, releasable: false, path: "", identity: "" };
-        if (shadowFileIdentity(claim) !== claimIdentity || readStrictProcessToken(claim) !== null) {
-          return { won: false, releasable: false, path: "", identity: "" };
+        const published = readClaim(path);
+        if (!identity || published?.identity !== identity || published.pid !== process.pid ||
+            published.token !== rotationOwner || ![...ancestors.values()].every(sameClaim)) {
+          if (identity && shadowFileIdentity(path) === identity) unlinkSync(path);
+          return busy;
         }
-        if (nextKey === claimKey) return { won: false, releasable: false, path: "", identity: "" };
-        claimKey = nextKey;
-        continue;
-      }
-      if (parsed.pid === process.pid && parsed.token === rotationOwner) {
-        // Confirm no successor already chained past this claim before reusing it.
-        let deeperAbsent = false;
-        try {
-          lstatSync(join(dir, `.owner-claim-${nextKey}`));
-        } catch (deeperErr) {
-          if (deeperErr?.code === "ENOENT" || deeperErr?.code === "ENOTDIR") deeperAbsent = true;
-          else return { won: false, releasable: false, path: "", identity: "" };
+        if (releasable) inFlightReleasableClaims.add(identity);
+        return { won: true, releasable, path, identity };
+      } catch (error) {
+        if (releasable && identity) {
+          try { if (shadowFileIdentity(path) === identity) unlinkSync(path); } catch {}
+          releaseLockedFile(path);
         }
-        if (deeperAbsent) {
-          // If a prior releasable call failed to unlink this claim (not currently
-          // in-flight on this call stack), take ownership so THIS call's finally
-          // retries unlinking it instead of stranding it for process lifetime.
-          const takeRelease = releasable && !inFlightReleasableClaims.has(claimIdentity);
-          if (takeRelease) inFlightReleasableClaims.add(claimIdentity);
-          return { won: true, releasable: takeRelease, path: claim, identity: claimIdentity };
-        }
-        if (nextKey === claimKey) return { won: false, releasable: false, path: "", identity: "" };
-        claimKey = nextKey;
-        continue;
+        if (error?.code === "EEXIST") return busy;
+        throw error;
       }
-      // A claim matching our PID with a different token may belong to a LIVE
-      // sibling worker thread / host module (refuse) or a retired worker / dead
-      // PID-reuse ancestor (chain to nextKey so any live successor holding a
-      // deeper claim is respected without racing).
-      if (parsed.pid === process.pid) {
-        if (isActiveSameProcessOwner(parsed.token)) return { won: false, releasable: false, path: "", identity: "" };
-      } else {
-        let alive = true;
-        try { alive = processAlive(parsed.pid) !== false; } catch { alive = true; }
-        if (alive) return { won: false, releasable: false, path: "", identity: "" };
-      }
-      if (nextKey === claimKey) return { won: false, releasable: false, path: "", identity: "" };
-      claimKey = nextKey;
     }
+    const { pid, token, next, identity } = current;
+    if (!pid) {
+      if (!current.text.startsWith(RELEASED)) {
+        const markers = inspectLinklessMarkers(dir, path);
+        if (markers.state !== "dead") return busy;
+        // A dead intent can explain an interrupted write, not arbitrary bytes.
+        if (recovery && !markers.deadMarkers.some(m => (m.pid + ":" + m.token + "\n").startsWith(current.text)))
+          return busy;
+      }
+    } else if (pid === process.pid && token === rotationOwner) {
+      if (pathDefinitelyAbsent(join(dir, prefix + next))) {
+        if (recovery && inFlightReleasableClaims.has(identity)) return busy;
+        if (!sameClaim(current) || ![...ancestors.values()].every(sameClaim)) return busy;
+        const takeRelease = releasable && !inFlightReleasableClaims.has(identity);
+        if (takeRelease) inFlightReleasableClaims.add(identity);
+        return { won: true, releasable: takeRelease, path, identity };
+      }
+    } else if (pid === process.pid ? recovery || isActiveSameProcessOwner(token) : processAlive(pid)) {
+      return busy;
+    }
+    ancestors.set(key, current);
+    key = next;
   }
-  return { won: false, releasable: false, path: "", identity: "" };
+  return busy;
 }
 
 export function releaseExclusiveClaim(claim) {
-  if (!claim?.won || !claim.releasable || !claim.path || !claim.identity) return;
-  inFlightReleasableClaims.delete(claim.identity);
-  try {
-    if (shadowFileIdentity(claim.path) !== claim.identity) return;
-    unlinkSync(claim.path);
-    releaseLockedFile(claim.path);
-    return;
-  } catch {}
-  // Unlink failed transiently: tombstone the exact verified inode with
-  // "released\n" so any peer (different module or different process) chains
-  // past it immediately without waiting for our process to exit. NEVER unlink
-  // a tombstoned claim later: a peer may already hold its successor link, and
-  // deleting the predecessor would orphan that live successor.
-  let fd = null;
-  try {
-    const flags = fsConstants.O_RDWR | (fsConstants.O_NOFOLLOW || 0);
-    fd = openSync(claim.path, flags);
-    if (shadowDescriptorIdentity(fd) === claim.identity) {
-      writeSync(fd, "released\n", 0, "utf8");
-      ftruncateSync(fd, 9);
-      try { fsyncSync(fd); } catch {}
-    }
-  } catch {} finally {
-    if (fd !== null) { try { closeSync(fd); } catch {} }
-  }
+  if (!claim?.won || !claim.releasable || !claim.path || !claim.identity ||
+      !inFlightReleasableClaims.delete(claim.identity)) return;
+  const current = readClaim(claim.path);
+  if (current?.identity !== claim.identity || current.pid !== process.pid || current.token !== rotationOwner) return;
+  try { unlinkSync(claim.path); } catch { retireClaim(current); }
   releaseLockedFile(claim.path);
 }
 
@@ -1885,7 +2431,32 @@ function claimAbsentSessionOwner(dir, owner, access, root) {
   writeShadowOwner(dir, access, root);
 }
 
+// Shared writers may commit without replacing a live "owner". Register
+// before publication, using one immutable name per process. Stale names
+// are harmless: reclamation requires positive death of every participant.
+const PARTICIPANT = ".spine-participant-";
+
+export function registerShadowParticipant(dir, pid = process.pid) {
+  const path = join(dir, PARTICIPANT + pid);
+  touchExclusive(path);
+  if (!shadowFileIdentity(path)) throw coordinationError(new Error("invalid shadow participant"));
+}
+
+function participantLive(dir, alive) {
+  try {
+    for (const name of readdirSync(dir)) {
+      if (!name.startsWith(PARTICIPANT)) continue;
+      const suffix = name.slice(PARTICIPANT.length);
+      const pid = Number(suffix);
+      if (!/^[1-9]\d*$/.test(suffix) || pid > 0x7fffffff || !shadowFileIdentity(join(dir, name)) ||
+          pid === process.pid || alive(pid) !== false || (alive !== processAlive && processAlive(pid))) return true;
+    }
+    return false;
+  } catch { return true; }
+}
+
 export function claimSharedSessionOwner(dir, access = {}, root = shadowRootForDir(dir)) {
+  registerShadowParticipant(dir);
   const owner = join(dir, "owner");
   if (!existsSync(owner)) {
     claimAbsentSessionOwner(dir, owner, access, root);
@@ -1922,6 +2493,7 @@ export function claimSharedSessionOwner(dir, access = {}, root = shadowRootForDi
 
 function sessionDirLive(dir, alive = processAlive) {
   const owner = ownerPid(dir);
+  if (participantLive(dir, alive)) return true;
   if (owner === null) return true;
   if (!(owner > 0)) return false;
   try {
@@ -2658,16 +3230,15 @@ function sweepSessionPendingDirLocked(dirPath, alive, sharedOverlap, recoveredOw
   }
 }
 
-function sweepOrphanPendingSidecarsLocked(root, sessionPath, currentKey, alive, sharedOverlap, recoveredOwner, protect) {
-  sweepSessionPendingDirLocked(sessionPath, alive, sharedOverlap, recoveredOwner, protect, false);
+function sweepOrphanPendingSidecarsLocked(pendingDirs, sessionPath, alive, sharedOverlap, recoveredOwner, protect) {
+  if (pendingDirs.has(sessionPath)) {
+    sweepSessionPendingDirLocked(sessionPath, alive, sharedOverlap, recoveredOwner, protect, false);
+  }
   // Under a non-exclusive shared/recovered lock, never sweep sibling session
   // directories where a sibling could concurrently revive.
   if (sharedOverlap) return;
-  let entries = [];
-  try { entries = readdirSync(root, { withFileTypes: true }); } catch { return; }
-  for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name === currentKey) continue;
-    const siblingPath = join(root, entry.name);
+  for (const siblingPath of pendingDirs) {
+    if (siblingPath === sessionPath) continue;
     const owner = ownerPid(siblingPath);
     if (!(owner > 0)) continue;
     let live = true;
@@ -2739,7 +3310,24 @@ export const MAINTENANCE_NAME = "spine-maintenance.jsonl";
 const CUTS_LOG_MAX_BYTES = 1024 * 1024;
 const MAINTENANCE_LOG_MAX_BYTES = 256 * 1024;
 
+// Independent of shadow capacity and the decisions ledger. Bound both the
+// on-disk log and the in-process throttle, and never log the decision payload.
+function decisionBlocked(root, now, incomingBytes, { used, cap, oversize = false, failed, reason }) {
+  const last = decisionBlockedAt.get(root);
+  if (last !== undefined && now >= last && now - last < 60000) return false;
+  if (appendMaintenanceStatus(root, {
+    event: "decision-write-blocked",
+    reason: reason ?? (oversize ? "oversize" : failed ? "rotation-failed" : "capacity"),
+    used, incomingBytes, cap, sharedOverlap: rotationScope ? !rotationScope.guard.owned : null, oversize,
+  })) {
+    if (decisionBlockedAt.size >= 256) decisionBlockedAt.delete(decisionBlockedAt.keys().next().value);
+    decisionBlockedAt.set(root, now);
+  }
+  return false;
+}
+
 export function appendDecision(dir, record = {}, { protectPaths = [], rotationIO = {} } = {}) {
+  let incomingBytes, entered = false;
   try {
     if (!existsSync(dir)) return false;
     const body = `${JSON.stringify({
@@ -2747,14 +3335,15 @@ export function appendDecision(dir, record = {}, { protectPaths = [], rotationIO
       ts: new Date().toISOString(),
       ...record,
     })}\n`;
+    incomingBytes = Buffer.byteLength(body, "utf8");
     const file = join(dir, DECISIONS_NAME);
     return withShadowRoot(dir, () => {
+      entered = true;
       const path = scopedFile(file, rotationScope.root);
       if (!path) throw coordinationError(new Error("shadow decision outside root scope"));
       const rotationKey = rotationScope.root;
       const now = Date.now();
       const lastRotation = decisionRotationAt.get(rotationKey) || 0;
-      const incomingBytes = Buffer.byteLength(body, "utf8");
       const cap = shadowMaxBytes();
       let knownUsage = decisionUsageBytes.get(rotationKey);
       let rootMtime = null;
@@ -2768,18 +3357,19 @@ export function appendDecision(dir, record = {}, { protectPaths = [], rotationIO
         const rotation = rotateShadowLocked({
           ...rotationIO,
           incomingBytes,
+          allowOversize: false,
           protectPath: path,
           protectPaths,
           sessionKey: record.sid || record.sessionId || "default",
           cap,
         });
-        if (!rotation.ok || rotation.oversize) return false;
+        if (!rotation.ok || rotation.oversize) return decisionBlocked(rotationKey, now, incomingBytes, rotation);
         decisionRotationAt.set(rotationKey, now);
         knownUsage = rotation.used;
         decisionUsageBytes.set(rotationKey, knownUsage);
         try { decisionUsageMtime.set(rotationKey, statSync(rotationKey).mtimeMs); } catch {}
       } else if (Number.isSafeInteger(knownUsage) && knownUsage + incomingBytes > cap) {
-        return false;
+        return decisionBlocked(rotationKey, now, incomingBytes, { used: knownUsage, cap, oversize: incomingBytes > cap });
       }
       if (existsSync(path)) {
         const beforeOpen = lstatSync(path, { bigint: true });
@@ -2815,9 +3405,16 @@ export function appendDecision(dir, record = {}, { protectPaths = [], rotationIO
         decisionUsageBytes.set(rotationKey, (knownUsage ?? 0) + incomingBytes);
         if (rootMtime !== null) decisionUsageMtime.set(rotationKey, rootMtime);
       }
+      decisionBlockedAt.delete(rotationKey);
       return true;
     });
-  } catch {
+  } catch (error) {
+    if (!entered && error?.code === "ESHADOWBUSY" && incomingBytes) {
+      const cap = shadowMaxBytes();
+      return decisionBlocked(dir, Date.now(), incomingBytes, {
+        reason: "rotation-busy", used: null, cap, oversize: incomingBytes > cap,
+      });
+    }
     return false;
   }
 }
@@ -2843,6 +3440,71 @@ export function drainRewrite(notes) {
   if (!cuts.length) return 0;
   const later = cuts.slice(1).reduce((sum, note) => sum + (note.saved || 0), 0);
   return Math.max(0, (cuts[0].afterPrefix || 0) - later);
+}
+
+// Only the first cut records the estimated rewrite for the entire drain.
+// Compare it to the whole batch, not just the first cut’s savings.
+export function reviewCutBatches(dir) {
+  const empty = () => ({ batches: 0, cuts: 0, savedTokens: 0, rewriteTokens: 0, rewriteHeavy: 0 });
+  const report = { "mid-turn": empty(), "turn-end": empty(), unknown: empty(), skippedRows: 0 };
+  const file = join(dir, CUTS_NAME);
+  let before;
+  try {
+    before = lstatSync(file, { bigint: true });
+  } catch (error) {
+    if (error.code === "ENOENT") return report;
+    throw error;
+  }
+  verifyLogFile(file, before);
+  const fd = openSync(file, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0));
+  let text, partial;
+  try {
+    const stat = fstatSync(fd, { bigint: true });
+    verifyLogFile(file, stat);
+    const size = Number(stat.size);
+    if (!Number.isSafeInteger(size)) throw Error("Invalid cut log size");
+    const last = Buffer.alloc(1);
+    partial = size > 0 && (readSync(fd, last, 0, 1, size - 1) !== 1 || last[0] !== 10);
+    text = logSuffix(fd, size, CUTS_LOG_MAX_BYTES).toString("utf8");
+    verifyLogFile(file, stat);
+  } finally {
+    closeSync(fd);
+  }
+
+  let batch;
+  const finish = () => {
+    if (!batch) return;
+    const group = report[batch.trigger];
+    group.batches++;
+    group.cuts += batch.count;
+    group.savedTokens += batch.saved;
+    group.rewriteTokens += batch.rewrite;
+    if (batch.rewrite > batch.saved) group.rewriteHeavy++;
+    batch = undefined;
+  };
+  for (const line of text.split("\n")) {
+    if (!line) continue;
+    let row;
+    try { row = JSON.parse(line); } catch {}
+    if (row?.pass === 0) finish();
+    const trigger = row?.trigger === "mid-turn" || row?.trigger === "turn-end" ? row.trigger : "unknown";
+    if (row?.v !== 1 || row.kind !== "cut" || typeof row.sid !== "string" ||
+        !Number.isSafeInteger(row.saved) || row.saved <= 0 ||
+        !Number.isSafeInteger(row.rewriteCharged) || row.rewriteCharged < 0 ||
+        (row.pass !== 0 && (!batch || row.pass !== batch.count || row.sid !== batch.sid ||
+          trigger !== batch.trigger || row.rewriteCharged !== 0))) {
+      report.skippedRows += (batch?.count ?? 0) + 1;
+      batch = undefined;
+      continue;
+    }
+    batch ??= { trigger, sid: row.sid, count: 0, saved: 0, rewrite: row.rewriteCharged };
+    batch.count++;
+    batch.saved += row.saved;
+  }
+  // A torn tail may be the next pass of the pending batch. Do not guess.
+  if (partial) report.skippedRows += (batch?.count ?? 0) + 1;
+  else finish();
+  return report;
 }
 
 function acquireStatsLock(lock) {
@@ -3024,6 +3686,40 @@ function appendBoundedLog(file, body, maxBytes) {
     closeSync(fd);
   }
   replaceLog(file, observed, retained, incoming);
+}
+
+const USAGE_FILE = "spine-cut-usage.jsonl";
+
+export function appendCutUsage(dir, batch) {
+  try {
+    if (!existsSync(dir)) return;
+    const root = ensureShadowDirIdentity(dir);
+    withCutStatsLock(dir, () => {
+      if (root && directoryIdentity(dir) === root)
+        appendBoundedLog(join(dir, USAGE_FILE), JSON.stringify(batch) + "\n", CUTS_LOG_MAX_BYTES);
+    });
+  } catch { /* Best effort; a metrics failure must never stop a turn. */ }
+}
+
+export function readCutUsage(dir) {
+  const file = join(dir, USAGE_FILE);
+  let before;
+  try { before = lstatSync(file, { bigint: true }); } catch (error) {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  }
+  verifyLogFile(file, before);
+  const fd = openSync(file, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0));
+  try {
+    verifyLogFile(file, fstatSync(fd, { bigint: true }));
+    const size = Number(before.size);
+    if (!Number.isSafeInteger(size)) throw Error("Invalid usage log size");
+    const bytes = logSuffix(fd, size, CUTS_LOG_MAX_BYTES);
+    verifyLogFile(file, before);
+    return bytes.length ? bytes.toString("utf8").slice(0, -1).split("\n") : [];
+  } finally {
+    closeSync(fd);
+  }
 }
 
 export function appendMaintenanceStatus(dir, record) {
@@ -3224,6 +3920,134 @@ function verifyPosixShadowMode(mode, expected, kind) {
   }
 }
 
+export function isWindowsAmsiCrash(error) {
+  if (!error || typeof error !== "object") return false;
+  const status = Number(error.status);
+  if (status === -1073741819 || status === 3221225477 || status === 0xc0000005) return true;
+  const detail = [error.message, error.stderr, error.stdout]
+    .map((value) => (Buffer.isBuffer(value) ? value.toString("utf8") : typeof value === "string" ? value : ""))
+    .join("\n");
+  return /AmsiScanBuffer|AmsiUtils|hramsi|AccessViolationException/i.test(detail);
+}
+
+function decodeWindowsSddl(buffer) {
+  if (!Buffer.isBuffer(buffer)) return String(buffer ?? "");
+  if (buffer.length >= 2 && buffer[0] === 0xff && buffer[1] === 0xfe) {
+    return buffer.subarray(2).toString("utf16le");
+  }
+  if (buffer.includes(0)) return buffer.toString("utf16le");
+  return buffer.toString("utf8");
+}
+
+function normalizeSddlSid(trustee) {
+  if (trustee === "SY") return "S-1-5-18";
+  if (trustee === "BA") return "S-1-5-32-544";
+  return trustee;
+}
+
+export function verifyWindowsSddlDacl(sddlText, userSid, kind) {
+  const plan = shadowAccessPlan("win32", userSid, kind);
+  const lines = String(sddlText ?? "")
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const daclLine = lines.find((line) => /(?:^|[^A-Za-z])D:/.test(line));
+  if (!daclLine) return { ok: false, reason: "missing DACL" };
+  const start = daclLine.indexOf("D:");
+  const afterD = daclLine.slice(start + 2);
+  const saclIdx = afterD.indexOf("S:");
+  const daclSection = (saclIdx >= 0 ? afterD.slice(0, saclIdx) : afterD).trim();
+  const firstParen = daclSection.indexOf("(");
+  if (firstParen < 0) return { ok: false, reason: "empty DACL" };
+  const daclFlags = daclSection.slice(0, firstParen);
+  if (!daclFlags.includes("P")) return { ok: false, reason: "unprotected DACL" };
+  const acesText = daclSection.slice(firstParen);
+  const expected = new Set(plan.allow);
+  let offset = 0;
+  const acePattern = /\(([^()]*)\)/y;
+  let count = 0;
+  while (offset < acesText.length) {
+    acePattern.lastIndex = offset;
+    const match = acePattern.exec(acesText);
+    if (!match) return { ok: false, reason: "malformed ACE" };
+    offset = acePattern.lastIndex;
+    count += 1;
+    const parts = match[1].split(";");
+    if (parts.length !== 6) return { ok: false, reason: "invalid ACE fields" };
+    const [type, flags, rights, objGuid, inheritObjGuid, rawTrustee] = parts;
+    const trustee = normalizeSddlSid(rawTrustee);
+    if (type !== "A") return { ok: false, reason: "non-allow ACE" };
+    if (objGuid || inheritObjGuid) return { ok: false, reason: "unexpected ACE GUID" };
+    if (!/^(?:FA|0x0*1f01ff)$/i.test(rights)) return { ok: false, reason: "unexpected rights" };
+    const flagTokens = flags.match(/.{2}/g) || [];
+    if (flagTokens.join("") !== flags) return { ok: false, reason: "invalid ACE flags" };
+    if (flagTokens.includes("ID")) return { ok: false, reason: "inherited ACE present" };
+    if (kind === "dir") {
+      if ([...flagTokens].sort().join("") !== "CIOI") return { ok: false, reason: "unexpected dir inheritance flags" };
+    } else if (flagTokens.length !== 0) {
+      return { ok: false, reason: "unexpected file inheritance flags" };
+    }
+    if (!expected.delete(trustee)) return { ok: false, reason: "unexpected trustee" };
+  }
+  if (expected.size !== 0 || count !== plan.allow.length) return { ok: false, reason: "missing ACE" };
+  return { ok: true };
+}
+
+function runWindowsIcaclsAcl({ canonical, kind, sid, env, execFile }) {
+  const icaclsPath = win32Tool("icacls.exe", env);
+  const plan = shadowAccessPlan("win32", sid, kind);
+  const grantSuffix = kind === "dir" ? ":(OI)(CI)F" : ":F";
+  const opts = { env, encoding: "utf8", stdio: "pipe", windowsHide: true, timeout: 15000, maxBuffer: 65536 };
+  const saveAndVerify = () => {
+    const verifyFile = join(tmpdir(), `dsh-shadow-acl-verify-${randomBytes(8).toString("hex")}.sddl`);
+    try {
+      execFile(icaclsPath, [canonical, "/save", verifyFile], opts);
+      const sddl = decodeWindowsSddl(readFileSync(verifyFile));
+      const verdict = verifyWindowsSddlDacl(sddl, sid, kind);
+      if (verdict.ok || !sddl.includes(";;;LA)") || !/^S-1-5-21-\d+-\d+-\d+-500$/.test(sid)) return verdict;
+
+      // icacls can serialize the local Administrator as LA. A domain account
+      // can have the same RID, so never infer identity from the suffix alone.
+      const expanded = verifyWindowsSddlDacl(sddl.replace(";;;LA)", `;;;${sid})`), sid, kind);
+      if (!expanded.ok) return verdict;
+      // Compare localized /findsid output on the same target with one known
+      // present (SYSTEM) and one known absent (Everyone) explicit trustee.
+      const find = trustee => execFile(icaclsPath, [canonical, "/findsid", "*" + trustee], opts);
+      const present = find("S-1-5-18"), absent = find("S-1-1-0");
+      if (!present?.trim() || !absent?.trim() || present === absent) return verdict;
+      return find(sid) === present ? expanded : verdict;
+    } finally {
+      try { unlinkSync(verifyFile); } catch {}
+    }
+  };
+  const grantArgs = [canonical, "/inheritance:r"];
+  for (const allowSid of plan.allow) grantArgs.push("/grant:r", `*${allowSid}${grantSuffix}`);
+  execFile(icaclsPath, grantArgs, opts);
+  let verdict = saveAndVerify();
+  if (!verdict.ok) {
+    // Legacy files or directories may retain unrelated explicit ACEs that /grant:r
+    // does not drop. Atomically replace the entire DACL via SDDL /restore, then re-verify.
+    const aceFlags = kind === "dir" ? "OICI" : "";
+    const sddl = "D:P" + plan.allow.map((allowSid) => `(A;${aceFlags};FA;;;${allowSid})`).join("");
+    const restoreFile = join(tmpdir(), `dsh-shadow-acl-restore-${randomBytes(8).toString("hex")}.sddl`);
+    try {
+      const payload = Buffer.concat([
+        Buffer.from([0xff, 0xfe]),
+        Buffer.from(`${basename(canonical)}\r\n${sddl}\r\n`, "utf16le"),
+      ]);
+      writeFileSync(restoreFile, payload, { mode: 0o600, flag: "wx" });
+      execFile(icaclsPath, [dirname(canonical), "/restore", restoreFile], opts);
+    } finally {
+      try { unlinkSync(restoreFile); } catch {}
+    }
+    verdict = saveAndVerify();
+  }
+  if (!verdict.ok) {
+    throw new Error(`spine: shadow icacls DACL verification failed (${verdict.reason})`);
+  }
+}
+
 export function defaultShadowAccessRunner({
   path,
   kind,
@@ -3289,7 +4113,7 @@ export function defaultShadowAccessRunner({
     whoamiPath = win32Tool("whoami.exe", env);
     powershellPath = win32Tool("WindowsPowerShell\\v1.0\\powershell.exe", env);
   } catch (error) {
-    tripFuse();
+    tripFuse(error, "system-root", path, kind);
     throw error;
   }
 
@@ -3306,14 +4130,14 @@ export function defaultShadowAccessRunner({
     } catch (error) {
       error.step = "whoami";
       error.__shadowAclExecFailed = true;
-      tripFuse();
+      tripFuse(error, "whoami", path, kind);
       throw error;
     }
     const match = String(identity ?? "").match(/^"(?:[^"\r\n]|"")*","(S-1-[\d-]+)"\s*$/);
     if (!match || !validWindowsSid(match[1])) {
       const error = new Error("spine: cannot determine current Windows user SID");
       error.step = "whoami";
-      tripFuse();
+      tripFuse(error, "whoami", path, kind);
       throw error;
     }
     sid = match[1];
@@ -3325,26 +4149,54 @@ export function defaultShadowAccessRunner({
     const before = accessEntry(path, kind);
     // Also guard direct runner callers, including legacy files through aliases.
     lockedDirectory(kind === "dir" ? before : accessEntry(dirname(path), "dir"));
+    // Node can create recovery markers beyond MAX_PATH even when the native
+    // ACL tools cannot open their ordinary spelling. Keep identity/cache keys unchanged.
+    const aclPath = before.canonical.length >= 260 ? win32.toNamespacedPath(before.canonical) : before.canonical;
     const childEnv = Object.fromEntries(Object.entries(env).filter(([key]) =>
       !/^DSH_SHADOW_ACL_(PATH|KIND|SID)$/i.test(key)));
     Object.assign(childEnv, {
-      DSH_SHADOW_ACL_PATH: before.canonical,
+      DSH_SHADOW_ACL_PATH: aclPath,
       DSH_SHADOW_ACL_KIND: kind,
       DSH_SHADOW_ACL_SID: sid,
     });
-    let result;
-    try {
-      result = execFile(
-        powershellPath,
-        // Issue #67 reported a build that rejects -EncodedCommand after whoami.
-        ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", WINDOWS_ACL_SCRIPT],
-        { env: childEnv, encoding: "utf8", stdio: "pipe", windowsHide: true, timeout: 15000, maxBuffer: 65536 },
-      );
-    } catch (execError) {
-      execError.__shadowAclExecFailed = true;
-      throw execError;
+    const preferIcacls = windowsAclUseIcacls ||
+      String(env?.SPINE_WINDOWS_ACL_ENGINE ?? "").trim().toLowerCase() === "icacls";
+    if (preferIcacls) {
+      try {
+        runWindowsIcaclsAcl({ canonical: aclPath, kind, sid, env, execFile });
+      } catch (execError) {
+        execError.__shadowAclExecFailed = true;
+        throw execError;
+      }
+    } else {
+      let result;
+      try {
+        result = execFile(
+          powershellPath,
+          // Issue #67 reported a build that rejects -EncodedCommand after whoami.
+          ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", WINDOWS_ACL_SCRIPT],
+          { env: childEnv, encoding: "utf8", stdio: "pipe", windowsHide: true, timeout: 15000, maxBuffer: 65536 },
+        );
+      } catch (execError) {
+        if (isWindowsAmsiCrash(execError)) {
+          // Issue #188: third-party AMSI providers (e.g. Huorong hramsi.dll) can crash
+          // Windows PowerShell 5.1 with AccessViolationException. Switch to native AMSI-free
+          // icacls.exe with full SDDL readback verification instead of tripping the fuse.
+          windowsAclUseIcacls = true;
+          try {
+            runWindowsIcaclsAcl({ canonical: aclPath, kind, sid, env, execFile });
+            result = "DSH_SHADOW_ACL_OK";
+          } catch (fallbackError) {
+            fallbackError.__shadowAclExecFailed = true;
+            throw fallbackError;
+          }
+        } else {
+          execError.__shadowAclExecFailed = true;
+          throw execError;
+        }
+      }
+      if (String(result).trim() !== "DSH_SHADOW_ACL_OK") throw new Error("spine: shadow DACL verification not confirmed");
     }
-    if (String(result).trim() !== "DSH_SHADOW_ACL_OK") throw new Error("spine: shadow DACL verification not confirmed");
     const after = accessEntry(path, kind);
     if (!sameAccessEntry(before, after)) {
       const err = new Error("spine: shadow permission target identity changed");
@@ -3361,7 +4213,9 @@ export function defaultShadowAccessRunner({
     }
   } catch (error) {
     error.step = kind === "file" ? "file" : "dir";
-    if (!isTransientShadowIoError(error) && error?.__shadowSharedFileDisplaced !== true) tripFuse();
+    if (!isTransientShadowIoError(error) && error?.__shadowSharedFileDisplaced !== true) {
+      tripFuse(error, kind === "file" ? "file-acl" : "dir-acl", path, kind);
+    }
     throw error;
   }
 
@@ -3399,7 +4253,9 @@ export function tightenShadow(path, kind = "dir", access = {}) {
       throw new Error("permission runner did not confirm success");
     }
   } catch (cause) {
-    if (windows && !isTransientShadowIoError(cause) && cause?.__shadowSharedFileDisplaced !== true) tripFuse();
+    if (windows && !isTransientShadowIoError(cause) && cause?.__shadowSharedFileDisplaced !== true) {
+      tripFuse(cause, kind === "file" ? "file-acl" : "dir-acl", path, kind);
+    }
     const error = new Error(
       "spine: shadow permission action failed; backup refused",
       { cause },
@@ -3470,7 +4326,7 @@ export function tightenCreatedShadow(file, fd, access = {}, { remember = true, s
     // metadata rename) or transient I/O errors during cache refresh.
     const benignSharedDisplace = skipRunner && !isShadowRootOwned() &&
       String(cause?.message || "").includes("identity changed");
-    if (windows && !benignSharedDisplace && !isTransientShadowIoError(cause)) tripFuse();
+    if (windows && !benignSharedDisplace && !isTransientShadowIoError(cause)) tripFuse(cause, "file-acl", file, "file");
     const error = new Error("spine: shadow permission action failed; backup refused", { cause });
     error.code = "ESHADOWACCESS";
     error.step = cause?.step || "file";
@@ -3505,12 +4361,12 @@ export function discardShadowFiles(files, cause, unlink = unlinkSync) {
   }
 }
 
-function createPerWriterWxMarker(file, access, writeToken) {
+function createPerWriterWxMarker(file, access, writeToken, suffix = randomBytes(4).toString("hex")) {
   // Pre-open live-intent fence: signals an active linkless writer attempting
   // open("wx") so concurrent peers do not treat the file as unmarked. Stamps a
   // per-write token (w<48-hex>) unregistered when the write/capture finishes so
   // a failed marker unlink never wedges same-process retries or rotation.
-  const marker = `${file}.wx-${process.pid}-${writeToken}-${randomBytes(4).toString("hex")}`;
+  const marker = `${file}.wx-${process.pid}-${writeToken}-${suffix}`;
   let wxFd = null;
   let wxCreated = false;
   let wxId = "";
@@ -3729,7 +4585,7 @@ function writeShadowFileLocked(file, body, access, { exclusive, noLinklessFallba
         releaseLockedFile(target);
         if (trackLinklessMarker) {
           const token = `w${randomBytes(24).toString("hex")}`;
-          if (!registerActiveLinklessWrite(token)) {
+          if (!registerActiveLinklessWrite(token, rotationOwner)) {
             throw coordinationError(new Error("shadow active linkless write table is saturated"));
           }
           wxWriteToken = token;
@@ -3912,6 +4768,8 @@ function writeShadowFileLocked(file, body, access, { exclusive, noLinklessFallba
 }
 
 export function writeShadowOwner(dir, access = {}, root, { exclusive = false, noLinklessFallback = false } = {}) {
+  const previous = ownerPid(dir);
+  if (previous > 0 && previous !== process.pid && processAlive(previous)) registerShadowParticipant(dir, previous);
   return writeShadowFile(
     join(dir, "owner"),
     String(process.pid),
@@ -3952,6 +4810,7 @@ export function listPluginShadows(dir, {
   stat = statSync,
   onError,
   includeSessionKey = true,
+  pendingDirs,
 } = {}) {
   let names = [];
   try {
@@ -3962,7 +4821,10 @@ export function listPluginShadows(dir, {
   }
   const files = [];
   for (const name of names) {
-    if (!isPluginShadowName(name)) continue;
+    if (!isPluginShadowName(name)) {
+      if (pendingDirs && PENDING_SIDECAR_NAME_RE.test(name)) pendingDirs.add(dir);
+      continue;
+    }
     const path = resolve(dir, name);
     try {
       const info = stat(path);
@@ -3983,12 +4845,16 @@ function byAge(left, right) {
   return left.mtimeMs - right.mtimeMs || left.name.localeCompare(right.name);
 }
 
-export function listShadowEntries(dir, alive = processAlive, {
+export function listShadowEntries(dir, alive = processAlive, options = {}) {
+  return scanShadowEntries(dir, alive, options);
+}
+
+function scanShadowEntries(dir, alive, {
   readdir = readdirSync,
   stat = statSync,
   onError,
   includeSessionKey = false,
-} = {}) {
+}, pendingDirs) {
   const entries = [];
   let names = [];
   try {
@@ -4016,15 +4882,14 @@ export function listShadowEntries(dir, alive = processAlive, {
       continue;
     }
     if (!entry.isDirectory()) continue;
-    const owner = ownerPid(path);
-    let live = owner === null;
-    if (owner > 0) {
-      try { live = alive(owner) !== false; } catch { live = true; }
-    }
-    for (const file of listPluginShadows(path, { readdir, stat, onError, includeSessionKey })) {
+    const live = alive && sessionDirLive(path, alive);
+    for (const file of listPluginShadows(path, { readdir, stat, onError, includeSessionKey, pendingDirs })) {
       // The directory and its owner define deletion authority. Raw tool output
       // is untrusted data and may itself start with a spine-session marker.
-      entries.push({ ...file, legacy: false, live, sessionKey: entry.name });
+      file.legacy = false;
+      file.live = live;
+      file.sessionKey = entry.name;
+      entries.push(file);
     }
   }
   return entries;
@@ -4046,6 +4911,7 @@ export function saveShadowTransaction({
   shadow,
   file,
   body,
+  reserveBytes = 0,
   required = false,
   protectPaths = [],
   sessionKey = "default",
@@ -4124,7 +4990,9 @@ export function saveShadowTransaction({
       } else {
         claimSharedSessionOwner(dir, access, shadow);
       }
-      const incoming = Buffer.byteLength(body);
+      const incoming = Buffer.byteLength(body) + reserveBytes;
+      if (!Number.isSafeInteger(reserveBytes) || reserveBytes < 0 || (reserveBytes && incoming > cap))
+        throw new Error("spine: invalid shadow reservation");
       const rotation = rotateShadow({
         access,
         ...rotationIO,
@@ -4203,8 +5071,56 @@ function rotationTime(now) {
   }
 }
 
+// The body and the JSON commit record expire together. Keep the age order
+// of the first eligible member; never pull a protected partner into the list.
+function archiveCandidates(files, candidates) {
+  const byPath = new Map(files.filter((f) => HYBRID_NAME.test(f.name)).map((f) => [f.path, f]));
+  const pending = new Set(candidates);
+  const ordered = [];
+  const follows = new Map();
+  for (const f of candidates) {
+    if (!pending.delete(f)) continue;
+    if (byPath.has(f.path)) {
+      const suffix = f.name.endsWith(".json") ? (f.name.startsWith("fold-") ? ".txt" : ".raw") : ".json";
+      const other = byPath.get(f.path.slice(0, f.path.lastIndexOf(".")) + suffix);
+      if (other) {
+        if (!pending.delete(other)) continue;
+        ordered.push(f, other);
+        follows.set(other, f);
+        continue;
+      }
+    }
+    ordered.push(f);
+  }
+  return { ordered, follows };
+}
+
+// A recovered holder is a fence, not evidence about the sessions below it.
+// Require an actual dead owner (never a missing one), a stable directory and
+// single-link file, and no pending marker, even one that looks orphaned.
+function retiredSibling(file, current, alive) {
+  if (file.live || file.name === DECISIONS_NAME || !rotationScope.reclaimClaim ||
+      !rotationScope.identity || file.sessionKey.toLowerCase() === current.toLowerCase()) return;
+  const dir = dirname(file.path);
+  const owner = join(dir, "owner");
+  try {
+    const folder = lstatSync(dir, { bigint: true });
+    if (!folder.isDirectory() || !accessIdentity(folder)) return;
+    const ownerId = shadowFileIdentity(owner);
+    if (!ownerId || lstatSync(owner).size > 32) return;
+    const pid = ownerPid(dir);
+    if (!pid || pid > 0x7fffffff || pid === process.pid || alive(pid) !== false ||
+        (alive !== processAlive && processAlive(pid))) return;
+    const body = lstatSync(file.path, { bigint: true });
+    if (!body.isFile() || body.nlink !== 1n || !accessIdentity(body) || body.size !== BigInt(file.size) ||
+        !pathDefinitelyAbsent(file.path + ".pending") || isLiveInProcessPendingBackup(file.path) ||
+        ownerPid(dir) !== pid || shadowFileIdentity(owner) !== ownerId || participantLive(dir, alive)) return;
+    return [accessIdentity(folder), ownerId, pid, accessIdentity(body), body.ctimeNs].join("/");
+  } catch { return; }
+}
+
 function rotateShadowLocked({
-  incomingBytes, protectPath, protectPaths = [], sessionKey, cap,
+  incomingBytes, protectPath, protectPaths = [], sessionKey, cap, allowOversize = true,
   protectCurrentRawSince, protectCurrentRawAfterSeq, protectCurrentRawPinRing,
   protectCurrentRawPinBusId, keepLegacyCuts = false, access = {},
   unlink = unlinkSync, alive = processAlive, readdir = readdirSync, stat = statSync,
@@ -4224,19 +5140,24 @@ function rotateShadowLocked({
   }
   shadowUsage = null;
   let complete = true;
-  const files = listShadowEntries(root, alive, { readdir, stat, onError() { complete = false; } });
+  // Charge every file on every shared admission. Keep the early liveness
+  // probe on a recovered fence: another session may revive during discovery.
+  const sharedOverlap = rotationScope.guard?.owned === false;
+  const pendingDirs = new Set();
+  const files = scanShadowEntries(root, sharedOverlap ? alive : null, {
+    readdir, stat, onError() { complete = false; },
+  }, pendingDirs);
   const protect = new Set([protectPath, ...protectPaths].filter(Boolean).map((path) => {
     try { return join(realDirectory(dirname(path)), basename(path)); } catch { return resolve(path); }
   }));
   const current = sanitizeSessionKey(sessionKey);
   const sessionPath = join(root, current);
-  const sharedOverlap = rotationScope.guard?.owned === false;
   const recoveredOwner = sharedOverlap && rotationScope.guard?.record?.id ? rotationScope.guard.record.id : "";
   // Only sweep standalone .pending markers under an exclusive lock; under a
   // non-exclusive shared/recovered lock, unlinking a marker by pathname can
   // race with a concurrent writer creating a fresh live marker at that path.
   if (!sharedOverlap && readdir === readdirSync && unlink === unlinkSync) {
-    sweepOrphanPendingSidecarsLocked(root, sessionPath, current, alive, sharedOverlap, recoveredOwner, protect);
+    sweepOrphanPendingSidecarsLocked(pendingDirs, sessionPath, alive, sharedOverlap, recoveredOwner, protect);
   }
   let used = files.reduce((sum, file) => sum + file.size, 0);
   const validBytes = [used, incomingBytes, cap].every(Number.isSafeInteger) && used >= 0 && incomingBytes >= 0 && cap > 0;
@@ -4249,6 +5170,10 @@ function rotateShadowLocked({
   if (!validBytes) {
     return { ok: false, deleted: 0, freed: 0, used, cap, oversize, failed: true, reason: "invalid-measurement" };
   }
+  // Backups can use the oversize exception. A decision can never use it,
+  // so do not evict any file for a record that cannot possibly be admitted.
+  if (oversize && !allowOversize)
+    return { ok: false, deleted: 0, freed: 0, used, cap, oversize, failed: false };
   const publishUsage = () => {
     if (!exclusive || !validTime) return;
     const completed = rotationTime(now);
@@ -4262,43 +5187,59 @@ function rotateShadowLocked({
   const legacy = [];
   const dead = [];
   const mine = [];
+  const liveSiblings = new Map();
+  const retired = new Map();
   const checkRawPins = Number.isSafeInteger(protectCurrentRawAfterSeq);
   const checkPinRing = Number.isSafeInteger(protectCurrentRawPinRing);
   const pinState = checkRawPins ? readRawPins(sessionPath) : null;
-  for (const file of files) {
-    // Under a non-exclusive shared/recovered lock, never unlink per-session
-    // files or current spine-decisions.jsonl: a concurrent writer can write or
-    // replace those paths between liveness checks and unlink(path). Only legacy
-    // root-level backup files may be reclaimed without an exclusive guard.
-    if (sharedOverlap && (!file.legacy || file.name === DECISIONS_NAME)) continue;
-    if (protect.has(file.path) || isLiveInProcessPendingBackup(file.path)) continue;
+  // Use the same predicate to price capacity and to revalidate each
+  // deletion. In particular a protected raw must never subsidize a cut.
+  function eligible(file) {
+    if (sharedOverlap && file.name === DECISIONS_NAME) return;
+    if (sharedOverlap && !file.legacy) {
+      // Only pressure, never an oversize exception, justifies this path.
+      const proof = !oversize && !pendingDirs.has(dirname(file.path)) && retiredSibling(file, current, alive);
+      if (!proof || (retired.has(file) && retired.get(file) !== proof)) return;
+      retired.set(file, proof);
+    }
+    if (protect.has(file.path) || isLiveInProcessPendingBackup(file.path)) return;
     let pendingState = null;
     if (PENDING_BACKUP_NAME_RE.test(file.name)) {
       pendingState = readPendingCutSidecar(file.path, alive, recoveredOwner);
-      if (pendingState === "inflight" || pendingState === "unknown") continue;
+      if (pendingState === "inflight" || pendingState === "unknown") return;
     }
     if (file.sessionKey === current) {
       // An ingress pointer can be the only copy remaining on the surface.
       // Current-session archive pairs are immutable until the session retires.
-      if (HYBRID_NAME.test(file.name)) continue;
+      if (HYBRID_NAME.test(file.name)) return;
       // Reconcile under the lock. Protect any current-session backup (raw, cut,
       // or official) touched or published after the caller's dispatch cursor so a
       // queued save can never delete a freshly flushed cut or late raw reuse.
-      if (checkPinRing && isBackupTouchedSinceCursor(sessionPath, file.name, protectCurrentRawPinRing, protectCurrentRawPinBusId)) continue;
+      if (checkPinRing && isBackupTouchedSinceCursor(sessionPath, file.name, protectCurrentRawPinRing, protectCurrentRawPinBusId)) return;
       if (file.name.startsWith("raw-")) {
-        if (sharedOverlap) continue;
-        if (rawPinnedByLedger(pinState, file.name, protectCurrentRawAfterSeq, sessionPath)) continue;
+        if (sharedOverlap) return;
+        if (rawPinnedByLedger(pinState, file.name, protectCurrentRawAfterSeq, sessionPath)) return;
         if (Number.isFinite(protectCurrentRawSince) &&
-            (!Number.isFinite(file.mtimeMs) || file.mtimeMs >= protectCurrentRawSince)) continue;
+            (!Number.isFinite(file.mtimeMs) || file.mtimeMs >= protectCurrentRawSince)) return;
       }
       if (pendingState !== null && keepLegacyCuts && CUT_BACKUP_NAME_RE.test(file.name) && pendingState !== "orphan") {
-        continue;
+        return;
       }
-    } else if (!file.legacy) {
-      // Under a non-exclusive shared/recovered lock, never reclaim sibling
-      // session files: the sibling could revive between the owner check and unlink.
-      if (sharedOverlap || file.live || sessionDirLive(dirname(file.path), alive)) continue;
+    } else if (!file.legacy && !sharedOverlap) {
+      const dir = dirname(file.path);
+      if (!liveSiblings.has(dir)) liveSiblings.set(dir, sessionDirLive(dir, alive));
+      if (liveSiblings.get(dir) || sessionDirLive(dir, alive)) return;
     }
+    if (!file.name.startsWith("raw-")) return {};
+    const rawFileIdentity = shadowFileIdentity(file.path);
+    const rawMarkers = inspectLinklessMarkers(dirname(file.path), file.path, alive);
+    if (rawMarkers.state === "live" || (retired.has(file) && rawMarkers.state !== "none")) return;
+    if (!rawFileIdentity && rawMarkers.deadMarkers.some(m => m.expectedInode !== null) &&
+        !pathDefinitelyAbsent(file.path)) return;
+    return { rawFileIdentity, rawMarkers };
+  }
+  for (const file of files) {
+    if (!eligible(file)) continue;
     if (file.legacy) legacy.push(file);
     else if (file.sessionKey === current) mine.push(file);
     else dead.push(file);
@@ -4306,6 +5247,12 @@ function rotateShadowLocked({
   legacy.sort(byAge);
   dead.sort(byAge);
   mine.sort(byAge);
+  const { ordered, follows } = archiveCandidates(files, [...legacy, ...dead, ...mine]);
+  // Do not evict anything when even deleting every candidate would leave
+  // too little room. The 80% target is only a preference, not a hard limit.
+  if (!oversize && used - ordered.reduce((sum, f) => sum + f.size, 0) > cap - incomingBytes) {
+    return { ok: false, deleted: 0, freed: 0, used, cap, oversize: false, failed: false };
+  }
   if (workerData?.spineWorker === 1 && checkRawPins) {
     // Managed worker threads never unlink current-session raw-* files off-thread,
     // eliminating the final-unlink TOCTOU against concurrent main-thread
@@ -4313,8 +5260,8 @@ function rotateShadowLocked({
     // hand back to the main thread for a single-threaded atomic save transaction.
     let projectedUsed = used;
     let wouldUnlinkCurrentRaw = false;
-    for (const file of [...legacy, ...dead, ...mine]) {
-      if (!oversize && projectedUsed + incomingBytes <= low) break;
+    for (const file of ordered) {
+      if (!oversize && projectedUsed + incomingBytes <= low && !follows.has(file)) break;
       if (file.sessionKey === current && file.name.startsWith("raw-")) {
         wouldUnlinkCurrentRaw = true;
         break;
@@ -4337,42 +5284,18 @@ function rotateShadowLocked({
   let deleted = 0;
   let freed = 0;
   let failed = false;
-  for (const file of [...legacy, ...dead, ...mine]) {
-    if (!oversize && used + incomingBytes <= low) break;
-    if (sharedOverlap && (!file.legacy || file.name === DECISIONS_NAME)) continue;
-    if (isLiveInProcessPendingBackup(file.path)) continue;
-    if (PENDING_BACKUP_NAME_RE.test(file.name)) {
-      const pendingState = readPendingCutSidecar(file.path, alive, recoveredOwner);
-      if (pendingState === "inflight" || pendingState === "unknown") continue;
+  let lastRemoved;
+  for (const file of ordered) {
+    if (follows.has(file)) {
+      if (follows.get(file) !== lastRemoved) continue;
+    } else if (!oversize && used + incomingBytes <= low) break;
+    const candidate = eligible(file);
+    if (!candidate) continue;
+    const { rawFileIdentity, rawMarkers } = candidate;
+    if (file.sessionKey === current && file.name.startsWith("raw-") && workerData?.spineWorker === 1 && checkRawPins) {
+      return { ok: false, deleted, freed, used, cap, oversize, failed: false, reason: "retry-main-thread-reclaim" };
     }
-    if (file.sessionKey === current) {
-      if (checkPinRing && isBackupTouchedSinceCursor(sessionPath, file.name, protectCurrentRawPinRing, protectCurrentRawPinBusId)) continue;
-      if (file.name.startsWith("raw-")) {
-        if (sharedOverlap) continue;
-        // Enforce managed-worker raw-unlink restriction at the actual unlink
-        // boundary as well (not just in pre-loop projection), so skipping an
-        // earlier non-raw file mid-loop can never advance to a worker raw unlink.
-        if (workerData?.spineWorker === 1 && checkRawPins) {
-          return {
-            ok: false,
-            deleted,
-            freed,
-            used,
-            cap,
-            oversize,
-            failed: false,
-            reason: "retry-main-thread-reclaim",
-          };
-        }
-      }
-    } else if (!file.legacy) {
-      // Re-verify sibling session owner is still dead right before unlinking,
-      // and never unlink sibling files under a non-exclusive shared/recovered lock.
-      if (sharedOverlap || sessionDirLive(dirname(file.path), alive)) continue;
-    }
-    let rawMarkers = null;
     const attemptedWxiMarkers = [];
-    const rawFileIdentity = file.name.startsWith("raw-") ? shadowFileIdentity(file.path) : "";
     const restoreRemovedWxi = () => {
       if (!attemptedWxiMarkers.length || !rawFileIdentity) return;
       const canonicalPath = canonicalRawPinDir(file.path);
@@ -4393,32 +5316,31 @@ function rotateShadowLocked({
         }
       }
     };
-    if (file.name.startsWith("raw-") && existsSync(dirname(file.path))) {
-      rawMarkers = inspectLinklessMarkers(dirname(file.path), file.path, alive);
-      if (rawMarkers.state === "live") continue;
-      if (rawMarkers.state === "dead") {
-        const hasWxi = rawMarkers.deadMarkers.some((m) => m.expectedInode !== null);
-        if (hasWxi && !rawFileIdentity && !pathDefinitelyAbsent(file.path)) continue;
-        let allWxiRemoved = true;
-        for (const m of rawMarkers.deadMarkers) {
-          if (m.expectedInode === null) continue;
-          attemptedWxiMarkers.push(m);
-          if (unlink === unlinkSync) clearLinklessMarker(m.path, m.identity);
-          else {
-            try { unlink(m.path); } catch {}
-            releaseLockedFile(m.path);
-          }
-          if (!pathDefinitelyAbsent(m.path)) allWxiRemoved = false;
+    if (rawMarkers?.state === "dead") {
+      let allWxiRemoved = true;
+      for (const m of rawMarkers.deadMarkers) {
+        if (m.expectedInode === null) continue;
+        attemptedWxiMarkers.push(m);
+        if (unlink === unlinkSync) clearLinklessMarker(m.path, m.identity);
+        else {
+          try { unlink(m.path); } catch {}
+          releaseLockedFile(m.path);
         }
-        // Never unlink raw-*.txt while a .wxi-* marker referencing its inode
-        // survives on disk (prevents freed inode reuse under coarse birthtimeNs).
-        if (!allWxiRemoved) {
-          restoreRemovedWxi();
-          continue;
-        }
+        if (!pathDefinitelyAbsent(m.path)) allWxiRemoved = false;
+      }
+      // Never unlink raw-*.txt while a .wxi-* marker referencing its inode
+      // survives on disk (prevents freed inode reuse under coarse birthtimeNs).
+      if (!allWxiRemoved) {
+        restoreRemovedWxi();
+        continue;
       }
     }
     try {
+      if (retired.has(file)) {
+        if (retiredSibling(file, current, alive) !== retired.get(file)) continue;
+        verifyRotationScope();
+        rotationScope.reclaiming = true;
+      }
       unlink(file.path);
     } catch (error) {
       if (error?.code !== "ENOENT") {
@@ -4426,6 +5348,8 @@ function rotateShadowLocked({
         failed = true;
         break;
       }
+    } finally {
+      rotationScope.reclaiming = false;
     }
     // 文件已被删除（或本就 ENOENT）：同步释放其锁表条目，使锁表随 rotation
     // 收敛而不是只增不减。unlink 失败（文件仍在盘上）时不会走到这里。
@@ -4433,6 +5357,7 @@ function rotateShadowLocked({
     used -= file.size;
     freed += file.size;
     deleted += 1;
+    lastRemoved = file;
     if (file.name.startsWith("raw-")) {
       if (rawMarkers?.state === "dead") clearStrandedWxi(rawMarkers.deadMarkers);
       if (rawFileIdentity) clearStrandedWxiByPathInode(file.path, rawFileIdentity);

@@ -127,7 +127,7 @@ test('upstream sync detects drift, preserves edits, and restores a previous pin'
     write(root, 'scripts/' + name, fs.readFileSync(new URL('../scripts/' + name, import.meta.url)));
   }
   const lock = JSON.parse(fs.readFileSync(new URL('../upstreams.lock.json', import.meta.url)));
-  Object.assign(lock.components.pstack, { commit: previous, sourceSha256: digest(json(manifest(source))) });
+  Object.assign(lock.components.pstack, { version: '1.0.1', commit: previous, sourceSha256: digest(json(manifest(source))) });
   write(root, 'upstreams.lock.json', json(lock));
   write(root, local, localSkill);
   write(root, 'LICENSE-PSTACK', license);
@@ -145,6 +145,18 @@ test('upstream sync detects drift, preserves edits, and restores a previous pin'
   assert.deepEqual(fs.readFileSync(indexPath), beforeIndex);
 
   const output = passes(run(root, 'diff', ...pstack, '--ref', upgrade));
+  const candidates = JSON.parse(passes(run(root, 'check', ...pstack, '--ref', upgrade, '--json')));
+  assert.deepEqual(candidates, [{
+    component: 'pstack',
+    pinnedVersion: '1.0.1',
+    pinnedCommit: previous,
+    candidateVersion: '1.0.2',
+    candidateCommit: upgrade,
+    changed: true,
+  }]);
+  const currentCandidates = JSON.parse(passes(run(root, 'check', ...pstack, '--ref', previous, '--json')));
+  assert.equal(currentCandidates[0].changed, false);
+  assert.equal(currentCandidates[0].candidateCommit, previous);
   assert.match(output, /A\s+pstack-skills\/another\/SKILL.md/u);
   assert.equal(fs.existsSync(join(root, extra)), false);
   rejects(run(root, 'sync', ...pstack, '--ref', conflict), /three-way conflict[\s\S]*poteto-mode\/SKILL.md/u);

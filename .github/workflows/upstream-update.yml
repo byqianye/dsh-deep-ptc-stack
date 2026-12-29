@@ -1,0 +1,90 @@
+name: Upstream update
+
+on:
+  schedule:
+    - cron: '25 4 * * 1'
+  workflow_dispatch:
+
+concurrency:
+  group: upstream-update
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.15.1'
+      - name: Check and sync upstream candidates
+        id: sync
+        run: |
+          node scripts/upstream.mjs check --json > "$RUNNER_TEMP/upstream-candidates.json"
+          node --input-type=module <<'NODE'
+          import { appendFileSync, readFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+
+          const candidates = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/upstream-candidates.json', 'utf8'));
+          const changed = candidates.filter(candidate => candidate.changed);
+          const base = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+          for (const candidate of changed) {
+            execFileSync(process.execPath, [
+              'scripts/upstream.mjs', 'diff', candidate.component, '--ref', candidate.candidateCommit,
+            ], { stdio: 'inherit' });
+            execFileSync(process.execPath, [
+              'scripts/upstream.mjs', 'sync', candidate.component, '--ref', candidate.candidateCommit,
+            ], { stdio: 'inherit' });
+            if (execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim()) {
+              execFileSync('git', ['add', '--all'], { stdio: 'inherit' });
+              execFileSync('git', [
+                '-c', 'user.name=github-actions[bot]',
+                '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com',
+                'commit', '-m', 'chore: sync ' + candidate.component + ' upstream',
+              ], { stdio: 'inherit' });
+            }
+          }
+          if (changed.length) execFileSync('git', ['reset', '--mixed', base], { stdio: 'inherit' });
+
+          const details = changed.map(candidate => [
+            candidate.component,
+            candidate.pinnedVersion + ' -> ' + candidate.candidateVersion,
+            '(' + candidate.candidateCommit + ')',
+          ].join(' ')).join(', ');
+          appendFileSync(process.env.GITHUB_OUTPUT, 'changed=' + (changed.length > 0) + '\n');
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY, changed.length
+            ? 'Synced upstream candidates: ' + details + '\n'
+            : 'All upstream components are current.\n');
+          NODE
+      - name: Install validation dependencies
+        if: steps.sync.outputs.changed == 'true'
+        run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
+      - name: Run release gate
+        if: steps.sync.outputs.changed == 'true'
+        run: npm run check:release
+      - name: Create or update upstream pull request
+        if: steps.sync.outputs.changed == 'true'
+        uses: peter-evans/create-pull-request@v7
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          branch: automation/upstream-update
+          base: main
+          delete-branch: true
+          commit-message: 'chore: sync upstream projects'
+          title: 'chore: sync upstream projects'
+          body: |
+            ## Why
+            Keep the embedded Deep PTC Stack sources aligned with their upstream repositories.
+
+            The workflow records exact versions and commits in upstreams.lock.json, then runs npm run check:release before updating this pull request.

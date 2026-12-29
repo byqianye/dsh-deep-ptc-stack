@@ -2,11 +2,11 @@
 
 [User guide](README.md) · [Chinese guide](README.zh.md) · [Changelog](CHANGELOG.md) · [Test report](TEST_REPORT.md) · [Source notices](NOTICE.md)
 
-This page describes how the 3.0.3 package connects to DSH. Use README.md for installation and preset selection.
+This page describes how the 3.0.4 package connects to DSH. Use README.md for installation and preset selection.
 
 ## Current release
 
-`dsh-deep-ptc-stack@3.0.3` bundles `dsh-deep-ptc-mode@3.0.1` at upstream commit `5c5445084b5e43ac7f8df6405c0f673acf7340b9`. The update restores desktop CLI discovery for Deep Group, accepts custom CLI paths as files, install directories or `bin` directories, updates the Codex runner and team-tool permission scopes, reports MCP connection state, locks the deep-sleep switch while a task is active, and keeps the task-panel cancellation route aligned with the runtime. The TUI companion is `3.0.3-tui` and pins the same core package.
+`dsh-deep-ptc-stack@3.0.4` bundles Deep PTC 3.7.0, pstack 1.0.3 and Live Compact 1.3.5. Deep Group adds OpenCode and a native model console, project cards follow stable DSH workspace identities, and session search, skill access and task execution use the current host interfaces. The TUI companion is `3.0.4-tui` and pins the same core package.
 
 The repository checks cover the locked upstream replay, core and TUI suites, package metadata, conflict audit and the DSH `0.3.0-rc.3` / `0.3.0-rc.4` release matrix. The active desktop GUI, a real profile, real accounts, live model requests and a full interactive TUI session were not exercised by these checks.
 
@@ -39,11 +39,11 @@ Three profile fixtures passed the package skill-catalog conflict audit. This doe
 
 | Source | Included contribution | License |
 |---|---|---|
-| [dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) 3.0.1 | Deep PTC runtime and preset derivation | MIT |
+| [dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) 3.7.0 | Deep PTC runtime and preset derivation | MIT |
 | [pstack-claude](https://github.com/michael-denyer/pstack-claude) | 69 skills from `plugins/pstack/skills/` | MIT, text in `LICENSE-PSTACK` |
-| [dsh-live-compact](https://github.com/Tranquillitatis-Lab/dsh-live-compact) 1.2.0 | Bundled context compaction engine under `live-compact/` | MIT and Apache-2.0 components, see its notices |
+| [dsh-live-compact](https://github.com/Tranquillitatis-Lab/dsh-live-compact) 1.3.5 | Bundled context compaction engine under `live-compact/` | MIT and Apache-2.0 components, see its notices |
 | [dsh-stack](https://github.com/58fly/dsh-stack) 0.4.0 | Source of the adapted unload cleanup helper. Its preset implementation, `st-*` skills, `stack-loop` turn guard and `skill-i18n` runtime are removed. | MIT |
 
 ## Local validation
 
-The current reliability follow-up passed 780 of 782 tests, with 2 skipped. Both DSH 0.3.0-rc.3 and rc.4 passed the ten-scenario host matrix, live settings updates and saved-session upgrade, injected-failure and rollback replay. See [TEST_REPORT.md](TEST_REPORT.md) and [fusion architecture](docs/fusion-architecture.md) for commands and validation limits.
+The 3.0.4 upstream update is validated by the checks recorded in TEST_REPORT.md. The package retains the DSH 0.3.0-rc.3 and rc.4 release-host targets. See [TEST_REPORT.md](TEST_REPORT.md) and [fusion architecture](docs/fusion-architecture.md) for commands and validation limits.

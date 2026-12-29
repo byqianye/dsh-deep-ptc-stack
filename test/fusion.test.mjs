@@ -145,10 +145,11 @@ test('archive tool visibility and execution follow the leased compaction service
   const agent = makeAgent(() => active)
   const wrong = makeAgent(() => stock)
   const oldHost = { ...agent, ctx: { get: name => name === 'compaction' ? engine : undefined } }
+  const pairing = { liveAgent: () => agent }
   assert.equal(serviceFor(agent, 'compaction'), undefined, 'the host root service is only a legacy fallback')
   assert.equal(owns(engine, oldHost), true)
-  const releaseRoot = installHybrid(engine)
-  const releaseOther = installHybrid(other)
+  const releaseRoot = installHybrid(engine, pairing)
+  const releaseOther = installHybrid(other, pairing)
   try {
     active = { [Symbol.for('cordis.original')]: other }
     assert.equal(owns(engine, agent), false)

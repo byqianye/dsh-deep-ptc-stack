@@ -104,12 +104,12 @@ test('native session panel owns only missing sections and preserves the virtual 
   const f = fixture({ snapshot: windows(), activities: { getSnapshot: () => rows },
     sidebar: { openTab: (...args) => opened.push(args) },
     outcome: { ok: true, value: { result: { kind: 'success', text: '[dpt:virtual] ' + JSON.stringify(status) } } } });
-  const entry = f.slots.get('conversation.session.panel.section#deep-ptc-stack');
+  const entry = f.slots.get('conversation.session.panel.section#deep-ptc');
   const creative = { on: true, subagent: false };
   await withPanel(f, { entry, creative }, async view => {
     const keys = view.root.findAllByProps({ className: 'dpt-sortable' }).map(n => n.props['data-key']);
-    assert.deepEqual(keys, ['environment', 'sleep', 'creative', 'project', 'outputs', 'ssh', 'tools']);
-    for (const label of ['projectPanelGuideFirst', 'accessTitle', 'virtualOpen', 'virtualStop']) assert.ok(text(view).includes(label), label);
+    assert.deepEqual(keys, ['environment', 'sleep', 'creative', 'project', 'agents', 'jobs', 'outputs', 'ssh', 'tools']);
+    for (const label of ['projectPanelGuideFirst', 'virtualOpen', 'virtualStop']) assert.ok(text(view).includes(label), label);
     const click = label => act(async () => { view.root.findByProps({ children: label }).props.onClick(); });
     await click('virtualOpen');
     assert.equal(opened[0][1].params.url, status.url);
@@ -119,7 +119,7 @@ test('native session panel owns only missing sections and preserves the virtual 
   });
   await withPanel(f, { entry, preset: 'ptc' }, async view => assert.equal(view.toJSON(), null));
   const off = fixture({ snapshot: windows({ virtualDsh: false }) });
-  await withPanel(off, { entry: off.slots.get('conversation.session.panel.section#deep-ptc-stack'), creative }, async view => {
+  await withPanel(off, { entry: off.slots.get('conversation.session.panel.section#deep-ptc'), creative }, async view => {
     assert.ok(text(view).includes('creativeSwitch'));
     assert.equal(off.calls.length, 0);
     assert.ok(!text(view).includes('virtualStart'));
@@ -178,6 +178,59 @@ async function withSettings(f, body) {
   try { await body(view); } finally { await act(async () => view.unmount()); }
 }
 const radios = view => view.root.findAllByProps({ role: 'radio' });
+
+test('Deep Group adds OpenCode ratings and saves its CLI path without losing existing paths', async () => {
+  const existing = { codex: 'C:/Codex', claude: 'D:/Claude', antigravity: 'D:/agy' };
+  const f = fixture({ snapshot: windows({ groupCliPaths: existing }) });
+  await withSettings(f, async view => {
+    await act(async () => view.root.findByProps({ id: 'deep-ptc-settings-tab-group' }).props.onClick());
+    const path = () => view.root.findByProps({ id: 'dpt-group-path-opencode' });
+    assert.equal(path().props.value, '');
+    const file = 'D:/开发工具/OpenCode CLI/opencode.exe';
+    await act(async () => path().props.onChange({ target: { value: '  ' + file + '  ' } }));
+    const form = view.root.findByProps({ 'aria-label': 'groupCliPathsTitle' }).findByType('form');
+    await act(async () => form.props.onSubmit({ preventDefault() {} }));
+    assert.deepEqual(plain(f.writes[0]), { revision: 7, ops: [
+      { op: 'set', path: ['groupCliPaths'], value: { ...existing, opencode: file } },
+    ] });
+    const score = view.root.findByProps({ 'aria-label': 'OpenCode teamScore' });
+    await act(async () => score.props.onChange({ target: { value: '4' } }));
+    await act(async () => view.root.findByProps({ children: 'teamSaveRatings' }).props.onClick());
+    assert.equal(f.writes[1].ops[0].value[0].member, 'opencode');
+    assert.equal(path().props.value, file);
+  });
+});
+
+test('the advanced CLI menu opens above a low trigger and keeps its parent open for an OpenCode click', async () => {
+  const document = fakeDocument();
+  let pointer;
+  document.addEventListener = (event, fn) => { if (event === 'pointerdown') pointer = fn; };
+  const group = { awake: ['codex'] };
+  const data = { policy: { mode: 'inherit', permission: 'consult', routes: [] }, items: [], errors: [], groups: [], hostLimit: 1 };
+  const fetch = async () => ({ ok: true, json: async () => ({ ok: true, data }) });
+  const f = fixture({ snapshot: windows(), browser: { document, fetch } });
+  const entry = f.slots.get('conversation.session.header.actions#deep-ptc-group');
+  const projection = { agentPreset: 'deep-ptc-stack', deepPtcGroup: group };
+  let view;
+  await act(async () => {
+    view = Renderer.create(React.createElement(entry.render, { sessionId: 'deep', useProjection: key => projection[key] }),
+      { createNodeMock: () => ({ contains: () => false, getBoundingClientRect: () => ({ top: 705, bottom: 733, right: 1100 }) }) });
+  });
+  try {
+    const triggers = () => view.root.findAllByProps({ className: 'dpt-dg-trigger' });
+    await act(async () => triggers()[0].props.onClick());
+    await act(async () => view.root.findByProps({ children: 'mcLegacyOn' }).props.onClick());
+    await act(async () => triggers()[1].props.onClick());
+    const dialog = () => view.root.findByProps({ 'data-dpt-group-dialog': 'deep' });
+    const { bottom, maxHeight } = dialog().props.style;
+    assert.ok(bottom > 0 && bottom + maxHeight <= 800);
+    const menu = { dataset: { dptGroupDialog: dialog().props['data-dpt-group-dialog'] } };
+    await act(async () => pointer({ type: 'pointerdown', target: { closest: selector => selector === '[data-dpt-group-dialog]' ? menu : null } }));
+    assert.ok(dialog().findByProps({ children: 'OpenCode' }));
+    await act(async () => pointer({ type: 'pointerdown', target: { closest: () => null } }));
+    assert.equal(triggers().length, 1);
+  } finally { await act(async () => view.unmount()); }
+});
 
 test('Deep Group settings persist per-member skill, overall and cost together at the form revision', async () => {
   const f = fixture({ snapshot: windows() });
@@ -1109,7 +1162,7 @@ test('the side panel switches deep sleep mode on and off, and shows the running 
     const toggle = section.findAllByType('button').find(node => node.props.role === 'switch');
     assert.equal(toggle.props['aria-checked'], true, 'the switch stays on');
     const note = JSON.stringify(section.findAllByType('p').map(node => node.props.children));
-    assert.deepEqual(JSON.parse(note), ['sleepLocked'], 'the deep-sleep switch is locked while the task is running');
+    assert.deepEqual(JSON.parse(note), ['sleepLocked']);
     assert.equal(toggle.props.disabled, true);
     const before = f.calls.length;
     await act(async () => { toggle.props.onClick(); });
@@ -1140,45 +1193,12 @@ test('the panel renders the finished run and the settings gate', async () => {
   });
 });
 
-test('the project section lists related workspaces and saves this conversation’s access choice', async () => {
+test('the project panel shows the workspace and no longer offers cross-workspace access', async () => {
   const f = fixture({ snapshot: windows({ projectCards: true }) });
-  const node = (path, parent, cards = 0) => ({ path, title: path.split('/').at(-1), parent, cards });
-  const project = { v: 1, cards: [], proposals: [], access: { include: [], exclude: ['/r/app/child/deep'], noChildren: false }, family: { self: '/r/app', nodes: [
-    node('/r', null, 1), node('/r/app', '/r', 2), node('/r/app/child', '/r/app', 3), node('/r/app/child/deep', '/r/app/child'),
-    node('/r/lib', '/r', 1), node('/r/lib/inner', '/r/lib'), node('/s', null),
-  ] } };
+  const project = { v: 1, workspaceTitle: 'Workspace ABC', cards: [], proposals: [], family: { self: '/legacy', nodes: [] } };
   await withPanel(f, { project }, async view => {
-    const head = view.root.find(item => item.props.className === 'dpt-access-head');
-    assert.match(JSON.stringify(view.toJSON()), /accessLinked/u, 'the nested child is read by default');
-    await act(async () => head.props.onClick());
-    const rows = () => view.root.findAll(item => item.props.className === 'dpt-access-name').map(item => item.props.children);
-    const more = () => view.root.findAll(item => item.props.className === 'dpt-access-more');
-    assert.deepEqual(rows(), ['r', 'app', 'child'], 'by default only the parent, this workspace and its children');
-    assert.equal(more().length, 1, 'the sibling folds into one row');
-    assert.match(more()[0].props.children, /accessSiblings/u);
-    const box = name => view.root.findAll(item => item.props.className === 'dpt-access-label').find(item => item.props.title.split('\n')[0].endsWith('/' + name)).findByType('input');
-    assert.equal(box('app').props.disabled, true, 'the own workspace is always read');
-    assert.equal(box('child').props.checked, true);
-    // Unfold the siblings, then tick one.
-    await act(async () => more()[0].props.onClick());
-    assert.deepEqual(rows(), ['r', 'app', 'child', 'lib']);
-    assert.equal(box('lib').props.checked, false);
-    await act(async () => box('lib').props.onChange());
-    assert.equal(f.calls.at(-1)[1], '/deep-ptc-project ' + JSON.stringify({ op: 'access', include: ['/r/lib'], exclude: ['/r/app/child/deep'], noChildren: false, serverNotice: true }));
-    // Deeper children open on request.
-    const closed = view.root.findAll(item => item.props.className === 'dpt-access-twist' && item.props['aria-expanded'] === false);
-    assert.equal(closed.length, 2, 'child and lib have nested workspaces');
-    await act(async () => closed[0].props.onClick());
-    assert.deepEqual(rows(), ['r', 'app', 'child', 'deep', 'lib']);
-    assert.equal(box('deep').props.checked, false, 'an excluded nested workspace stays unticked');
-    // Higher folders: the other top-level folder folds into its own row.
-    await act(async () => view.root.find(item => item.props.className === 'dpt-access-raise').props.onClick());
-    assert.equal(rows().includes('s'), false);
-    await act(async () => more().find(item => /accessOthers/u.test(item.props.children)).props.onClick());
-    assert.ok(rows().includes('s'), 'the other top-level folder shows once unfolded');
-    const option = view.root.find(item => item.props.className === 'dpt-access-option').findByType('input');
-    await act(async () => option.props.onChange());
-    assert.match(f.calls.at(-1)[1], /"noChildren":true/u);
+    assert.match(text(view), /Workspace ABC/u);
+    assert.doesNotMatch(text(view), /accessTitle|accessLinked/u);
   });
 });
 
