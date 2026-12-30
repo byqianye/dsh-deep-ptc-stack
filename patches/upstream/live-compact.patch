@@ -79,61 +79,56 @@ index 64e2ee57552db7d68c5886da2654561267f27e44..c87ff8a3e5d5d39b397cbe7e946424ab
 -    if (isolatedGroup(entry) && !mounted && Array.isArray(selector) && afterRegistration()) return resolved;
 +    if (isolatedGroup(entry) && !mounted && afterRegistration()) return resolved;
 diff --git a/live-compact/index.js b/live-compact/index.js
-index 14a3612c937f43756ef6f7f42865a4ce5b270ca7..9a2f211e60dcf5988f6277633ff00f9795d3d901 100644
+index 94c957bd14ece2eb3aa117fdc65fef9290814cfe..359c3af3180848298d023f2681b60bcac800aa21 100644
 --- a/live-compact/index.js
 +++ b/live-compact/index.js
-@@ -3020 +3020,2 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+@@ -3211 +3211,2 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
 -          if (this.standDown?.() || !this.ownsSession(session)) {
 +          const agent = this.hostService("agents")?.get?.(session.id) ?? liveAgentOf(state);
 +          if (!owns(this, agent)) {
-@@ -3062,2 +3063 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+@@ -3254,2 +3255 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
 -                if (paused(state) || this.disposed || !hybridSettings(this.liveConfig).localCut || this.standDown?.()) return;
 -                if (!this.ownsSession(session)) return;
 +                if (paused(state) || !owns(this, agent) || !hybridSettings(this.liveConfig).localCut) return;
-@@ -3091 +3091 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+@@ -3283 +3283 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
 -        if (!ownsProvider(this, agent) || this.standDown?.()) return;
 +        if (!owns(this, agent)) return;
-@@ -3102,2 +3102 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+@@ -3294,2 +3294 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
 -        if (status !== "idle" || !ownsAutomatic(this, agent) || !hybridSettings(this.liveConfig).localCut) return;
 -        if (this.standDown?.()) return;
 +        if (status !== "idle" || !owns(this, agent) || !hybridSettings(this.liveConfig).localCut) return;
-@@ -3118,0 +3118 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
-+        const session = agent.session;
-@@ -3121 +3121 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
--        if (!ownsAutomatic(this, agent)) return next();
-+        if (!ownsAutomatic(this, agent, session)) return next();
-@@ -3149 +3149,2 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+@@ -3342 +3341,2 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
 -        if (ownsAutomatic(this, agent)) await this.runTurnStoppingMaintenance(agent, signal, turn);
 +        if (!owns(this, agent)) return;
 +        await this.runTurnStoppingMaintenance(agent, signal, turn);
-@@ -5220 +5221 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+@@ -5454 +5454 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
 -    if (!ownsAutomatic(this, agent) || this.standDown?.()) return null;
 +    if (!owns(this, agent)) return null;
-@@ -5556 +5557 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+@@ -5804 +5804 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
 -    if (!ownsAutomatic(this, agent) || this.standDown?.()) return null;
 +    if (!owns(this, agent)) return null;
-@@ -5666 +5667 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+@@ -5914 +5914 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
 -    if (!ownsCompaction(this, agent, agent.session)) return null;
 +    if (!owns(this, agent)) return null;
 diff --git a/live-compact/penro-host.js b/live-compact/penro-host.js
-index 502740f1f0488b4eb73a6678cd49cecccd07d8f2..75b0f1410f8f7e3eebc26179f4533a25a66383bd 100644
+index e2e0df5c7643b38b22597c85a52ab0719dc36992..9e4472ec71f9afcc1d577331aeefc33ffaddefb4 100644
 --- a/live-compact/penro-host.js
 +++ b/live-compact/penro-host.js
-@@ -11,0 +12,2 @@ import { captureLegacyKind } from "./penro-ingress-kind.js";
+@@ -14,0 +15,2 @@ import { captureLegacyKind } from "./penro-ingress-kind.js";
 +import { offer } from "../lib/core/rc-host.mjs";
 +import { serviceFor } from "../lib/core/preset-service.mjs";
-@@ -84 +86,2 @@ export function owns(engine, agent) {
+@@ -87 +89,2 @@ export function owns(engine, agent) {
 -  return ownsProvider(engine, agent, activeCompaction(agent));
 +  if (!agent?.session?.id || engine.disposed) return false;
 +  return original(serviceFor(agent, "compaction")) === original(engine) && !engine.standDown();
-@@ -109 +112 @@ function register(tools, engines, pairing) {
+@@ -123 +126 @@ function register(tools, engines, pairing) {
 -  const unregister = tools.register({
 +  const tool = {
-@@ -132 +135,2 @@ function register(tools, engines, pairing) {
+@@ -148 +151,2 @@ function register(tools, engines, pairing) {
 -  });
 +  };
 +  const unregister = offer({ tools }, tool, agent => Boolean(owner(agent)));
-@@ -296 +300 @@ export function installHybrid(engine, pairing) {
+@@ -422 +426 @@ export function installHybrid(engine, pairing) {
 -  if (!tools?.register || !tools.ctx?.on) return;
 +  if (!tools?.include || !tools.ctx?.on) return;
 diff --git a/live-compact/shadow-search.js b/live-compact/shadow-search.js
