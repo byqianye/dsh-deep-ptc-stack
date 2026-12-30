@@ -31,6 +31,7 @@ test('the OpenCode model needs explicit execution permission and keeps its full 
   let view;
   await act(async () => { view = Renderer.create(h(ModelPanel, props)); });
   t.after(() => act(async () => view.unmount()));
+  assert.equal(view.root.findByProps({ className: 'dpt-mc-switch' }).props['aria-expanded'], false);
   await click(view.root.findByProps({ className: 'dpt-mc-switch' }));
   const list = () => view.root.findByProps({ className: 'dpt-mc-models' });
   const checkbox = () => list().findByType('input');
@@ -70,6 +71,7 @@ test('OpenCode distinguishes the desktop app, wakes into its own chat and limits
   let view;
   await act(async () => { view = Renderer.create(h(DeepGroupHeaderButton, props)); });
   t.after(() => act(async () => view.unmount()));
+  assert.equal(view.root.findByProps({ className: 'dpt-dg-trigger' }).props['aria-expanded'], false);
   await click(view.root.findByProps({ className: 'dpt-dg-trigger' }));
   const row = () => view.root.findAllByType('li').find(n => n.findAllByProps({ children: 'OpenCode' }).length);
   assert.ok(row().findByProps({ children: zh.groupOpenCodeAppOnly }));

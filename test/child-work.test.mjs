@@ -102,10 +102,13 @@ function harness() {
 test('manual grants are session-only, an empty selection disables, and forks receive no grants', async () => {
   const h = harness(),
     { policy, parent, other } = h;
+  assert.equal(policy.read(parent).mode, 'off', 'a new conversation starts with delegation disabled');
+  assert.deepEqual(policy.routes(parent), []);
+  await policy.set(parent, { rev: 0, mode: 'inherit', permission: 'consult', concurrency: 1, routes: [] });
   assert.deepEqual(policy.routes(parent), [a]);
   await h.config([b]);
   assert.deepEqual(policy.routes(parent), [b]);
-  assert.deepEqual(policy.routes(other), [a]);
+  assert.deepEqual(policy.routes(other), []);
   h.ws.key = 'local:changed';
   assert.equal(policy.read(parent).mode, 'off', 'a new binding has no inherited grants');
   h.ws.key = 'local:one';
@@ -120,7 +123,7 @@ test('manual grants are session-only, an empty selection disables, and forks rec
     type: MODEL_EVENT,
     data: { v: 1, op: 'policy', sessionId: parent.id, policy: { rev: 1, mode: 'selected', routes: [b] } },
   });
-  assert.equal(inherited.policy.mode, 'inherit');
+  assert.equal(inherited.policy.mode, 'off');
 });
 
 test('an unrelated, disabled or invalid host list never pre-checks models or prevents manual CLI and API grants', async () => {

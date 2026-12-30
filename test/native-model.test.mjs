@@ -17,6 +17,13 @@ const collect = async iterable => {
   return out;
 };
 const main = { id: 'main', header: { agentPreset: 'deep-ptc-stack', id: 'main' } };
+
+test('new conversations start with delegation disabled', () => {
+  assert.deepEqual(modelState('new-session').policy, {
+    rev: 0, mode: 'off', routes: [], permission: 'consult', concurrency: 2,
+  });
+});
+
 function harness(overrides = {}) {
   let state = modelState('main');
   const calls = [],
