@@ -4,6 +4,17 @@ on:
   schedule:
     - cron: '25 4 * * 1'
   workflow_dispatch:
+    inputs:
+      component:
+        description: Upstream component to check and sync
+        type: choice
+        required: true
+        default: all
+        options:
+          - all
+          - deep-ptc
+          - pstack
+          - live-compact
 
 concurrency:
   group: upstream-update
@@ -13,16 +24,21 @@ permissions:
   contents: read
 
 jobs:
-  update:
+  sync-and-gate:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
-      contents: write
-      pull-requests: write
+      contents: read
+    outputs:
+      changed: ${{ steps.sync.outputs.changed }}
+      branch: ${{ steps.sync.outputs.branch }}
+      artifact-id: ${{ steps.artifact.outputs.artifact-id }}
+      artifact-digest: ${{ steps.artifact.outputs.artifact-digest }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -30,13 +46,22 @@ jobs:
           node-version: '26.15.1'
       - name: Check and sync upstream candidates
         id: sync
+        env:
+          UPSTREAM_COMPONENT: ${{ inputs.component || 'all' }}
         run: |
-          node scripts/upstream.mjs check --json > "$RUNNER_TEMP/upstream-candidates.json"
           node --input-type=module <<'NODE'
-          import { appendFileSync, readFileSync } from 'node:fs';
+          import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+          import { createHash } from 'node:crypto';
           import { execFileSync } from 'node:child_process';
 
-          const candidates = JSON.parse(readFileSync(process.env.RUNNER_TEMP + '/upstream-candidates.json', 'utf8'));
+          const component = process.env.UPSTREAM_COMPONENT;
+          if (!['all', 'deep-ptc', 'pstack', 'live-compact'].includes(component)) {
+            throw new Error('Invalid upstream component');
+          }
+          const all = component === 'all';
+          const check = ['scripts/upstream.mjs', 'check', '--json'];
+          if (!all) check.push(component);
+          const candidates = JSON.parse(execFileSync(process.execPath, check, { encoding: 'utf8' }));
           const changed = candidates.filter(candidate => candidate.changed);
           const base = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
           for (const candidate of changed) {
@@ -46,39 +71,101 @@ jobs:
             execFileSync(process.execPath, [
               'scripts/upstream.mjs', 'sync', candidate.component, '--ref', candidate.candidateCommit,
             ], { stdio: 'inherit' });
-            if (execFileSync('git', ['status', '--porcelain'], { encoding: 'utf8' }).trim()) {
-              execFileSync('git', ['add', '--all'], { stdio: 'inherit' });
-              execFileSync('git', [
-                '-c', 'user.name=github-actions[bot]',
-                '-c', 'user.email=41898282+github-actions[bot]@users.noreply.github.com',
-                'commit', '-m', 'chore: sync ' + candidate.component + ' upstream',
-              ], { stdio: 'inherit' });
-            }
           }
-          if (changed.length) execFileSync('git', ['reset', '--mixed', base], { stdio: 'inherit' });
-
+          if (changed.length) execFileSync('git', ['add', '--all'], { stdio: 'inherit' });
+          const branch = all ? 'automation/upstream-update' : 'automation/upstream-update-' + component;
+          appendFileSync(process.env.GITHUB_OUTPUT, 'changed=' + (changed.length > 0) + '\n');
+          appendFileSync(process.env.GITHUB_OUTPUT, 'branch=' + branch + '\n');
+          if (changed.length) {
+            const directory = process.env.RUNNER_TEMP + '/upstream-artifact';
+            mkdirSync(directory);
+            const patch = execFileSync('git', ['diff', '--cached', '--binary', base, '--']);
+            const metadata = {
+              format: 1,
+              repository: process.env.GITHUB_REPOSITORY,
+              runId: process.env.GITHUB_RUN_ID,
+              runAttempt: process.env.GITHUB_RUN_ATTEMPT,
+              baseCommit: base,
+              component,
+              candidates: changed.map(({ component, pinnedVersion, candidateVersion, candidateCommit }) => ({
+                component, pinnedVersion, candidateVersion, candidateCommit,
+              })),
+              patchSha256: createHash('sha256').update(patch).digest('hex'),
+            };
+            writeFileSync(directory + '/candidate.patch', patch, { flag: 'wx' });
+            writeFileSync(directory + '/candidate.json', JSON.stringify(metadata, null, 2) + '\n', { flag: 'wx' });
+            console.log('Prepared upstream artifact for ' + changed.length + ' candidate(s)');
+          }
           const details = changed.map(candidate => [
             candidate.component,
             candidate.pinnedVersion + ' -> ' + candidate.candidateVersion,
             '(' + candidate.candidateCommit + ')',
           ].join(' ')).join(', ');
-          appendFileSync(process.env.GITHUB_OUTPUT, 'changed=' + (changed.length > 0) + '\n');
           appendFileSync(process.env.GITHUB_STEP_SUMMARY, changed.length
             ? 'Synced upstream candidates: ' + details + '\n'
-            : 'All upstream components are current.\n');
+            : (all ? 'All upstream components are' : component + ' is') + ' current.\n');
           NODE
+      - name: Upload immutable candidate patch
+        id: artifact
+        if: steps.sync.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/upstream-artifact/
+          if-no-files-found: error
+          retention-days: 7
       - name: Install validation dependencies
         if: steps.sync.outputs.changed == 'true'
         run: npm install --ignore-scripts --no-package-lock --no-audit --no-fund
       - name: Run release gate
         if: steps.sync.outputs.changed == 'true'
         run: npm run check:release
+
+  upstream-pull-request:
+    if: needs.sync-and-gate.result == 'success' && needs.sync-and-gate.outputs.changed == 'true' && github.ref == 'refs/heads/main'
+    needs: sync-and-gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ needs.sync-and-gate.outputs.artifact-id }}
+          path: ${{ runner.temp }}/upstream-artifact
+          run-id: ${{ github.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify candidate artifact and apply approved patch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARTIFACT_ID: ${{ needs.sync-and-gate.outputs.artifact-id }}
+          EXPECTED_ARTIFACT_DIGEST: ${{ needs.sync-and-gate.outputs.artifact-digest }}
+          EXPECTED_COMPONENT: ${{ inputs.component || 'all' }}
+          EXPECTED_BASE_COMMIT: ${{ github.sha }}
+        run: |
+          artifact=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID")
+          artifact_digest=$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).digest)' "$artifact")
+          artifact_run_id=$(node -e 'process.stdout.write(String(JSON.parse(process.argv[1]).workflow_run.id))' "$artifact")
+          artifact_head_sha=$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).workflow_run.head_sha)' "$artifact")
+          artifact_repository_id=$(node -e 'process.stdout.write(String(JSON.parse(process.argv[1]).workflow_run.repository_id))' "$artifact")
+          repository_id=$(gh api "repos/$GITHUB_REPOSITORY" --jq .id)
+          test "$artifact_digest" = "sha256:$EXPECTED_ARTIFACT_DIGEST"
+          test "$artifact_run_id" = "$GITHUB_RUN_ID"
+          test "$artifact_head_sha" = "$EXPECTED_BASE_COMMIT"
+          test "$artifact_repository_id" = "$repository_id"
+          node scripts/apply-upstream-artifact.mjs --dir "$RUNNER_TEMP/upstream-artifact" --component "$EXPECTED_COMPONENT" --base "$EXPECTED_BASE_COMMIT"
       - name: Create or update upstream pull request
-        if: steps.sync.outputs.changed == 'true'
+        id: pr
         uses: peter-evans/create-pull-request@v7
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          branch: automation/upstream-update
+          branch: ${{ needs.sync-and-gate.outputs.branch }}
           base: main
           delete-branch: true
           commit-message: 'chore: sync upstream projects'
@@ -88,3 +175,11 @@ jobs:
             Keep the embedded Deep PTC Stack sources aligned with their upstream repositories.
 
             The workflow records exact versions and commits in upstreams.lock.json, then runs npm run check:release before updating this pull request.
+      - name: Summarize pull request result
+        env:
+          PR_OPERATION: ${{ steps.pr.outputs.pull-request-operation || 'none' }}
+          PR_NUMBER: ${{ steps.pr.outputs.pull-request-number }}
+        run: |
+          printf '%s\n%s %s\n%s %s\n' \
+            '' 'Pull request operation:' "$PR_OPERATION" 'Pull request number:' "${PR_NUMBER:-n/a}" \
+            >> "$GITHUB_STEP_SUMMARY"

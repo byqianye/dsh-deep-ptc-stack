@@ -10,7 +10,13 @@
 
 ## 核对锁定版本
 
-GitHub Actions 的 Upstream update 工作流每周一检查三个上游，也可在 main 上手动运行。发现候选提交后，它先试算并同步候选版本，再运行 npm run check:release，通过后创建或更新一个指向 main 的 PR。三路合并有冲突或发布门禁失败时，工作流失败并保留日志，不会更新候选 PR。
+GitHub Actions 的 **Upstream update** 工作流每周一检查三个上游。也可以在 `main` 上手动运行，`component` 默认为 `all`。选择 `deep-ptc`、`pstack` 或 `live-compact` 时，只检查指定上游。
+
+工作流把候选同步与 PR 创建分在两个 job 中。只读的同步 job 在发布门禁运行前上传包含候选补丁与提交信息的不可变 artifact。PR job 仅在门禁通过后启动，核对 artifact 摘要、来源运行和上游管理路径，再应用补丁并创建 PR。
+
+`all` 使用 `automation/upstream-update` 创建或更新指向 `main` 的 PR。单组件使用 `automation/upstream-update-<component>`，每个组件有独立的 PR 分支。运行摘要显示 PR 操作和编号。没有候选更新时，同步 job 摘要说明当前组件没有更新。三路合并有冲突或发布门禁失败时，工作流失败并保留日志。
+
+工作流权限在 GitHub 仓库的 Actions 设置中保持默认的 `Workflow permissions: Read repository contents and packages permissions`。要用 `GITHUB_TOKEN` 创建或更新 PR，还需启用 `Allow GitHub Actions to create and approve pull requests`；这是与默认只读工作流权限分开的开关。关闭该开关时，PR 创建动作会失败。
 
 执行离线漂移检查或从锁定提交重建。重建目标须为未创建的目录。
 
