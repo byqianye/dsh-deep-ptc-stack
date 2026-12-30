@@ -3114,10 +3114,11 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
       });
       ctx.on("agent/pre-step", async (event, next) => {
         const { agent, signal } = event;
-        if (!owns(this, agent) || this.stateFor(agent).enabled === false) return next?.();
+        if (!ownsAutomatic(this, agent) || this.stateFor(agent).enabled === false) return next?.();
+        const session = agent.session;
         await this.waitForMaintenance(agent, signal);
         if (typeof next !== "function") return;
-        if (!owns(this, agent)) return next();
+        if (!ownsAutomatic(this, agent, session)) return next();
         const settings = hybridSettings(this.liveConfig);
         // Order the admitted batch once, even in pure Penro mode. Let downstream
         // errors propagate and never mutate the claimed inbox or committed history.

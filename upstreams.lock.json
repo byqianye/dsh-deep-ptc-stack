@@ -1147,7 +1147,7 @@
       "commit": "4f818bae75e5a69435904fe2431507a7aa6a8213",
       "sourceSha256": "GbU34XGJLUyqZtOXZlHSjRoLTc5voW5dKvRYBfAptT0",
       "patch": "patches/upstream/live-compact.patch",
-      "patchSha256": "h5e2R-1T-mVBr1ZuN4k3IeE8lbRvJaBaWZKhM9cwCeY",
+      "patchSha256": "-SUFCg_ILN_q6u4tvVbpsIfd67rUpQL2UArtlsGAg50",
       "files": {
         "live-compact/LICENSE": "-3fEPrx_Zpa7Gzx2ME20DSVHfJTWK0nbSvs0bxZ052ak",
         "live-compact/LICENSE-PENRO": "-ctpUz0z1iiX8JddSp-692Irc70N9YMEDJAifeWMTTyw",
@@ -1160,7 +1160,7 @@
         "live-compact/cooldown.js": "-_J7FfUVHz4a8yG4mesNBE0PbLX8Kk4tKoKifgIZFafs",
         "live-compact/gate.js": "-qdNcJtPwkKk3ZYy01Qt-2Xe4-bRH4TBnIpNmJVgs8zw",
         "live-compact/icon.svg": "-_-Zwia9EO9eE7qn5ruUL43lsaKTbA_p0HSGl9SoEgRg",
-        "live-compact/index.js": "-Rx0ObUxsGp85n4JOujicyEdH9ptRquM9LUzdUfmj1vg",
+        "live-compact/index.js": "-hvAJbAhAYaoukR-FbhrKNq1IkvbucAXSom_QcFgupAs",
         "live-compact/package-lock.json": "-Bnr4RlTNq40ZXgQXA5eePVMXbeBFb7f608o2_mhZgNY",
         "live-compact/package.json": "-E8UjK6hJTw73JAOjfyEJzp9MYFBMUw-xVllKQ1FuUcw",
         "live-compact/penro-controls.js": "-9yVIThArwZ9MBeMWXtEkrxnl043vrwP5N3mJJhfNFas",
