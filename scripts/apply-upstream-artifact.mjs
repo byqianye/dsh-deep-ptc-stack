@@ -12,7 +12,8 @@ const { values } = parseArgs({ options: {
 if (!values.dir || !values.component || !values.base) throw new Error('expected --dir DIR --component COMPONENT --base COMMIT');
 
 const artifactDir = resolve(values.dir);
-const patch = readFileSync(resolve(artifactDir, 'candidate.patch'));
+const patchPath = resolve(artifactDir, 'candidate.patch');
+const patch = readFileSync(patchPath);
 const metadata = JSON.parse(readFileSync(resolve(artifactDir, 'candidate.json'), 'utf8'));
 const allowedComponents = ['all', ...Object.keys(components)];
 assert(allowedComponents.includes(values.component), 'invalid selected component');
@@ -48,9 +49,8 @@ function git(args, encoding = 'utf8') {
 assert.equal(git(['rev-parse', 'HEAD']).trim(), values.base, 'checked out base does not match artifact');
 assert.equal(git(['status', '--porcelain', '--untracked-files=all']).trim(), '', 'working tree is not clean');
 assert.equal(git(['diff', '--cached', '--name-only']).trim(), '', 'index is not clean');
-git(['apply', '--cached', '--check', resolve(artifactDir, 'candidate.patch')]);
-git(['apply', '--cached', resolve(artifactDir, 'candidate.patch')]);
-const paths = git(['diff', '--cached', '--name-only', '-z'], null).toString().split(String.fromCharCode(0)).filter(Boolean);
+git(['apply', '--cached', patchPath]);
+const paths = git(['diff', '--cached', '--no-renames', '--name-only', '-z'], null).toString().split(String.fromCharCode(0)).filter(Boolean);
 assert(paths.length > 0, 'candidate patch has no file changes');
 
 for (const path of paths) {
@@ -66,5 +66,5 @@ for (const candidate of metadata.candidates) {
   assert.equal(pin.version, candidate.candidateVersion, 'candidate version differs from lock file');
 }
 
-git(['restore', '--worktree', '--', ...paths]);
+git(['apply', patchPath]);
 console.log('Applied validated upstream artifact for ' + [...seen].join(', '));

@@ -12,6 +12,8 @@
 
 GitHub Actions 的 **Upstream update** 工作流每周一检查三个上游。也可以在 `main` 上手动运行，`component` 默认为 `all`。选择 `deep-ptc`、`pstack` 或 `live-compact` 时，只检查指定上游。
 
+手动运行单组件时，可填写该上游已经发布的 `upstream_tag`，例如 `v1.4.0`。留空时从上游默认分支取候选。两种方式都会将候选的精确提交写入锁文件。
+
 工作流把候选同步与 PR 创建分在两个 job 中。只读的同步 job 在发布门禁运行前上传包含候选补丁与提交信息的不可变 artifact。PR job 仅在门禁通过后启动，核对 artifact 摘要、来源运行和上游管理路径，再应用补丁并创建 PR。
 
 `all` 使用 `automation/upstream-update` 创建或更新指向 `main` 的 PR。单组件使用 `automation/upstream-update-<component>`，每个组件有独立的 PR 分支。运行摘要显示 PR 操作和编号。没有候选更新时，同步 job 摘要说明当前组件没有更新。三路合并有冲突或发布门禁失败时，工作流失败并保留日志。

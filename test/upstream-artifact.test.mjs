@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +23,8 @@ function fixture(t, includeOutsidePath = false) {
   const oldPin = lock.components['live-compact'];
   write(checkout, 'upstreams.lock.json', JSON.stringify(lock, null, 2) + '\n');
   write(checkout, 'live-compact/plan.js', "export const plan = 'old';\n");
+  write(checkout, 'live-compact/obsolete.js', "export const obsolete = true;\n");
+  write(checkout, 'outside.js', "export const outside = true;\n");
   git(checkout, 'init', '-q');
   git(checkout, 'config', 'user.name', 'Artifact test');
   git(checkout, 'config', 'user.email', 'artifact-test@example.invalid');
@@ -38,7 +40,8 @@ function fixture(t, includeOutsidePath = false) {
   write(checkout, 'upstreams.lock.json', JSON.stringify(lock, null, 2) + '\n');
   write(checkout, 'live-compact/plan.js', "export const plan = 'candidate';\n");
   write(checkout, 'live-compact/README.en.md', '# Live Compact 1.4.0\n');
-  if (includeOutsidePath) write(checkout, 'README.md', '# outside component scope\n');
+  rmSync(join(checkout, 'live-compact/obsolete.js'));
+  if (includeOutsidePath) renameSync(join(checkout, 'outside.js'), join(checkout, 'live-compact/outside.js'));
   git(checkout, 'add', '--all');
   const patch = execFileSync('git', ['-C', checkout, 'diff', '--cached', '--binary', base, '--']);
   const metadata = {
@@ -89,15 +92,16 @@ function run(data, metadata = data.metadata) {
   });
 }
 
-test('applies scoped upstream changes including newly added files', t => {
+test('applies scoped upstream changes including file additions and deletions', t => {
   const data = fixture(t);
   const result = run(data);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(readFileSync(join(data.checkout, 'live-compact/README.en.md'), 'utf8'), '# Live Compact 1.4.0\n');
   assert.match(readFileSync(join(data.checkout, 'live-compact/plan.js'), 'utf8'), /candidate/u);
+  assert.equal(existsSync(join(data.checkout, 'live-compact/obsolete.js')), false);
 });
 
-test('rejects a candidate patch that includes files outside the component scope', t => {
+test('rejects moving a file from outside the component scope into it', t => {
   const data = fixture(t, true);
   const result = run(data);
   assert.equal(result.status, 1, result.stdout + result.stderr);

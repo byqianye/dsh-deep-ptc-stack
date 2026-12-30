@@ -15,6 +15,9 @@ on:
           - deep-ptc
           - pstack
           - live-compact
+      upstream_tag:
+        description: Optional published tag for a single component (defaults to upstream HEAD)
+        type: string
 
 concurrency:
   group: upstream-update
@@ -48,6 +51,7 @@ jobs:
         id: sync
         env:
           UPSTREAM_COMPONENT: ${{ inputs.component || 'all' }}
+          UPSTREAM_TAG: ${{ inputs.upstream_tag }}
         run: |
           node --input-type=module <<'NODE'
           import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -59,8 +63,13 @@ jobs:
             throw new Error('Invalid upstream component');
           }
           const all = component === 'all';
+          const tag = process.env.UPSTREAM_TAG || '';
+          if (tag && (all || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/u.test(tag))) {
+            throw new Error('An upstream tag requires one component and a valid tag name');
+          }
           const check = ['scripts/upstream.mjs', 'check', '--json'];
           if (!all) check.push(component);
+          if (tag) check.push('--ref', 'refs/tags/' + tag);
           const candidates = JSON.parse(execFileSync(process.execPath, check, { encoding: 'utf8' }));
           const changed = candidates.filter(candidate => candidate.changed);
           const base = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
@@ -71,15 +80,20 @@ jobs:
             execFileSync(process.execPath, [
               'scripts/upstream.mjs', 'sync', candidate.component, '--ref', candidate.candidateCommit,
             ], { stdio: 'inherit' });
+            execFileSync('git', ['add', '--all'], { stdio: 'inherit' });
+            execFileSync('git', ['-c', 'user.name=github-actions[bot]', '-c',
+              'user.email=41898282+github-actions[bot]@users.noreply.github.com',
+              'commit', '-m', 'Sync ' + candidate.component], { stdio: 'inherit' });
           }
-          if (changed.length) execFileSync('git', ['add', '--all'], { stdio: 'inherit' });
           const branch = all ? 'automation/upstream-update' : 'automation/upstream-update-' + component;
           appendFileSync(process.env.GITHUB_OUTPUT, 'changed=' + (changed.length > 0) + '\n');
           appendFileSync(process.env.GITHUB_OUTPUT, 'branch=' + branch + '\n');
           if (changed.length) {
             const directory = process.env.RUNNER_TEMP + '/upstream-artifact';
             mkdirSync(directory);
-            const patch = execFileSync('git', ['diff', '--cached', '--binary', base, '--']);
+            const patch = execFileSync('git', ['diff', '--binary', '--no-renames', base, 'HEAD', '--'], {
+              maxBuffer: 128 * 1024 * 1024,
+            });
             const metadata = {
               format: 1,
               repository: process.env.GITHUB_REPOSITORY,
@@ -127,6 +141,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
+      actions: read
       contents: write
       pull-requests: write
     steps:
@@ -139,6 +154,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.sync-and-gate.outputs.artifact-id }}
           path: ${{ runner.temp }}/upstream-artifact
+          merge-multiple: true
           run-id: ${{ github.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
       - name: Verify candidate artifact and apply approved patch
