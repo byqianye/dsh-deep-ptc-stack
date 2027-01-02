@@ -578,7 +578,7 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
       ...mine.map(version => version.phase === 'dismissed'
         ? h(ClosedStub, { key: versionKey(version), card: version, t })
         : h(CardVersion, { key: versionKey(version), sessionId, version, size: sizes.get(version),
-          archived: archivedFor(version), run, t })));
+          archived: index.archived.get(version), run, t })));
   }
 
   function waitingVersions(state, features) {

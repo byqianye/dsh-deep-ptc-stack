@@ -120,8 +120,11 @@ export function project(id, source) {
     const target = sourcePath(id, path);
     if (!target) continue;
     let bytes = data;
-    if (id === 'deep-ptc' && data.includes('deep-ptc-mode') && !data.includes(0) && isUtf8(data)) {
-      bytes = Buffer.from(data.toString().replaceAll('deep-ptc-mode', 'deep-ptc-stack'));
+    if (id === 'deep-ptc' && !data.includes(0) && isUtf8(data)) {
+      const text = data.toString()
+        .replaceAll('deep-ptc-mode', 'deep-ptc-stack')
+        .replace(/(locale\s*:\s*['"])deep-ptc(['"])/gu, '$1deep-ptc-stack$2');
+      if (text !== data.toString()) bytes = Buffer.from(text);
     }
     if (id === 'live-compact' && path === 'package.json') {
       bytes = liveManifest(version);

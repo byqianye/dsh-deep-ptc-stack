@@ -24,12 +24,6 @@
 # 启动失败（dsh-client-modules/lib/index.js:946-951）。子目录的 package.json 不带
 # dsh.client，这一行因此不是客户端来源。详见 lib/uninstall-guard/index.mjs 头注释。
 - insert:
-    - id: deep-ptc-settings
-      name: dsh-deep-ptc-stack
-      config:
-        environment: auto
-        wslDistribution: ''
-
     - id: compaction-spine
       name: "./live-compact/shell.js"
       config:
@@ -40,3 +34,9 @@
       config:
         presetId: deep-ptc-stack
         fallbackId: standard
+
+    - id: deep-ptc-settings
+      name: dsh-deep-ptc-stack
+      config:
+        environment: auto
+        wslDistribution: ''

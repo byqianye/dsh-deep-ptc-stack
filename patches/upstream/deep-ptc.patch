@@ -1,5 +1,5 @@
 diff --git a/cordis.patch.yml b/cordis.patch.yml
-index 4ce957eca268a990ed6c80864800dc9fc3378fe8..94c0a7b13ab96c19ebf95246f270e76af1dbb89f 100644
+index 4ce957eca268a990ed6c80864800dc9fc3378fe8..48cc8b8c3c91e2a28fade7933ac494c47991603d 100644
 --- a/cordis.patch.yml
 +++ b/cordis.patch.yml
 @@ -1 +1,25 @@
@@ -29,8 +29,7 @@ index 4ce957eca268a990ed6c80864800dc9fc3378fe8..94c0a7b13ab96c19ebf95246f270e76a
 +# 第二行引用就抛「resolves from multiple active Loader sources」并让整个桌面端
 +# 启动失败（dsh-client-modules/lib/index.js:946-951）。子目录的 package.json 不带
 +# dsh.client，这一行因此不是客户端来源。详见 lib/uninstall-guard/index.mjs 头注释。
-@@ -7,0 +32,11 @@
-+
+@@ -2,0 +27,11 @@
 +    - id: compaction-spine
 +      name: "./live-compact/shell.js"
 +      config:
@@ -41,6 +40,7 @@ index 4ce957eca268a990ed6c80864800dc9fc3378fe8..94c0a7b13ab96c19ebf95246f270e76a
 +      config:
 +        presetId: deep-ptc-stack
 +        fallbackId: standard
++
 diff --git a/lib/core/lifecycle.mjs b/lib/core/lifecycle.mjs
 index 674b97c687078697cc1dbdd764276e724276dd2d..6bdf9abe029d494ce42e7fb977bb994489bd3151 100644
 --- a/lib/core/lifecycle.mjs
@@ -671,6 +671,13 @@ index 0000000000000000000000000000000000000000..abe291008ff1528936a4ed6b71ac5490
 +++ b/lib/model.mjs
 @@ -0,0 +1 @@
 +export * from './preset/model.mjs';
+diff --git a/lib/native/model-state.mjs b/lib/native/model-state.mjs
+index a8add4d615cafa5742e945299d33a52042c23725..c0d1e87ac7ead7deded58dc8cf167cd20a7add82 100644
+--- a/lib/native/model-state.mjs
++++ b/lib/native/model-state.mjs
+@@ -10 +10 @@ export function modelState(id) {
+-    policy: { rev: 0, mode: 'inherit', routes: [], permission: 'consult', concurrency: 2 },
++    policy: { rev: 0, mode: 'off', routes: [], permission: 'consult', concurrency: 2 },
 diff --git a/lib/notify/assets/popup.ps1 b/lib/notify/assets/popup.ps1
 index afaf66f85396353facc40ac7b7a3f31a738ea07b..3921f1e6495bdb121c5e5399424f1d2c7b95cff4 100644
 --- a/lib/notify/assets/popup.ps1
@@ -680,12 +687,12 @@ index afaf66f85396353facc40ac7b7a3f31a738ea07b..3921f1e6495bdb121c5e5399424f1d2c
 -    if ($handle -eq [IntPtr]::Zero) {
 +    } else {
 diff --git a/lib/preset/base-snapshot.json b/lib/preset/base-snapshot.json
-index b729348b2b6139e6404114ac2ca123157bf05251..38a1a3200f5ccc5ad8b47aa4226949e015107191 100644
+index b729348b2b6139e6404114ac2ca123157bf05251..7d0fa7a969c8fdc34364afd6d81f6c713a67bc91 100644
 --- a/lib/preset/base-snapshot.json
 +++ b/lib/preset/base-snapshot.json
 @@ -3 +3 @@
 -  "verifiedUpstream": "0.4.0-rc.1",
-+  "verifiedUpstream": "0.3.0-rc.3",
++  "verifiedUpstream": "0.4.0-rc.2",
 diff --git a/lib/preset/freshness.mjs b/lib/preset/freshness.mjs
 index 9167d736965807e873ca12519d670f9440cb2422..e0618f677b7665ee56a51092c2821ca863c562cc 100644
 --- a/lib/preset/freshness.mjs
@@ -2370,7 +2377,7 @@ index 52c563af689ff613cfcda7466e2dc33e0e857d84..53a4d60ed09d7b6e481f0aed13e14bee
 -    if (preset !== 'deep-ptc' || !sessionId || current !== sessionId ||
 +    if (preset !== 'deep-ptc-stack' || !sessionId || current !== sessionId ||
 diff --git a/src/client/conversation-cards.js b/src/client/conversation-cards.js
-index 739db47111ea91bb64ea18e52a34e7a39529c685..73ac14c3199076f5ac07a4855e210dee993caed3 100644
+index 739db47111ea91bb64ea18e52a34e7a39529c685..26443fe620e39016712c25a99905d4fffb424eaf 100644
 --- a/src/client/conversation-cards.js
 +++ b/src/client/conversation-cards.js
 @@ -525 +525,4 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
@@ -2404,9 +2411,6 @@ index 739db47111ea91bb64ea18e52a34e7a39529c685..73ac14c3199076f5ac07a4855e210dee
 +      const active = new Set(versions.filter(version => needsDecision(version) && !archivedFor(version)).map(versionKey));
 +      cardDrafts.reconcilePending(sessionId, active);
 +    }, [sessionId, state, index]);
-@@ -570 +581 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
--          archived: index.archived.get(version), run, t })));
-+          archived: archivedFor(version), run, t })));
 @@ -582,6 +593,2 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
 -      if (!cardDrafts.begin(id)) return { ok: false, error: { message: 'unavailable' } };
 -      let result;
@@ -2438,7 +2442,7 @@ index 4a344f11840e952be89cd5785a6828285a832ccd..b7c396c54cf10186c6d4a0cc742a50a2
 -    const active=preset==='deep-ptc' && !task?.side && !task?.delegated && features.effective('deepGroup');
 +    const active=preset==='deep-ptc-stack' && !task?.side && !task?.delegated && features.effective('deepGroup');
 diff --git a/src/client/index.js b/src/client/index.js
-index 7abe62bb00ba6b4e6a5ec57a6aa029ef52976efc..2e33e5c118cdd400c21a7b7dc63efc4b3aca1517 100644
+index a4842a95ffbd28755e5336978504ba591df3f9ac..2e33e5c118cdd400c21a7b7dc63efc4b3aca1517 100644
 --- a/src/client/index.js
 +++ b/src/client/index.js
 @@ -141 +141 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
@@ -2485,16 +2489,12 @@ index 7abe62bb00ba6b4e6a5ec57a6aa029ef52976efc..2e33e5c118cdd400c21a7b7dc63efc4b
 @@ -421 +434 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -        setting: key => formValue(ctx.configForms.get(NS), key), deep: id => SESSIONS.map.get(id)?.preset === 'deep-ptc' }));
 +        setting: key => formValue(ctx.configForms.get(NS), key), deep: id => SESSIONS.map.get(id)?.preset === 'deep-ptc-stack' }));
-@@ -443,2 +456,2 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -443 +456 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -          name: 'plugins.item', id: 'deep-ptc', order: 41,
--          label: () => t('title'), locale: 'deep-ptc',
 +          name: 'plugins.item', id: 'deep-ptc-stack', order: 41,
-+          label: () => t('title'), locale: 'deep-ptc-stack',
-@@ -448,2 +461,2 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -448 +461 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -          name: 'settings.section', id: 'deep-ptc', order: 24,
--          label: () => t('title'), locale: 'deep-ptc',
 +          name: 'settings.section', id: 'deep-ptc-stack', order: 24,
-+          label: () => t('title'), locale: 'deep-ptc-stack',
 @@ -454 +467 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -          name: 'settings.section.icon', id: 'deep-ptc',
 +          name: 'settings.section.icon', id: 'deep-ptc-stack',
@@ -2506,96 +2506,30 @@ index 7abe62bb00ba6b4e6a5ec57a6aa029ef52976efc..2e33e5c118cdd400c21a7b7dc63efc4b
 +        label: () => t('lc_title'), locale: 'deep-ptc-stack',
 +      }, props => h(LocalizedSlot, { ...props, component: props => h(LiveCompactSettings, { ...props, form: liveForm }) })))), `${PLUGIN}: live compact settings`);
 +    } catch {}
-@@ -460 +480 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--    optional(ctx.slots, { name: 'conversation.chat.commandview', key: SKILL_COMMAND_NAME, locale: 'deep-ptc' },
-+    optional(ctx.slots, { name: 'conversation.chat.commandview', key: SKILL_COMMAND_NAME, locale: 'deep-ptc-stack' },
-@@ -462 +482 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--    optional(ctx.slots, { name: 'conversation.chat.commandview', key: CARD_COMMAND_NAME, locale: 'deep-ptc' },
-+    optional(ctx.slots, { name: 'conversation.chat.commandview', key: CARD_COMMAND_NAME, locale: 'deep-ptc-stack' },
-@@ -482 +502 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--              name: 'conversation.chat.node', key: kind, locale: 'deep-ptc', inject,
-+              name: 'conversation.chat.node', key: kind, locale: 'deep-ptc-stack', inject,
-@@ -515 +535 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--          name: 'conversation.input.dock', id: 'deep-ptc-group-approval', order: 3, locale: 'deep-ptc',
-+          name: 'conversation.input.dock', id: 'deep-ptc-group-approval', order: 3, locale: 'deep-ptc-stack',
-@@ -520 +540 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--          name: 'conversation.input.dock', id: 'deep-ptc-waiting', order: 4, locale: 'deep-ptc',
-+          name: 'conversation.input.dock', id: 'deep-ptc-waiting', order: 4, locale: 'deep-ptc-stack',
-@@ -525 +545 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--          name: 'conversation.input.dock', id: 'deep-ptc-task', order: 5, locale: 'deep-ptc',
-+          name: 'conversation.input.dock', id: 'deep-ptc-task', order: 5, locale: 'deep-ptc-stack',
-@@ -530 +550 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--          name: 'conversation.input.dock', id: 'deep-ptc-skills', order: 7, locale: 'deep-ptc',
-+          name: 'conversation.input.dock', id: 'deep-ptc-skills', order: 7, locale: 'deep-ptc-stack',
-@@ -537 +557 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--          name: 'conversation.input.dock', id: 'deep-ptc-direct', order: 6, locale: 'deep-ptc',
-+          name: 'conversation.input.dock', id: 'deep-ptc-direct', order: 6, locale: 'deep-ptc-stack',
-@@ -546 +566 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--    optional(ctx.slots, { name: 'conversation.chat.commandview', key: 'deep-ptc-virtual-dsh', locale: 'deep-ptc' },
-+    optional(ctx.slots, { name: 'conversation.chat.commandview', key: 'deep-ptc-virtual-dsh', locale: 'deep-ptc-stack' },
-@@ -548,3 +568,3 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--    optional(ctx.slots, { name: 'conversation.chat.commandview', key: BRIEF_COMMAND_NAME, locale: 'deep-ptc' }, quietCommand(BRIEF_COMMAND_NAME));
--    optional(ctx.slots, { name: 'conversation.chat.commandview', key: PROJECT_COMMAND_NAME, locale: 'deep-ptc' }, quietCommand(PROJECT_COMMAND_NAME));
--    optional(ctx.slots, { name: 'conversation.chat.commandview', key: TASK_CONTROL_COMMAND_NAME, locale: 'deep-ptc' }, quietCommand(TASK_CONTROL_COMMAND_NAME));
-+    optional(ctx.slots, { name: 'conversation.chat.commandview', key: BRIEF_COMMAND_NAME, locale: 'deep-ptc-stack' }, quietCommand(BRIEF_COMMAND_NAME));
-+    optional(ctx.slots, { name: 'conversation.chat.commandview', key: PROJECT_COMMAND_NAME, locale: 'deep-ptc-stack' }, quietCommand(PROJECT_COMMAND_NAME));
-+    optional(ctx.slots, { name: 'conversation.chat.commandview', key: TASK_CONTROL_COMMAND_NAME, locale: 'deep-ptc-stack' }, quietCommand(TASK_CONTROL_COMMAND_NAME));
-@@ -552 +572 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--      optional(ctx.slots, { name: 'conversation.chat.commandview', key, locale: 'deep-ptc' }, quietCommand(key));
-+      optional(ctx.slots, { name: 'conversation.chat.commandview', key, locale: 'deep-ptc-stack' }, quietCommand(key));
-@@ -554 +574 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--    optional(ctx.slots, { name: 'conversation.chat.commandview', key: GROUP_COMMAND, locale: 'deep-ptc' }, quietCommand(GROUP_COMMAND));
-+    optional(ctx.slots, { name: 'conversation.chat.commandview', key: GROUP_COMMAND, locale: 'deep-ptc-stack' }, quietCommand(GROUP_COMMAND));
-@@ -556 +576 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--    optional(ctx.slots, { name: 'conversation.session.header.actions', id: 'deep-ptc-group', order: 30, locale: 'deep-ptc' },
-+    optional(ctx.slots, { name: 'conversation.session.header.actions', id: 'deep-ptc-group', order: 30, locale: 'deep-ptc-stack' },
 @@ -559 +579 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -      // Only an explicit legacy session opt-in can mount one of the old chat tabs.
 +      // Dynamic CLI chat tabs (Codex 对话 / Claude 对话 / Antigravity 对话) next to 对话 / 轨迹 / 统计 / 特点卡片.
 @@ -565 +585 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -            const deepOn = current?.preset === 'deep-ptc' && formValue(form, 'deepGroup') !== false;
 +            const deepOn = current?.preset === 'deep-ptc-stack' && formValue(form, 'deepGroup') !== false;
-@@ -575 +595 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--                  locale: 'deep-ptc',
-+                  locale: 'deep-ptc-stack',
 @@ -591 +611 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -            const wanted = current?.preset === 'deep-ptc' && formValue(form, 'deepGroup') !== false;
 +            const wanted = current?.preset === 'deep-ptc-stack' && formValue(form, 'deepGroup') !== false;
-@@ -594 +614 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--                name: 'conversation.view', id: 'deep-ptc-team', order: 51, locale: 'deep-ptc', label: () => t('teamTab'),
-+                name: 'conversation.view', id: 'deep-ptc-team', order: 51, locale: 'deep-ptc-stack', label: () => t('teamTab'),
 @@ -622 +642 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -            const wanted = SESSIONS.current()?.preset === 'deep-ptc' && formValue(form, 'projectCards') !== false;
 +            const wanted = SESSIONS.current()?.preset === 'deep-ptc-stack' && formValue(form, 'projectCards') !== false;
-@@ -625 +645 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--                name: 'conversation.view', id: 'deep-ptc-project', order: 50, locale: 'deep-ptc', label: () => t('projectTab'),
-+                name: 'conversation.view', id: 'deep-ptc-project', order: 50, locale: 'deep-ptc-stack', label: () => t('projectTab'),
-@@ -645 +665 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--        locale: 'deep-ptc', label: () => t('castTitle') },
-+        locale: 'deep-ptc-stack', label: () => t('castTitle') },
 @@ -652 +672 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -          const run = (id, input) => child.remote.commands.execute(id, '/deep-ptc-group ' + JSON.stringify({ ...input, sessionId:id }), []);
 +          const run = (id, input) => child.remote.commands.execute(id, '/deep-ptc-group ' + JSON.stringify({ ...input, sessionId: id }), []);
-@@ -656,5 +676,5 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -656,4 +676,4 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -        optional(child.slots, { name:'conversation.session.panel.section', id:'deep-ptc-stackls', order:3,
--          locale:'deep-ptc', label:()=>t('groupTitle') },
+-          locale:'deep-ptc-stack', label:()=>t('groupTitle') },
 -          props => h(Boundary,null,h(LocalizedSlot,{ ...props, form, component:ModelPanel })));
 -        optional(child.slots, { name: 'conversation.session.panel.section', id: 'deep-ptc', order: 5,
--          locale: 'deep-ptc', label: () => t('sideTitle'), inject: sessionTools(child) },
 +        optional(child.slots, { name: 'conversation.session.panel.section', id: 'deep-ptc-models', order: 3,
 +          locale: 'deep-ptc-stack', label: () => t('groupTitle') },
 +          props => h(Boundary, null, h(LocalizedSlot, { ...props, form, component: ModelPanel })));
 +        optional(child.slots, { name: 'conversation.session.panel.section', id: 'deep-ptc-stack', order: 5,
-+          locale: 'deep-ptc-stack', label: () => t('sideTitle'), inject: sessionTools(child) },
-@@ -663 +683 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--        optional(child.slots, { name: 'conversation.composer.dock', id: 'deep-ptc-side', order: 89, locale: 'deep-ptc', inject: sessionTools(child) },
-+        optional(child.slots, { name: 'conversation.composer.dock', id: 'deep-ptc-side', order: 89, locale: 'deep-ptc-stack', inject: sessionTools(child) },
-@@ -666 +686 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--        optional(child.slots, { name: 'conversation.input.right', id: 'deep-ptc-capsule', order: 80, locale: 'deep-ptc' },
-+        optional(child.slots, { name: 'conversation.input.right', id: 'deep-ptc-capsule', order: 80, locale: 'deep-ptc-stack' },
-@@ -692 +712 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
--          name: 'sidebar.right.pane.tab', key: PLUGIN, locale: 'deep-ptc', inject: sessionTools(child),
-+          name: 'sidebar.right.pane.tab', key: PLUGIN, locale: 'deep-ptc-stack', inject: sessionTools(child),
 diff --git a/src/client/live-compact-settings.js b/src/client/live-compact-settings.js
 new file mode 100644
 index 0000000000000000000000000000000000000000..78ce430b5d00a8e78ca750ec4d90245e2c0a4b5a
