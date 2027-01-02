@@ -6,9 +6,9 @@ DeepSeek Harness 的深度 PTC 模式。选择 `deep-ptc-stack` 后，工作规�
 
 ## 当前版本
 
-`dsh-deep-ptc-stack@3.0.4` 与 `dsh-deep-ptc-tui@3.0.4-tui` 同步 Deep PTC 3.7.0、pstack 1.0.3 和 Live Compact 1.3.5。Deep Group 增加 OpenCode 与原生模型工作台，项目卡改为按 DSH workspace 身份保存，搜索、技能权限和任务执行跟随新宿主接口。Live Compact 更新归档与引擎交接流程，同时保留融合包的 DSH 生命周期管理。
+`dsh-deep-ptc-stack@3.0.5` 与 `dsh-deep-ptc-tui@3.0.5-tui` 同步 Deep PTC 3.9.0、pstack 1.0.4 和 Live Compact 1.4.4。Deep PTC 会等待仍在运行的 DSH 直属子代理，避免主任务重复续跑。Live Compact 更新预设卸载、托管路由计费和折叠诊断。详见[更新记录](CHANGELOG.md)。
 
-已在本工作树运行上游锁定重放、语法检查和项目回归。当前发布门禁覆盖 DSH `0.3.0-rc.3` 与 `0.3.0-rc.4` 隔离宿主。真实桌面 GUI、活动 profile、真实账号、真实模型请求和完整 TUI 交互仍需在目标机器上人工复核。
+发布门禁使用 DSH `0.3.0-rc.3` 与 `0.3.0-rc.4` 隔离宿主。真实桌面 GUI、活动 profile、真实账号、真实模型请求和完整 TUI 交互需在目标机器上人工复核。
 
 ## 🧩 模块
 
@@ -30,7 +30,7 @@ DeepSeek Harness 的深度 PTC 模式。选择 `deep-ptc-stack` 后，工作规�
 2. 重新加载插件或重启 DSH。新建会话，选择 **深度 PTC 模式**（`deep-ptc-stack`）。
 3. 在 **设置 → 深度 PTC** 选择执行环境。终端使用与内核版本配套的 `dsh-deep-ptc-tui` 作为该 profile 的入口。
 
-升级已经安装的 bundle 时，先停用同 profile 中单独的 `dsh-live-compact`，安装 `3.0.4` 后重新加载插件或重启 DSH，再重新打开已有的深度 PTC 会话。使用源码目录时可以直接指定 checkout，使用归档时先执行 `npm pack`，随后在 DSH plugin manager 中安装生成的 `.tgz`。TUI profile 同步安装 `dsh-deep-ptc-tui@3.0.4-tui`，它会精确依赖 `dsh-deep-ptc-stack@3.0.4`。
+升级已经安装的 bundle 时，先停用同 profile 中单独的 `dsh-live-compact`，安装 `3.0.5` 后重新加载插件或重启 DSH，再重新打开已有的深度 PTC 会话。使用源码目录时可以直接指定 checkout，使用归档时先执行 `npm pack`，随后在 DSH plugin manager 中安装生成的 `.tgz`。TUI profile 同步安装 `dsh-deep-ptc-tui@3.0.5-tui`，它会精确依赖 `dsh-deep-ptc-stack@3.0.5`。
 
 | 设置 | 默认 | 关闭后的行为 |
 | --- | --- | --- |

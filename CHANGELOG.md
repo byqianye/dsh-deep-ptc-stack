@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.0.5 · 2027-01-02 · 更新三个上游项目
+
+- Deep PTC 3.9.0 等待运行中的 DSH 直属子代理，避免主任务重复续跑。手动恢复与结束编辑会协调定时续跑，自动通过的任务卡在桌面和网页端占满对话行宽。[上游发布说明](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/releases/tag/v3.9.0)
+- pstack 锁定官方 `v1.0.4`，内置 69 个技能。更新了相关技能对 OpenCode 和 Grok Build 历史记录与技能目录的说明，以及 `poteto-mode` 的 Claude 桌面端计划工具指引。[上游发布说明](https://github.com/michael-denyer/pstack-claude/releases/tag/v1.0.4)
+- Live Compact 1.4.4 更新预设热重载与卸载还原，修复托管服务商缺少 `baseURL` 时的计费误判，并细化 L3 折叠拒绝原因与重试提示。大压缩设置可成对指定摘要服务商和模型。[上游发布说明](https://github.com/Tranquillitatis-Lab/dsh-live-compact/releases/tag/v1.4.4)
+- 主包更新为 `3.0.5`，TUI 配套更新为 `3.0.5-tui` 并精确依赖同版内核。
+
 ## 3.0.4 · 2026-12-29 · 更新三个上游项目
 
 - Deep PTC 更新至 3.7.0、pstack 更新至 1.0.3、Live Compact 更新至 1.3.5。Deep Group 增加 OpenCode 与原生模型工作台，项目卡改用 DSH workspace 身份保存。

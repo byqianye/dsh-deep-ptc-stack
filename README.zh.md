@@ -2,19 +2,19 @@
 
 [English](README.md) · [集成说明](README.en.md) · MIT · [更新日志](CHANGELOG.md) · [测试报告](TEST_REPORT.md) · [来源与许可](NOTICE.md) · [终端版说明](https://github.com/byqianye/dsh-deep-ptc-stack/blob/main/tui/README.md)
 
-## 3.0.4 当前更新
+## 3.0.5 当前更新
 
-`dsh-deep-ptc-stack@3.0.4` 与 `dsh-deep-ptc-tui@3.0.4-tui` 同步 Deep PTC 3.7.0、pstack 1.0.3 和 Live Compact 1.3.5。Deep Group 增加 OpenCode 与原生模型工作台，项目卡按 DSH workspace 身份保存，搜索、技能权限和任务执行跟随新宿主接口。包名和 preset ID 保持不变，已链接的 DSH profile 可以原地升级。各版本的详细变更见更新日志。
+`dsh-deep-ptc-stack@3.0.5` 与 `dsh-deep-ptc-tui@3.0.5-tui` 同步 Deep PTC 3.9.0、pstack 1.0.4 和 Live Compact 1.4.4。Deep PTC 会等待仍在运行的 DSH 直属子代理，避免主任务重复续跑。Live Compact 更新预设卸载、托管路由计费和折叠诊断。已链接的 DSH profile 可以原地升级。详见[更新日志](CHANGELOG.md)。
 
-本轮已运行上游锁定重放、语法检查、核心回归、TUI 回归、发布前元数据检查、冲突审计和隔离发布矩阵。真实桌面 GUI、活动 profile、真实账号、真实模型请求和完整交互式 TUI 仍需在目标机器上人工复核。
+发布门禁使用 DSH `0.3.0-rc.3` 与 `0.3.0-rc.4` 隔离宿主。真实桌面 GUI、活动 profile、真实账号、真实模型请求和完整交互式 TUI 需在目标机器上人工复核。
 
-当前兼容目标是原版 DSH 和 DSH Desktop Next 2.0.29-next。本页记录的是已核对的接口契约和本轮验证边界，不代表所有 DSH 版本或第三方插件都已测试。
+当前 3.0.5 发布门禁目标为 DSH 0.3.0-rc.3 和 0.3.0-rc.4。下面的旧版记录说明先前核对过的接口，不代表本轮运行时验收已经完成。
 
 ## 3.0.0 集成内容
 
 - **一个 preset。** 包从运行中宿主提供的 PTC 声明派生 `deep-ptc-stack`。profile 仍由 DSH 管理默认 preset 的选择。
 - **pstack。** 包含 69 个技能，位于 `pstack-skills/`，由 DSH skill manager 按需加载。技能根 rank 为 `600`，位于项目技能根 `100/200`、`user-dsh` 的 `400` 和 `user-agents` 的 `500` 之后。包内 `poteto-mode` 实际胜出且可加载时才加入默认提示。三个适配过名称的技能使用 `pstack-` 前缀。
-- **Live Compact 1.3.5。** 包注册上下文压缩引擎，并让派生的 Deep PTC preset 使用包内导出。Live Compact 会压缩对话历史、归档过大的入站输出，并支持折叠较早的上下文。模型可用 `live_compact_context` 读取或搜索归档。
+- **Live Compact 1.4.4。** 包注册上下文压缩引擎，并让派生的 Deep PTC preset 使用包内导出。Live Compact 会压缩对话历史、归档过大的入站输出，并支持折叠较早的上下文。模型可用 `live_compact_context` 读取或搜索归档。
 - **Deep PTC。** 保留任务确认、交互卡片、暂停和恢复、项目卡及 Deep Group。关闭 pstack 后，独立的 deep-group-member 技能根仍可用。
 - **移除 dsh-stack 模式。** 包内没有 st-* 技能目录、stack-loop turn guard 或 skill-i18n runtime。
 
@@ -37,11 +37,10 @@ plugin_manager({ action: "install_bundle", target: "/path/to/dsh-deep-ptc-stack"
 ## 兼容性与验证
 
 - **原版 DSH。** 核对源码提交 `9e7a0955611d0ce6ad198b8b750cbb90ee1d120b`，检查 additive `customSkillDirs`、技能根优先级、`selectedDefault` 和 `/name` 技能路由。本轮没有启动独立原版 DSH 安装。
-- **DSH Desktop Next。** 从 DSH Desktop Next `2.0.29-next` 提取应用模块并进行隔离检查，验证 preset 派生、默认 `poteto-mode` 发现、技能正文加载、`live_compact_context` 绑定和一次 Live Compact AgentLoop 压缩。
-- **冲突审计。** 三个 profile fixture 通过技能 catalog 审计。包内 `poteto-mode` 只有在实际胜出且可加载时才注入默认提示，个人和项目技能保留更高优先级。包将三个适配名称发布为 `pstack-reflect`、`pstack-teach` 和 `pstack-poteto-help`。
-- **本地检查。** 可靠性复核通过 782 项测试中的 780 项，2 项按环境跳过。DSH rc.3 和 rc.4 各通过十场景矩阵、动态设置更新、旧会话升级、故障注入与回滚。见 [TEST_REPORT.md](TEST_REPORT.md) 与 [融合架构](docs/fusion-architecture.md)。
+- **3.0.4 记录。** 之前工作树的 Desktop Next 模块检查和三个 profile fixture 冲突审计记录可在历史发布报告中查阅，不作为本次 3.0.5 验收结果。
+- **3.0.5 验收状态。** 核心和 TUI 回归、发布前元数据检查、冲突审计及隔离发布矩阵尚待本轮运行后更新。真实桌面 GUI、活动 profile、真实账号、真实模型请求和完整交互式 TUI 需在目标机器复核。
 
-隔离测试没有验收 Desktop Next GUI、活动 profile 设置页、真实账号或真实模型请求。审计范围以外的第三方插件尚未验证。带日期的插件记录见 [COMPATIBILITY.md](COMPATIBILITY.md)。
+此前隔离检查未验收 Desktop Next GUI、活动 profile 设置页、真实账号或真实模型请求。审计范围以外的第三方插件尚未验证。带日期的插件记录见 [COMPATIBILITY.md](COMPATIBILITY.md)。
 
 以下章节保留较早版本的更新记录。每条记录只适用于所注明的版本和当时测试的宿主。
 

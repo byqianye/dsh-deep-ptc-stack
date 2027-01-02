@@ -1,14 +1,14 @@
 # NOTICE — 上游来源、版权与改动
 
-本仓库保留一个 DSH preset，ID 为 `deep-ptc-stack`。包内有 Deep PTC runtime、pstack 的 69 个技能和 Live Compact 1.2.0。Stack 的技能目录、回合守卫和技能本地化 runtime 已从当前实现移除。
+本仓库保留一个 DSH preset，ID 为 `deep-ptc-stack`。包内有 Deep PTC 3.9.0 runtime、pstack 1.0.4 的 69 个技能和 Live Compact 1.4.4。Stack 的技能目录、回合守卫和技能本地化 runtime 已从当前实现移除。
 
 ## 上游来源
 
 | 上游项目 | 采用内容 | 版权与许可 |
 |---|---|---|
-| [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode) 3.0.1 | Deep PTC runtime 和预设派生 | Copyright (c) 2026 lishize20040802-rgb，MIT |
-| [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude) 1.0.1 | `plugins/pstack/skills/` 下的 69 个技能 | Copyright (c) 2026 Lauren Tan；Copyright (c) 2026 Michael Denyer，MIT，原文见 `LICENSE-PSTACK` |
-| [Tranquillitatis-Lab/dsh-live-compact](https://github.com/Tranquillitatis-Lab/dsh-live-compact) 1.2.0 | `live-compact/` 上下文压缩引擎 | Copyright (c) 2026 Merkyor，MIT；Penro Loop 改编部分 Copyright (c) 2026 Xiangjin Xie，Apache-2.0 |
+| [lishize20040802-rgb/dsh-deep-ptc-mode](https://github.com/lishize20040802-rgb/dsh-deep-ptc-mode/tree/v3.9.0) 3.9.0 | Deep PTC runtime 和预设派生 | Copyright (c) 2026 lishize20040802-rgb，MIT |
+| [michael-denyer/pstack-claude](https://github.com/michael-denyer/pstack-claude/tree/v1.0.4) 1.0.4 | `plugins/pstack/skills/` 下的 69 个技能 | Copyright (c) 2026 Lauren Tan；Copyright (c) 2026 Michael Denyer，MIT，原文见 `LICENSE-PSTACK` |
+| [Tranquillitatis-Lab/dsh-live-compact](https://github.com/Tranquillitatis-Lab/dsh-live-compact/tree/v1.4.4) 1.4.4 | `live-compact/` 上下文压缩引擎 | Copyright (c) 2026 Merkyor，MIT；Penro Loop 改编部分 Copyright (c) 2026 Xiangjin Xie，Apache-2.0 |
 | [58fly/dsh-stack](https://github.com/58fly/dsh-stack) 0.4.0 | `lib/guard-lifecycle.mjs` 卸载生命周期清理 helper 及适配后的卸载守卫 | Copyright (c) 2026 sunjingzhi，MIT |
 
 本包自身修改以 MIT 发布，完整文本见 [LICENSE](LICENSE)。Live Compact 组件的许可文件见 `live-compact/LICENSE`、`live-compact/LICENSE-PENRO` 和 `live-compact/NOTICE`。
