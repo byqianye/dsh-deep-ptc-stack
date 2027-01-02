@@ -1158,7 +1158,7 @@
       "commit": "d746c7832cc1dbfbee30de8cde146fc4d8575c38",
       "sourceSha256": "gDFBZRcHicEgytHsmIRDpgTlGkoDqCb9l2rE0MwW_C8",
       "patch": "patches/upstream/live-compact.patch",
-      "patchSha256": "cs1a7baVJnFk_N9oskfBc3f_cbWtVJOXJ3ay0pCYajs",
+      "patchSha256": "3toUGIusnOivV3WrPAglBUK8VLIT8tK5PDgSw8BPbqM",
       "files": {
         "live-compact/LICENSE": "-3fEPrx_Zpa7Gzx2ME20DSVHfJTWK0nbSvs0bxZ052ak",
         "live-compact/LICENSE-PENRO": "-ctpUz0z1iiX8JddSp-692Irc70N9YMEDJAifeWMTTyw",
@@ -1171,7 +1171,7 @@
         "live-compact/client/live-compact-dock.js": "-7XVT5hEsa4vBgMr3eD1Iy_UHOkhqOoVUPpjgz-9bOQQ",
         "live-compact/compact-prefix.js": "-Fj608txuIHDOy3_ps8TQSGdGBM5vmCHSKX-gmgUW6Ig",
         "live-compact/cooldown.js": "-_J7FfUVHz4a8yG4mesNBE0PbLX8Kk4tKoKifgIZFafs",
-        "live-compact/gate.js": "-WYMznJCfYJMSSZozFuvzR47Rl8KBuj7U5KbK944TBFY",
+        "live-compact/gate.js": "-JlJ0C9bvh-SUSRKKrnfyTlDoEFCzX-lUKemfC4d1lN0",
         "live-compact/icon.svg": "-_-Zwia9EO9eE7qn5ruUL43lsaKTbA_p0HSGl9SoEgRg",
         "live-compact/index.js": "-jYF77Ckql6eVnROW0hCVwZoyCZRzvmQ2hQCVVJvAca8",
         "live-compact/package-lock.json": "-u_0w8Y0kx2fnmfrfr4rlkcJiuL8o7Xb5vwurZP4G420",

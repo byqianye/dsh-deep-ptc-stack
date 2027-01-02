@@ -1,5 +1,5 @@
 diff --git a/live-compact/gate.js b/live-compact/gate.js
-index 3bca259d1c328dbc035d958a2adb69cbd6f8639a..e819523b3b71d1253736628464a3ae0d0d146760 100644
+index 3bca259d1c328dbc035d958a2adb69cbd6f8639a..863cdac800a6399f069a8cf33c2a34d019610cfc 100644
 --- a/live-compact/gate.js
 +++ b/live-compact/gate.js
 @@ -0,0 +1,2 @@
@@ -10,6 +10,9 @@ index 3bca259d1c328dbc035d958a2adb69cbd6f8639a..e819523b3b71d1253736628464a3ae0d
 +// 融合版：引擎随主包发布，preset 行与官方预设接管都引用主包的子路径导出。
 +const OURS = "dsh-deep-ptc-stack/live-compact";
 +const SELF_SHELL = fileURLToPath(new URL("./shell.js", import.meta.url));
+@@ -57 +61 @@ function pinPresetTreeImport(tree, expectedCount) {
+-  if (!tree || expectedCount <= 0) return;
++  if (!tree || typeof tree.import !== "function" || expectedCount <= 0) return;
 @@ -134,10 +138,5 @@ export function warnCompactionStandDown(ctx, logger = contextProperty(ctx, "logg
 -const require = createRequire(import.meta.url);
 -
@@ -74,9 +77,27 @@ index 3bca259d1c328dbc035d958a2adb69cbd6f8639a..e819523b3b71d1253736628464a3ae0d
 -          else ctx.logger?.warn?.(`spine: 本会话未接管预设 ${label}，请检查 dsh-live-compact 加载和激活状态。`);
 +          if (success) ctx.logger?.info?.(`spine: 已接管已挂载预设 ${label}，压缩引擎 ${OURS}。`);
 +          else ctx.logger?.warn?.(`spine: 本会话未接管预设 ${label}，请检查 ${OURS} 加载和激活状态。`);
-@@ -748 +751 @@ export function installPresetGate(ctx, config = {}, { legacy = false, deferCommi
+@@ -742,2 +744,0 @@ export function installPresetGate(ctx, config = {}, { legacy = false, deferCommi
+-    const selector = permitted();
+-    if (!selector) return resolved;
+@@ -745,0 +747,6 @@ export function installPresetGate(ctx, config = {}, { legacy = false, deferCommi
++    const presetTree = isolatedGroup(entry) ? fiberEntry?.parent?.tree : undefined;
++    const selector = permitted();
++    if (!selector) {
++      pinPresetTreeImport(presetTree, countActiveOurs(resolved));
++      return resolved;
++    }
+@@ -748 +755,4 @@ export function installPresetGate(ctx, config = {}, { legacy = false, deferCommi
 -    if (isolatedGroup(entry) && !mounted && Array.isArray(selector) && afterRegistration()) return resolved;
-+    if (isolatedGroup(entry) && !mounted && afterRegistration()) return resolved;
++    if (presetTree && !mounted && afterRegistration()) {
++      pinPresetTreeImport(presetTree, countActiveOurs(resolved));
++      return resolved;
++    }
+@@ -754,3 +764 @@ export function installPresetGate(ctx, config = {}, { legacy = false, deferCommi
+-    if (rewritten !== resolved && isolatedGroup(entry)) {
+-      pinPresetTreeImport(fiberEntry?.parent?.tree, countActiveOurs(rewritten));
+-    }
++    pinPresetTreeImport(presetTree, countActiveOurs(rewritten));
 diff --git a/live-compact/index.js b/live-compact/index.js
 index a972ab7732e91b3d0c49925b31db9e147f09967f..d4a4373d9fdc42647cc0ab7fa27b1e7b963464c1 100644
 --- a/live-compact/index.js

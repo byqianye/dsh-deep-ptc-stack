@@ -58,7 +58,7 @@ function countActiveOurs(list) {
 }
 
 function pinPresetTreeImport(tree, expectedCount) {
-  if (!tree || expectedCount <= 0) return;
+  if (!tree || typeof tree.import !== "function" || expectedCount <= 0) return;
   let state = pinnedTrees.get(tree);
   if (state) {
     state.remaining += expectedCount;
@@ -742,21 +742,26 @@ export function installPresetGate(ctx, config = {}, { legacy = false, deferCommi
   }
   gate.disposeListener = ctx.on("internal/config", function (fiber, next) {
     const resolved = next();
-    const selector = permitted();
-    if (!selector) return resolved;
     const fiberEntry = entryOf(fiber);
     const entry = fiberEntry?.options;
+    const presetTree = isolatedGroup(entry) ? fiberEntry?.parent?.tree : undefined;
+    const selector = permitted();
+    if (!selector) {
+      pinPresetTreeImport(presetTree, countActiveOurs(resolved));
+      return resolved;
+    }
     const mounted = isolatedGroup(entry) && mountedPresetId(root, fiber);
     // While a generation is mounting, an include id is not proof of selection.
-    if (isolatedGroup(entry) && !mounted && afterRegistration()) return resolved;
+    if (presetTree && !mounted && afterRegistration()) {
+      pinPresetTreeImport(presetTree, countActiveOurs(resolved));
+      return resolved;
+    }
     const loadable = packageLoadable();
     const presetIds = mounted ? [mounted] : outerPresetIds(fiber);
     const selectedEntry = presetIds.length ? { ...entry, presetId: presetIds[0], presetIds } : entry;
     const rewritten = rewritePresetConfig(resolved, loadable, config, selectedEntry, selector);
     const id = mounted || rewritten?.id || rewritten?.config?.id || entry?.id;
-    if (rewritten !== resolved && isolatedGroup(entry)) {
-      pinPresetTreeImport(fiberEntry?.parent?.tree, countActiveOurs(rewritten));
-    }
+    pinPresetTreeImport(presetTree, countActiveOurs(rewritten));
     if (rewritten !== resolved && id && !seen.has(String(id))) {
       seen.add(String(id));
       const engine = engineEntry(rewritten);
