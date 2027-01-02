@@ -1,8 +1,8 @@
 diff --git a/pstack-skills/automate-me/SKILL.md b/pstack-skills/automate-me/SKILL.md
-index f1e4e7398355777190a11ed9e676c73f4f120318..b95889df94d6cd10768f3a7348688d23919b7a09 100644
+index 98aeb3a90b7bb108aa5570fcadc4383dbdac3628..26818f5c2548f1be821f3e870a7de4267dba6fe5 100644
 --- a/pstack-skills/automate-me/SKILL.md
 +++ b/pstack-skills/automate-me/SKILL.md
-@@ -115 +114,0 @@ Run a description-optimization loop only if the skill's trigger accuracy turns o
+@@ -119 +118,0 @@ Run a description-optimization loop only if the skill's trigger accuracy turns o
 -
 diff --git a/pstack-skills/poteto-help/SKILL.md b/pstack-skills/poteto-help/SKILL.md
 index 8388ffdee263d2c7b542adc95bb0b41a2795655c..882257598512c7f575a77d2d5970599648f49d9b 100644
@@ -137,7 +137,7 @@ index b170e0cd8572b645184f173129a51f12ed706835..69d04f914d0046dbb7dfea7296aae8e6
 -// can use up the watch's query-error limit.
 +// same workflow, event, and head.
 diff --git a/pstack-skills/reflect/SKILL.md b/pstack-skills/reflect/SKILL.md
-index b5033d292ef79b2c5c7d7723520ce9353ab72271..662cf5925f5c77f8d62eba79d2e5b9df9859fa22 100644
+index 615fad77df351ff73ce18c8851e4cba5b4946147..710b1afde794601d715315f512728c72003d6832 100644
 --- a/pstack-skills/reflect/SKILL.md
 +++ b/pstack-skills/reflect/SKILL.md
 @@ -2 +2 @@
