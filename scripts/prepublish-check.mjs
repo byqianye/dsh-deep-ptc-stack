@@ -16,6 +16,7 @@ import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+import { advisorPackageErrors } from './advisor-package-contract.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
@@ -112,8 +113,13 @@ for (const ref of selfRefs) {
 if (missing.length === 0) ok(`${selfRefs.size} 个自引用全部有 export 且文件存在`);
 else for (const item of missing) bad(`exports 缺 ${item} —— 该行 import 时会抛 ERR_PACKAGE_PATH_NOT_EXPORTED，整个预设进 broken`);
 
-// ── 4. 私有路径与本地残留 ──────────────────────────────────────────────────
-section('④ 不能进包的东西');
+section('④ advisor slot 的 Cordis 加载边界');
+const advisorErrors = advisorPackageErrors(root, readFileSync(join(root, 'cordis.patch.yml'), 'utf8'));
+if (advisorErrors.length === 0) ok('advisor loader target is package-contained and its nested package has no dsh.client');
+else for (const error of advisorErrors) bad(error);
+
+// ── 5. 私有路径与本地残留 ──────────────────────────────────────────────────
+section('⑤ 不能进包的东西');
 
 const privatePaths = [
   '/home/qianye',
@@ -151,8 +157,8 @@ for (const leftover of ['package-lock.json']) {
   if (existsSync(join(root, leftover))) warn(`${leftover} 会被 npm 忽略，但建议删除以免误提交`);
 }
 
-// ── 5. 技能目录形状 ────────────────────────────────────────────────────────
-section('⑤ 技能目录形状');
+// ── 6. 技能目录形状 ────────────────────────────────────────────────────────
+section('⑥ 技能目录形状');
 
 const skillsDir = join(root, 'skills');
 const dirs = existsSync(skillsDir) ? readdirSync(skillsDir, { withFileTypes: true }) : [];
