@@ -1,4 +1,4 @@
-# DSH Live Compact v1.4.0
+# DSH Live Compact v1.4.4
 
 <p align="center">
   <img src="docs/penro-v121-parity-matrix.png" alt="Live Compact × Penro Loop v1.2.1 4-Repo Capability Alignment Matrix" width="100%">
@@ -6,25 +6,51 @@
 
 [中文说明](README.md) · [Installation](#installation) · [Benchmarks](#benchmarks) · [Changelog and contributor credits](CHANGELOG.md)
 
-## Full alignment with `Penro Loop v1.2.1` — L3 takes the lead, L2 provides lossless relief under pressure, and local models pay zero rent
+## Changes in v1.4.4 (2027-01-02)
+
+- Preset takeover no longer causes `unmanaged-plugin` or `restart-required` during updates or removal. Uninstalling restores the original preset engine (#297).
+- Hosted providers without a `baseURL` use cloud billing. Token meter failures identify the provider and appear once when the turn ends without new content (#298).
+- Set `summarizationProvider` and `summarizationModel` together in compaction settings, or clear both to use the current session model by default. Configure per-model `modelPolicies` in `cordis.patch.yml` (#299).
+- Fold rejections report valid ranges, change counts, token budgets and retries left. Two rejections still pause folding for the turn (#300).
+
+![DSH Live Compact v1.4.3 Native 1M Paper §4.2 Benchmark](docs/benchmark-dsh-v143-ds41flash-1m.png)
+
+## Changes in v1.4.3 (2027-01-01)
+
+- Fixed a P0 multi-turn L3 folding deadlock introduced in v1.4.1 (#272). As in Penro Loop v1.2.1, only `PolicyController.decide()` evaluates whole-pool economics. Small batches no longer pay for rewriting the entire remaining suffix.
+- `offer()` retains per-range profitability checks (#286) and checks up to four displayed ranges against `minEconomicRelief` and the 800-token notice budget. It starts with the oldest ranges and slides past a prefix that saves too little.
+
+## Changes in v1.4.2 (2026-12-31)
+
+- DSH 0.4 routes using `defaultMaxTokens` now skip turn-end cuts that would rewrite too much cache for too little gain. Guarded requests still require matching `maxTokens` (#290).
+- DeepSeek V4 aliases use the corresponding Flash or Pro rates. Unlisted models on paid proxies use fallback cloud rates when the host supplies only partial pricing (#292).
+- Oversized backups from native compaction are rejected before older backups rotate (#295). Shadow recovery tests now run reliably alongside other tests (#291).
+
+## Changes in v1.4.1 (2026-12-30)
+
+- DSH 0.4.x support extends to later prereleases and stable patches. Mounted presets inherit root changes while keeping explicit overrides. Enabling `firstStepPrefix` takes effect on the next new session.
+- In `auto` mode, explicit positive prices identify paid models on loopback and private proxies. Unpriced and zero-cost models on the same proxy stay local. When DS Bot hides the composer dock, the status pill moves to the input dock with a single poller.
+- The 15 community PRs improve archive writes, subagent tracking, replay fidelity and L3 fold budgets. See the [changelog](CHANGELOG.md).
+
+## v1.4.0 Full alignment with `Penro Loop v1.2.1` — L3 takes the lead, L2 provides lossless relief under pressure, and local models pay zero rent
 
 - **L3 gets the first look at the original work.** In the default 1M hybrid configuration, L3 can summarize completed work from about 83K tokens (83,108) when the savings justify it. The adaptive L2 threshold starts at about 251K (251,658). At low pressure, L2 protects the last two user turns. Each layer gives the other four steps after a commit. The default `bigGate` follows the host limit, closing the `650K→838.9K` gap.
-- **Local, zero-cost and flat-rate routes keep the KV cache.** Choose `billingMode` from `auto | metered | local | flat`. Penro's `rentCost: () => 0` eliminates cloud rent for local endpoints, `$0` routes and subscriptions. `LOCAL_COMPUTE_RATES = [10, 1, 25]` estimates relative compute costs. Skipping routine L2 cuts and L3 folds avoids repeated prefill and helps preserve time to first token (TTFT) and exact details in 3D modeling and analysis. L1 still archives long outputs. Near the limit, `hardUrgent` can trigger emergency relief.
+- **Local, zero-cost and flat-rate routes keep the KV cache.** Choose `billingMode` from `auto | metered | local | flat`. Penro's `rentCost: () => 0` eliminates cloud rent for local inference, `$0` routes and subscriptions. `LOCAL_COMPUTE_RATES = [10, 1, 25]` estimates relative compute costs. Skipping routine L2 cuts and L3 folds avoids repeated prefill and helps preserve time to first token (TTFT) and exact details in 3D modeling and analysis. L1 still archives long outputs. Near the limit, `hardUrgent` can trigger emergency relief.
 - **#246 aligns `usableWindow` with DSH from the first request.** At 128K the defaults give 49,152 tokens on DSH 0.2/0.3 and 65,536 on 0.4. Both give 838,860 at 1M. Set `penroUsableWindow` to lower that budget. The `latest` preset again accumulates `archiveMisses` to discourage premature folds. Routine L3 uses a sublinear occupancy floor and caps the estimated cache-read rate at 10% of the input rate under automatic pricing. Each routine batch covers up to four ranges. Rent pauses for eight steps after a fold.
 - **All six community PRs are included.** Thanks to @Carvyo (#241, #242, #243), @ggfgfgf-on (#238, #244, #245), @a135309, @IThinkItsaName and @xlinshan. The release retains the session handover checks, archive write and recall safeguards, Windows file checks and linear-time reclamation under `EBUSY` (#236).
 
 ## Benchmarks
 
-### v1.4.0 Native 1M Paper §4.2 Benchmark (`DeepSeek-V4.1-Flash` · K3.2 Flash Judge)
+### v1.4.3 Native 1M Paper §4.2 Benchmark (`DeepSeek-V4.1-Flash` · K3.2 Flash Judge)
 
-Aligned with **`arXiv:2612.27532` §4.2 Table 3** (`1,000K` context window, `maxTokens=16,384`; all three arms on LongDS-145 judged uniformly by **Kimi Code `K3.2 Flash` (`temp=1`)**; full structured JSON in [`docs/benchmark-dsh-v140-1m.json`](docs/benchmark-dsh-v140-1m.json)):
+Aligned with **`arXiv:2612.27532` §4.2 Table 3** (`1,000K` context window, `maxTokens=16,384`; paired Stock vs `v1.4.3` on LongDS-145 judged uniformly by **Kimi Code `K3.2 Flash` (`temp=1`)**; full structured JSON in [`docs/benchmark-dsh-v143-1m.json`](docs/benchmark-dsh-v143-1m.json)):
 
-- **React-8 SWE**: strict binary solves jumped from **`0/8` (Stock & v1.3.5) to `4/8`** (`S3–S6` consecutive `100.00%`, `S1 99.05%`, `S2 99.52%`, mean **`88.28%`** vs Stock `26.76%` **`+61.52 pp`**), peak context **`793.2K → 633.1K (−20.2%)`**, KV hit **`98.58% (+0.64 pp)`**, **`2,017s` (`−22.4%`) faster than `v1.3.5`**, **`0`** native compactions.
-- **LongDS-145**: **`55/145 (37.93%)`** beating Stock `54/145` with **`0` native compactions (`1 → 0`)** under active L3-primary folding (`L1=36 / L2=49 / L3=136`, peak `794.5K < 838.9K`, KV `98.28%`).
-
-![DSH Live Compact v1.4.0 Native 1M Paper §4.2 Benchmark](docs/benchmark-dsh-v140-ds41flash-1m.png)
+- **React-8 SWE**: strict binary solves jumped from **`0/8` (Stock) to `6/8`** (`S1–S6` six consecutive `100.00%`, `S7 98.57%`, S1–S7 mean **`99.80%`**, 8-stage mean **`89.14%`** vs Stock `26.76%` **`+62.38 pp`**), peak context **`793.2K → 591.9K (−25.4%)`**, uncached input **`2,203.0K` below Stock (`2,219.2K`)**, KV hit **`98.96% (+1.02 pp)`**, **`0`** native compactions.
+- **LongDS-145**: **`62/145 (42.76%)`** beating Stock `54/145` by **`+8` tasks (`+5.52 pp`, `football 20→29`)** with **`−8.8%` total input (`−26.35M` tokens)**, **`−18.1%` wall clock (`17.6 min` faster)**, peak **`757.7K < 800.0K`**, **`0` native compactions (`1 → 0`)**, and combined KV **`98.92%` > Stock `98.83%`**.
 
 ## Installation
+
+Supported DSH range is `>=0.2.0-rc.2 <0.3.0-0 || 0.2.2-rc.1 || >=0.3.0-rc.2 <=0.3.0 || >=0.4.0-alpha.1 <0.5.0-0 || >=0.4.1-alpha.1 <0.5.0-0`. DSH includes prereleases when matching this range. npm may warn about peers on later patch prereleases.
 
 For the web profile, run
 
@@ -42,10 +68,10 @@ dsh plugin --profile headless add dsh-live-compact
 
 | Project | Version | Installation |
 | --- | --- | --- |
-| **DSH Live Compact** | `v1.4.0` | `dsh plugin --profile web add dsh-live-compact` |
-| **[Pi Live Compact](https://github.com/MerkyorLynn/pi-live-compact)** | `v0.4.0` | `pi install npm:pi-live-compact` |
-| **[Codex Live Compact](https://github.com/MerkyorLynn/codex-live-compact)** | `v0.3.0` | [Codex guide](https://github.com/MerkyorLynn/codex-live-compact#readme) |
-| **[AGY Live Compact](https://github.com/MerkyorLynn/agy-live-compact)** | `v0.3.0` | [Antigravity guide](https://github.com/MerkyorLynn/agy-live-compact#readme) |
+| **DSH Live Compact** | `v1.4.4` | `dsh plugin --profile web add dsh-live-compact` |
+| **[Pi Live Compact](https://github.com/MerkyorLynn/pi-live-compact)** | `v0.4.3` | `pi install npm:pi-live-compact` |
+| **[Codex Live Compact](https://github.com/MerkyorLynn/codex-live-compact)** | `v0.3.2` | [Codex guide](https://github.com/MerkyorLynn/codex-live-compact#readme) |
+| **[AGY Live Compact](https://github.com/MerkyorLynn/agy-live-compact)** | `v0.3.2` | [Antigravity guide](https://github.com/MerkyorLynn/agy-live-compact#readme) |
 
 ## How the layers work
 

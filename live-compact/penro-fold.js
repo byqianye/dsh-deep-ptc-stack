@@ -18,11 +18,12 @@ import {
   resolveModelConservatism,
   minEconomicRelief,
   resolveBillingRegime,
-  isLocalEndpointUrl,
+  localTransport,
   POLICY_PRIORS,
   resolvePriceRates,
   resolvePricingCliff,
   inventoryContext,
+  isUserTurnBoundary,
   deletionBoundaryError,
 } from "./penro-policy.js";
 
@@ -33,15 +34,24 @@ const zeroRent = () => 0;
 const ownsField = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 const readFields = ["target", "query", "offset", "limit", "column"];
 
-function snapshotArray(input, max) {
+function snapshotArray(input, max, count) {
   if (!Array.isArray(input)) return;
-  const length = input.length;
+  const length = count ?? input.length;
   if (!Number.isSafeInteger(length) || length < 0 || length > max) return;
   return Array.from({ length }, (_, i) => ownsField(input, i) ? input[i] : undefined);
 }
 const URGENT_GAP = 4;
 const POST_FOLD_GAP = 8;
 const MIN_URGENT_RELIEF = 256;
+const FOLD_REJECTION_COOLDOWN_STRIKES = 3;
+
+function foldRetryTrailer(willRetry) {
+  return willRetry
+    ? " (1 retry left on next step; a second rejection pauses stage fold for this turn.)"
+    : " (0 retries left; stage fold is now paused for this turn—continue the task normally.)";
+}
+
+const rangeName = (start, end) => start === end ? start : start + ".." + end;
 
 const minimumSaving = (tokens) => Math.max(256, Math.ceil(tokens * 0.01));
 const routeKeyOf = (provider, model) => JSON.stringify([provider, model]);
@@ -204,7 +214,7 @@ function foldRanges(groups, include) {
 
 // Host notices still separate ranges, but do not replace the user who received the grant.
 function activeUserSeq(groups) {
-  return groups.findLast((g) => g.kind === "user" && g.genuineUser !== false)?.start;
+  return groups.findLast(isUserTurnBoundary)?.start;
 }
 
 // Inspect the completed program, including dispatches after the find and
@@ -372,11 +382,26 @@ export function penroContext(engine, agent, state, options = {}, settings = hybr
   const cost = options.cost ?? request.cost ?? current.cost ?? defaults?.cost;
   const explicitRates = options.priceRates ?? request.priceRates ?? current.priceRates ?? defaults?.priceRates;
   const routing = resolved ?? engine.engineFor?.(agent, undefined, route, { billing: true });
-  // A positive price on one layer cannot cancel a local signal on another.
+  // Only explicit pricing can distinguish a paid proxy from a local address.
   const regime = resolveBillingRegime({
     ...route, cost, explicitRates, billingMode: settings.billingMode,
   }, [routing, options, request, current, defaults]);
   return { ...route, window, usableWindow, regime, cost, explicitRates };
+}
+
+// Unlisted-route feedback needs an actual cache reading. Missing counters
+// can still provide a pressure estimate; infer a missing zero only when the
+// receipt balances, as in the cut-usage ledger.
+function measuredCacheRead(u) {
+  const { inputTokens: input, outputTokens: output, cacheReadTokens: read,
+    cacheWriteTokens: write = 0, totalTokens: total } = u;
+  const count = n => Number.isSafeInteger(n) && n >= 0;
+  if (!count(write) || (input !== undefined && !count(input)) ||
+      (output !== undefined && !count(output)) || (read !== undefined && !count(read))) return;
+  const sum = (input ?? 0) + (read ?? 0) + write + (output ?? 0);
+  if (!count(sum)) return;
+  if (total === undefined) return read;
+  if (count(input) && count(output) && total === sum) return read ?? 0;
 }
 
 export class PenroSessionController {
@@ -432,8 +457,8 @@ export class PenroSessionController {
     this.configureOptions = Object.fromEntries(["model", "contextWindow", "maxTokens", "reserveTokens", "cacheWriteMultiplier", "priceRates", "cost", "transport"]
       .filter((key) => options[key] !== undefined).map((key) => [key, options[key]]));
     // Preserve the local hint on preset refresh without retaining a URL or its credentials.
-    if (options.engine === "local" || [options.baseURL, options.baseUrl, options.endpoint, options.url].some(isLocalEndpointUrl))
-      this.configureOptions.transport = "local";
+    const transport = localTransport(options);
+    if (transport) this.configureOptions.transport = transport;
     const settings = hybridSettings(this.engine.liveConfig);
     const preset = resolvePreset(this.state.preset ?? settings.penroPreset ?? "latest");
     const { provider, model, window, usableWindow, regime, cost, explicitRates } =
@@ -691,9 +716,9 @@ export class PenroSessionController {
       if (/shadow backup is full|unavailable session archive/i.test(reason)) {
         this.foldPausedForTurn = true;
         this.foldCooldownUntilStep = this.deadlineStep + 12;
-      } else if (this.turnFoldRejections >= 2 || this.consecutiveFoldRejections >= 3) {
+      } else if (this.turnFoldRejections >= 2 || this.consecutiveFoldRejections >= FOLD_REJECTION_COOLDOWN_STRIKES) {
         this.foldPausedForTurn = true;
-        if (this.consecutiveFoldRejections >= 3)
+        if (this.consecutiveFoldRejections >= FOLD_REJECTION_COOLDOWN_STRIKES)
           this.foldCooldownUntilStep = this.deadlineStep + Math.min(32, 8 * (this.consecutiveFoldRejections - 1));
       }
       if (this.foldPausedForTurn) this.revokeGrant();
@@ -735,20 +760,36 @@ export class PenroSessionController {
   hasFoldableSpan(session, measurement) {
     const groups = groupsOf(this, session, measurement);
     const tables = this.policy.settings.preset !== "paper-v1" && retainedTables(session, measurement, this.contextWindow);
-    const lastUser = groups.findLast(g => g.kind === "user");
+    const lastUser = groups.findLast(isUserTurnBoundary);
     const lastWork = groups.findLast(g => g.kind === "work");
     const summaries = groups.filter(g => g.complete && g.kind === "summary").length;
     const ranges = foldRanges(groups, g => {
       if (tables && g.seqs.some(seq => tables.has(seq))) return false;
       return g.kind === "summary" ? summaries >= 2 : g !== lastWork || g.start < lastUser?.start;
     });
-    return ranges.some(this.rangeCosts().profitable);
+    return ranges.some(this.rangeCosts(session).profitable);
   }
-  rangeCosts() {
+  rangeCosts(session) {
     const id = "00000000-0000-0000-0000-000000000000";
-    const directory = `<penro_directory>\n- a [1 tok] → fold:${id}#L1-L1\n</penro_directory>`;
-    const minimum = this.engine.ctx.tokenMeter.estimateMessage(foldCheckpoint(this.pairing, id, "a", directory));
-    const profitable = range => range.tokens - minimum >= minimumSaving(range.tokens);
+    const placeholder = `<penro_directory>\n- a [1 tok] → fold:${id}#L1-L1\n</penro_directory>`;
+    const minimum = this.engine.ctx.tokenMeter.estimateMessage(foldCheckpoint(this.pairing, id, "a", placeholder));
+    // Price the range's real directory and reserve room for a normal summary; the
+    // placeholder above is smaller than a committed checkpoint and can advertise
+    // ranges that fail the per-plan net-saving check.
+    const cost = range => {
+      const dir = directory(session, range.groups, id, this.estimate).text;
+      const base = this.engine.ctx.tokenMeter.estimateMessage(foldCheckpoint(this.pairing, id, "a", dir));
+      // Keep at least a quarter of the required saving available for the summary text itself.
+      const reserve = Math.max(Math.ceil(minimumSaving(range.tokens) / 4), this.policy.est.expectedSummaryOut(range.tokens));
+      return base - 1 + reserve;
+    };
+    const profitable = range => {
+      try {
+        return range.tokens - cost(range) >= minimumSaving(range.tokens);
+      } catch {
+        return false;
+      }
+    };
     return { profitable, minimum };
   }
   get defersLocalCut() {
@@ -769,8 +810,8 @@ export class PenroSessionController {
       : info.summaryTokens - info.removedTokens;
     this.rebaseSurface(delta, session);
     const groups = groupsOf(this, session);
-    const activeUserSeq = groups.findLast((g) => g.kind === "user")?.start;
-    const done = activeUserSeq !== undefined && info.chunkEnd < activeUserSeq;
+    const user = activeUserSeq(groups);
+    const done = user !== undefined && info.chunkEnd < user;
     const inv = inventoryContext(groups);
     this.policy.onLocalWorkPruned(
       done ? "done" : "active", done ? inv.completedTokens : inv.activeTotalTokens, info.removedTokens,
@@ -791,6 +832,9 @@ export class PenroSessionController {
       this.recalledThisTurn.clear();
       this.requestUser = undefined;
       this.resetIgnores();
+      // A turn can start while frozen or disabled. Keep the cross-turn cooldown.
+      this.turnFoldRejections = 0;
+      this.foldPausedForTurn = false;
     }
     if (paused(this.state)) {
       this.cancelCorrection();
@@ -803,8 +847,6 @@ export class PenroSessionController {
     const pending = this.invitation ?? this.grant;
     if (event.type === "step/end" && this.steps > pending?.step) this.afterStep();
     if (event.type === "turn/start") {
-      this.turnFoldRejections = 0;
-      this.foldPausedForTurn = false;
       this.invalidateGrant();
       this.lastRead.clear();
       this.readSteps.clear();
@@ -845,13 +887,14 @@ export class PenroSessionController {
       const promptIn = (u.inputTokens ?? 0) + (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0);
       const nextLatest = promptIn > 0 ? promptIn : (u.totalTokens ?? 0) - (u.outputTokens ?? 0);
       if (Number.isFinite(nextLatest) && nextLatest > 0) {
-        const qualified = nextLatest >= 4096 && !event.data.interrupted;
-        if (this.regime === "unlisted_cloud" && (qualified || u.cacheReadTokens > 0)) {
+        const qualified = nextLatest >= 4096;
+        const read = this.regime === "unlisted_cloud" && !event.data.interrupted ? measuredCacheRead(u) : undefined;
+        if (read !== undefined && (qualified || read > 0)) {
           if (qualified) {
             this.observedRequests++;
-            this.observedCacheRead += Math.max(0, u.cacheReadTokens ?? 0);
+            this.observedCacheRead += read;
           }
-          this.consecutiveUncachedRequests = u.cacheReadTokens > 0 ? 0 : this.consecutiveUncachedRequests + 1;
+          this.consecutiveUncachedRequests = read > 0 ? 0 : this.consecutiveUncachedRequests + 1;
           const uncached = this.consecutiveUncachedRequests >= 3;
           if (uncached !== this.uncachedObserved) {
             this.uncachedObserved = uncached;
@@ -959,7 +1002,7 @@ export class PenroSessionController {
     const prior = sameSurface ? this.grant : null;
     // Only genuine user boundaries terminate a step. Host bookkeeping can
     // follow its result even when the host omits step/end.
-    const last = groups.findLast(g => g.kind === "work" || (g.kind === "user" && g.genuineUser));
+    const last = groups.findLast(g => g.kind === "work" || isUserTurnBoundary(g));
     const work = last?.kind === "work" && last.start >= (this.invitation?.end ?? this.requestSeq) ? last : undefined;
     if (sameSurface && !work && this.requestStep === this.steps) return;
     if (work && !work.settled) return;
@@ -1004,8 +1047,8 @@ export class PenroSessionController {
     this.state.peakTokens = Math.max(this.state.peakTokens ?? 0, pressure);
     // Do not let many tiny completed turns satisfy the relief target on
     // paper when no individual range can pay for its own checkpoint.
-    const { profitable, minimum } = this.rangeCosts();
-    const boundary = groups.findLast(g => g.kind === "user");
+    const { profitable, minimum } = this.rangeCosts(session);
+    const boundary = groups.findLast(isUserTurnBoundary);
     if (boundary) {
       const completed = foldRanges(groups, g => g.kind === "work" && g.start < boundary.start);
       for (const range of completed) {
@@ -1068,20 +1111,15 @@ export class PenroSessionController {
         this.tier.fidelityContract ? fidelityContract : "Preserve constraints, verbatim task codebooks/schemas/mappings, decisions, evidence, failures and next actions; never fabricate missing definitions.",
       ].filter(Boolean).join("\n");
       const entries = shown.map(({ first, last, tokens }) => {
-        const ids = first === last ? first.id : first.id + ".." + last.id;
+        const ids = rangeName(first.id, last.id);
         const title = rangeTitle(first);
         return ids + " (" + tokens + " tokens, " + first.kind + (title ? ": " + title : "") + ")";
       });
       return "<live_compact_notice>Completed ranges: " + entries.join(", ") + ".\n" + guidance + "</live_compact_notice>";
     };
-    const shown = foldable.slice(0, maxChanges);
-    let notice = render(shown);
-    while (shown.length > 1 && this.estimate(notice) > 800) {
-      shown.pop();
-      notice = render(shown);
-    }
     const routine = maxChanges === MAX_ECON_FOLD_CHANGES && this.policy.settings.preset !== "paper-v1";
-    if (bypass || routine) {
+    const qualifies = (shown) => {
+      if (!bypass && !routine) return true;
       // Each final block pays for its own checkpoint, even when all
       // eligible ranges fit in the notice. Retries inherit the original cap.
       const relief = shown.reduce((sum, { first, tokens }) => {
@@ -1092,8 +1130,23 @@ export class PenroSessionController {
       const summaryCount = decision.foldOnlyAuthorized ? shown.reduce((n, r) => n + r.groups.length, 0) : 0;
       const required = bypass ? minimumRelief : Math.min(minEconomicRelief(this.policy.cfg.usableWindow),
         summaryCount >= 4 ? 4000 : Infinity);
-      if (relief < required) return;
+      return relief >= required;
+    };
+    let shown, notice;
+    const starts = routine && !retry ? foldable.length : 1;
+    for (let i = 0; i < starts; i++) {
+      shown = foldable.slice(i, i + maxChanges);
+      while (shown.length && qualifies(shown)) {
+        const text = render(shown);
+        if ((!routine && shown.length === 1) || this.estimate(text) <= 800) {
+          notice = text;
+          break;
+        }
+        shown.pop();
+      }
+      if (notice) break;
     }
+    if (!notice) return;
     // A filtered-out block must neither be deletable nor count as a skipped entry.
     const spans = new Map();
     for (const range of shown)
@@ -1120,6 +1173,9 @@ export class PenroSessionController {
       window: this.contextWindow,
       user: this.requestUser,
       notice: silent ? undefined : notice,
+      entries: shown.map(({ first, last, groups }) => ({
+        label: rangeName(first.id, last.id), ids: groups.map(g => g.id),
+      })),
       allowed: new Set(spans.keys()),
       session: new WeakRef(session),
       spans,
@@ -1200,7 +1256,7 @@ export class PenroSessionController {
       if (!queries?.length || queries.some(q => typeof q !== "string" || !q.trim() || q.length > 512))
         throw Error("Expected 1–8 literal queries");
       const groups = groupsOf(this, session);
-      const latest = groups.findLastIndex((g) => g.kind === "user");
+      const latest = groups.findLastIndex(isUserTurnBoundary);
       const paper = this.policy.settings.preset === "paper-v1";
       const matches = [];
       let truncated = false;
@@ -1253,7 +1309,9 @@ export class PenroSessionController {
         throw Error("For fold or replace, send changes only. Remove read arguments and retry.");
       }
       // Validation, correction dispatch and commit all see the same own fields.
-      const input = hasChanges ? snapshotArray(args.changes, MAX_FOLD_CHANGES) : undefined;
+      const raw = hasChanges ? args.changes : undefined;
+      const rawCount = Array.isArray(raw) ? raw.length : 0;
+      const input = snapshotArray(raw, MAX_FOLD_CHANGES, rawCount);
       const changes = input?.map(change => {
         if (!change || typeof change !== "object" || Array.isArray(change)) return null;
         return Object.fromEntries(Object.getOwnPropertyNames(change).map(key => [key, change[key]]));
@@ -1261,7 +1319,9 @@ export class PenroSessionController {
       if (changes?.some(change => change?.correction === true)) {
         return stageCorrection(this, groups, changes, exec, outer);
       }
-      if (!this.grant || this.grant.session.deref() !== session || this.grant.user !== activeUserSeq(groups) ||
+      if (!this.grant)
+        throw Error("No current fold notice (grant expired, already used, or paused for this turn; wait for a new <live_compact_notice> and continue the task normally)");
+      if (this.grant.session.deref() !== session || this.grant.user !== activeUserSeq(groups) ||
           groups.some(g => g.kind === "work" && g.start >= this.grant.end && g.start < outer.seq))
         throw Error("No current fold notice");
       // The program can append arbitrary logs/return values after this
@@ -1272,7 +1332,9 @@ export class PenroSessionController {
       }
       this.busy = true;
       try {
-        return await commit(this, groups, changes, exec, outer);
+        const willRetry = this.turnFoldRejections < 1 &&
+          this.consecutiveFoldRejections + 1 < FOLD_REJECTION_COOLDOWN_STRIKES;
+        return await commit(this, groups, changes, exec, outer, rawCount, foldRetryTrailer(willRetry));
       } finally {
         if (this.session === attachment) this.busy = false;
       }
@@ -1435,16 +1497,21 @@ function revivesTodo(updates, nodes, used) {
   return updates[0].open || updates.find((update) => !removed(update))?.open === true;
 }
 
-async function commit(controller, groups, changes, exec, outer) {
+async function commit(controller, groups, changes, exec, outer, rawCount, retryTrailer) {
   const { engine, pairing, grant, estimate, session: attachment } = controller;
   const { agent } = exec,
     { session } = agent;
   if (!Array.isArray(changes) || !changes.length || changes.length > grant.maxChanges) {
     grant.retryStep = outer.seq;
-    throw Error(`Expected 1–${grant.maxChanges} changes`);
+    const { maxChanges } = grant;
+    const hint = rawCount > maxChanges
+      ? `submit at most ${maxChanges} listed entries in this call and leave remaining entries for a later notice`
+      : `pass 1–${maxChanges} non-overlapping listed entries`;
+    throw Error(`Expected 1–${maxChanges} changes (got ${rawCount}; ${hint})${retryTrailer}`);
   }
   const used = new Set();
   const experimental = controller.policy.settings.preset === "experimental";
+  const lastUserIndex = groups.findLastIndex(isUserTurnBoundary);
   const plans = changes.map((change, index) => {
     const fields = ["start_id", "end_id", "text", ...(experimental ? ["correction", "override"] : [])];
     if (!change || typeof change !== "object" || Object.keys(change).some((key) => !fields.includes(key))) {
@@ -1480,15 +1547,21 @@ async function commit(controller, groups, changes, exec, outer) {
     const span = groups.slice(i, j + 1);
     if ((correction || override) && (span.length !== 1 || span[0].kind !== "summary" || text === null || correction))
       throw Error("Choose one correction mode for a single summary");
+    const rangeLabel = rangeName(start_id, targetEndId);
     for (const g of span) {
-      if (used.has(g.id) || !g.complete || g.end >= outer.seq || grant.spans.get(g.id) !== g.seqs.join(",")) {
-        grant.retryStep = outer.seq;
-        if (grant.spans.has(start_id) && grant.spans.has(targetEndId) && !grant.spans.has(g.id))
-          throw Error(`Protected or stale range: ${start_id}..${targetEndId} crosses unlisted ${g.kind} group ${g.id}; submit separate changes for separate listed entries`);
-        throw Error("Protected or stale range");
+      if (used.has(g.id))
+        invalid(`Protected or stale range: ${rangeLabel} overlaps another change at ${g.id}; submit non-overlapping listed ranges${retryTrailer}`);
+      if (!g.complete || g.end >= outer.seq || grant.spans.get(g.id) !== g.seqs.join(",")) {
+        if (grant.spans.has(start_id) && grant.spans.has(targetEndId) && !grant.spans.has(g.id)) {
+          const inside = new Set(span.map(group => group.id));
+          const splits = grant.entries.filter(entry => entry.ids.every(id => inside.has(id) && !used.has(id)))
+            .map(entry => entry.label).join(", ");
+          invalid(`Protected or stale range: ${rangeLabel} crosses unlisted ${g.kind} group ${g.id}; submit separate changes${splits ? ": " + splits : " for separate listed entries"}${retryTrailer}`);
+        }
+        invalid(`Protected or stale range: ${rangeLabel}; use listed entries: ${grant.entries.map(entry => entry.label).join(", ")}${retryTrailer}`);
       }
-      used.add(g.id);
     }
+    for (const g of span) used.add(g.id);
     const seqs = span.flatMap((g) => g.seqs);
     const start = seqs[0],
       end = seqs.at(-1);
@@ -1535,11 +1608,11 @@ async function commit(controller, groups, changes, exec, outer) {
       pool:
         removedTokens === removedSummaryTokens
           ? "fold"
-          : groups.indexOf(span[0]) > groups.findLastIndex((g) => g.kind === "user")
+          : i > lastUserIndex
             ? "active"
             : "done",
     };
-    return { target, compactionId, dir, message, price, observation, verify, text, override,
+    return { target, compactionId, dir, message, price, observation, verify, text, override, rangeLabel,
       onlySummaries: span.every((g) => g.kind === "summary"),
       summaryTextTokens: text === null ? 1 : estimate(text.trim()) };
   });
@@ -1565,26 +1638,29 @@ async function commit(controller, groups, changes, exec, outer) {
   }
   const transferred = controller.policy.settings.preset !== "paper-v1" && primary?.onlySummaries &&
     deleted.length && deleted.every((plan) => plan.onlySummaries) ? [primary, ...deleted] : [];
-  const rejectsSaving = (selected) => {
-    const removed = selected.reduce((sum, plan) => sum + plan.observation.removedTokens, 0);
-    return selected.reduce((sum, plan) => sum + plan.saving, 0) < minimumSaving(removed);
+  const checkSaving = (selected, invalidPrice = false) => {
+    const removedTokens = selected.reduce((sum, plan) => sum + plan.observation.removedTokens, 0);
+    const summaryTokens = selected.reduce((sum, plan) => sum + plan.observation.summaryTokens, 0);
+    const saving = removedTokens - summaryTokens;
+    const required = minimumSaving(removedTokens);
+    if (!invalidPrice && saving >= required) return;
+    grant.retryStep = outer.seq;
+    const overheadTokens = selected.reduce((sum, plan) => sum + (plan.text === null
+      ? plan.observation.summaryTokens
+      : engine.ctx.tokenMeter.estimateMessage(foldCheckpoint(pairing, plan.compactionId, "", plan.dir.text))), 0);
+    const maxTextTokens = Math.max(0, removedTokens - required - overheadTokens);
+    const rangeLabel = selected.map(plan => plan.rangeLabel).join(", ");
+    throw Error(`Insufficient net saving for ${rangeLabel}: removed ${removedTokens} tok - summary ${summaryTokens} tok (overhead ${overheadTokens} tok) = ${saving} tok < required ${required} tok; keep summary text <= ${maxTextTokens} tok or pass text:null to delete${retryTrailer}`);
   };
   for (const plan of plans) {
     const { removedTokens, summaryTokens } = plan.observation;
-    // Checkpoints are text-only on every host. Price the final directory,
-    // including any links added when reconciling non-adjacent summaries.
+    // Price the final directory, including links between reconciled summaries.
     plan.saving = removedTokens - summaryTokens;
-    if (!Number.isSafeInteger(plan.price.shadowedTokenCount) || plan.price.shadowedTokenCount <= 0 ||
-        !Number.isSafeInteger(removedTokens) || removedTokens <= 0 || !Number.isSafeInteger(summaryTokens) || summaryTokens <= 0 ||
-        (!plan.override && !transferred.includes(plan) && rejectsSaving([plan]))) {
-      grant.retryStep = outer.seq;
-      throw Error("Insufficient net saving");
-    }
+    const invalidPrice = [plan.price.shadowedTokenCount, removedTokens, summaryTokens]
+      .some(tokens => !Number.isSafeInteger(tokens) || tokens <= 0);
+    if (invalidPrice || (!plan.override && !transferred.includes(plan))) checkSaving([plan], invalidPrice);
   }
-  if (transferred.length && !primary.override && rejectsSaving(transferred)) {
-    grant.retryStep = outer.seq;
-    throw Error("Insufficient net saving");
-  }
+  if (transferred.length && !primary.override) checkSaving(transferred);
   const boundaryError = deletionBoundaryError(grant.decision, [...used]);
   if (boundaryError) {
     grant.retryStep = outer.seq;
@@ -1601,9 +1677,11 @@ async function commit(controller, groups, changes, exec, outer) {
   });
   if (!Number.isSafeInteger(receiptTokens) || receiptTokens < 1) throw Error("Invalid fold receipt price");
   const exchangeTokens = callTokens + receiptTokens;
-  if (grant.bypass && (!Number.isSafeInteger(saved - exchangeTokens) || saved - exchangeTokens < MIN_URGENT_RELIEF)) {
+  const netAfterExchange = saved - exchangeTokens;
+  if (grant.bypass && (!Number.isSafeInteger(netAfterExchange) || netAfterExchange < MIN_URGENT_RELIEF)) {
     grant.retryStep = outer.seq;
-    throw Error("Insufficient net saving after fold exchange");
+    const deficit = MIN_URGENT_RELIEF - netAfterExchange;
+    throw Error(`Insufficient net saving after fold exchange: gross saving ${saved} tok - call+receipt ${exchangeTokens} tok = ${netAfterExchange} tok < required ${MIN_URGENT_RELIEF} tok; shorten summary text by >= ${deficit} tok (or fold a larger listed entry)${retryTrailer}`);
   }
   delete grant.retryStep;
   let beforeMeasured;

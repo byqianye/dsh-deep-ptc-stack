@@ -13,7 +13,7 @@
  * Above 650000, small cuts stop for the host gate.
  */
 import { appendOnlyReason, hasProtectedReplay } from "./penro-route.js";
-import { isLocalEndpointUrl } from "./penro-rates.js";
+import { localTransport } from "./penro-rates.js";
 import { pendingIngressMetrics } from "./penro-ingress.js";
 import { penroContext } from "./penro-fold.js";
 import { POLICY_PRIORS, SessionEstimators } from "./penro-estimators.js";
@@ -618,7 +618,17 @@ function routePressureLimit(agent, engine, request) {
     if (!pressureRouteSelected(agent, route)) return 0;
   } catch { return 0; }
   const window = context.contextWindow;
-  const reserve = route.maxTokens;
+  // DSH 0.4 can omit maxTokens when using defaultMaxTokens. Only turn-end
+  // guards may infer the reserve. Guarded requests must match the header.
+  const controller = !request ? engine.sessionState?.get(session.id)?.penro : undefined;
+  const prepared = controller?.configureOptions
+    && (!controller.session || controller.session.deref() === session)
+    && sameRoute(controller.provider ? controller : controller.configureOptions, route)
+    ? controller.configureOptions
+    : undefined;
+  const preparedReserve = prepared?.reserveTokens ?? prepared?.maxTokens;
+  const reserve = route.maxTokens ??
+    (!request ? (route.reserveTokens ?? preparedReserve ?? (windowPressure ? 0 : undefined)) : undefined);
   if (!matchesPressureBudget(request, route, window, reserve)) return 0;
   if (!Number.isSafeInteger(window) || window <= 0 || !Number.isSafeInteger(reserve) || reserve < 0) return 0;
 
@@ -1550,6 +1560,30 @@ function eventRole(session, seq) {
   return "other";
 }
 
+function singleNotice(session, seq, event) {
+  const data = event.data;
+  const content = data?.content;
+  return !isCheckpoint(session, seq)
+    && data?.role === "user"
+    && typeof data.id === "string" && data.id.length > 0
+    && !Object.hasOwn(event, "source")
+    && exactKeys(data, ["id", "role", "content", "source"])
+    && Array.isArray(content) && content.length === 1
+    && content[0]?.type === "text" && typeof content[0].text === "string"
+    && exactKeys(content[0], ["type", "text"]);
+}
+
+// A desktop activity update is bookkeeping for L3. Keep its exception out of
+// chunk selection, cloud fallback and prefix reordering.
+function genuineFoldUser(session, seq) {
+  if (!classifyUserEvent(session, seq).isGenuineUserBoundary) return false;
+  const event = session.eventAt(seq);
+  const source = event.data?.source;
+  return !(source?.kind === "cua-activity" && source.form === "notice"
+    && source.summary === "Computer use activity update" && exactKeys(source, ["kind", "form", "summary"])
+    && singleNotice(session, seq, event));
+}
+
 // Only the exact progress-rules and Windows Computer Use contracts plus host bookkeeping.
 // Session source metadata does not authenticate producer identity. Unknown/extra metadata
 // stays a boundary; neither body text nor the raw role is used as a substitute. A real
@@ -1560,20 +1594,13 @@ function classifyUserEvent(session, seq) {
   const event = session.eventAt(seq);
   const data = event?.data;
   const source = data?.source;
-  const content = data?.content;
   const isUserMessage = event?.type === "user/message";
   const progressNotice = source?.kind === "progress-rules" && source.form === "notice"
     && source.summary === "过程纪律：要求正文通报" && exactKeys(source, ["kind", "form", "summary"]);
   const workingAnchor = source?.kind === "plugin:windows-computer-use" && source.form === "working-anchor"
     && exactKeys(source, ["kind", "form"]);
-  const pluginNotice = isUserMessage && !isCheckpoint(session, seq) && (progressNotice || workingAnchor)
-    && data?.role === "user"
-    && typeof data.id === "string" && data.id.length > 0
-    && !Object.hasOwn(event, "source")
-    && exactKeys(data, ["id", "role", "content", "source"])
-    && Array.isArray(content) && content.length === 1
-    && content[0]?.type === "text" && typeof content[0].text === "string"
-    && exactKeys(content[0], ["type", "text"]);
+  const pluginNotice = isUserMessage && (progressNotice || workingAnchor)
+    && singleNotice(session, seq, event);
   const hostInjectedNotice = isUserMessage && !pluginNotice && isHostInjectedSource(source);
   const genuineUserBoundary = isUserMessage && !pluginNotice && !hostInjectedNotice;
   return {
@@ -3170,7 +3197,7 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
       });
       const pairing = {
         before: toolPairingBalancedBefore, after: toolPairingBalancedAfter,
-        genuineUser: (session, seq) => classifyUserEvent(session, seq).isGenuineUserBoundary,
+        genuineUser: genuineFoldUser,
         createUserMessage, checkpoint: makeSpineCheckpoint, liveAgent: liveAgentOf, firstStepKind,
         isAgentLoopRequest, markAgentLoopRequest, visibleTodoUpdates, protectedTodoIndex,
       };
@@ -3665,7 +3692,12 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
       state.lastStoppingTurnStartSeq = -1;
       state.lastStoppingTurnEndSeq = -1;
     }
-    if (sameStoppingTurn) {
+    const tail = events.at(-1);
+    const duplicateMeterFailure = Number.isInteger(activeStartSeq) &&
+      state.stoppingMeterFailedStartSeq === activeStartSeq &&
+      (tail?.seq === boundary?.seq ? events.at(-2) : tail)?.seq === state.stoppingMeterFailedTailSeq;
+    state.stoppingMeterFailedStartSeq = state.stoppingMeterFailedTailSeq = undefined;
+    if (sameStoppingTurn || duplicateMeterFailure) {
       state.lastMaintenanceTurnEndSeq = state.turnEndSeq;
       state.lastStoppingTurnStartSeq = -1;
       state.lastStoppingTurnEndSeq = -1;
@@ -3698,6 +3730,19 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
     this.pendingCuts.add(job);
   }
 
+  measureSession(agent, { provider = "", baseURL = "" } = {}) {
+    try {
+      return this.ctx.tokenMeter.measure(agent.session);
+    } catch (error) {
+      if (!provider && !baseURL) {
+        try { ({ provider, baseURL } = this.providerRoute(agent)); } catch {}
+      }
+      const wrapped = new Error(`token-meter (${provider || "unknown"}${baseURL ? "" : ", no baseURL"}): ${error?.message || error}`, { cause: error });
+      wrapped.spineMeterError = true;
+      throw wrapped;
+    }
+  }
+
   async tryMidTurnCut({ agent, signal, turn, step, messages }, revision) {
     if (!currentAgent(this, agent, lifecyclePairing) || !hybridSettings(this.liveConfig).localCut) return false;
     const { session } = agent;
@@ -3725,7 +3770,7 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
     if (charges.length >= MID_TURN_MAX_CUTS || spent >= MID_TURN_REWRITE_LIMIT) return;
     const settings = localCutPolicy(agent, this, state);
     if (settings.preserve) return false;
-    const { totalTokens } = this.ctx.tokenMeter.measure(session);
+    const { totalTokens } = this.measureSession(agent);
     if (totalTokens < settings.pressureStart && state.penro?.defersLocalCut) return false;
     if (budget.after !== null && totalTokens < budget.after + MID_TURN_MIN_GAIN) return;
     if (!(totalTokens >= URGENT_TOKENS && totalTokens >= settings.minTokens &&
@@ -3846,6 +3891,7 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
           maintenanceRetry: true,
           skipCapture: true,
           stoppingTurn,
+          turnStopping: !midTurn,
           observation,
         });
         if (midTurn) {
@@ -4467,8 +4513,6 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
         outcome = true;
         return outcome;
       }
-      const jobs = collectJobs(ev);
-      const calls = indexToolCalls(ev);
       let enteredMaintenance = false;
       let stoodDown = false;
       let cancelled = false;
@@ -4504,7 +4548,7 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
           if (guarded && !guardedPressureFallback(agent, this, state, midTurn)) return;
           const resolved = this.engineFor(agent, ev, undefined, { billing: true });
           const settings = localCutPolicy(agent, this, state, resolved, guarded);
-          let measurement = this.ctx.tokenMeter.measure(agent.session);
+          let measurement = this.measureSession(agent);
           const settleTurnBaseline = () => {
             if (midTurn) return;
             state.turnBase = measurement.totalTokens;
@@ -4559,7 +4603,10 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
           // Cache billing and the local emergency boundary are independent.
           // Reuse the captured log so resumed sessions keep observed cache evidence.
           const local = resolved.engine === "local";
-          const proxy = local && resolved.source === "address" && observedCache(agent.session, ev, this.providerRoute(agent));
+          // Interrupted responses alone cannot establish cache economics for an unknown route (#162).
+          const hosted = resolved.source === "unknown" && !ev.findLast(e => e?.type === "assistant/message")?.data?.interrupted;
+          const proxy = local && (resolved.source === "address" || hosted) &&
+            (!settings.preserve || observedCache(agent.session, ev, this.providerRoute(agent)));
           const cacheEconomicsActive = !local || proxy;
           const urgentLocal = local && last >= URGENT_TOKENS && last > settings.keepRoundTokens;
           const drain = pressure || (local ? urgentLocal || (proxy && projected) : projected || last >= URGENT_TOKENS);
@@ -4589,6 +4636,7 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
             phase: "cut-skip", reason, trigger: midTurn ? "mid-turn" : "turn-end",
             stepEndSeq: options.stepEndSeq ?? reservation?.seq, drain,
           });
+          let jobs, calls;
           let maintenanceFailed = false;
           for (let pass = 0; pass < 8; pass += 1) {
             const measured = measurement;
@@ -4610,6 +4658,10 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
             const diagnostics = {};
             const tables = (state.preset ?? hybridSettings(this.liveConfig).penroPreset) !== "paper-v1"
               ? retainedTables(agent.session, measured, state.penro?.contextWindow) : undefined;
+            // Index the original snapshot only when selecting a span. Later
+            // passes reuse both indexes even as cuts change the live surface.
+            jobs ??= collectJobs(ev);
+            calls ??= indexToolCalls(ev);
             const chunk = selectNewestChunk(agent.session, measured, state.key, {
               midTurn,
               turnEnd,
@@ -4730,7 +4782,7 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
                 }
                 break;
               }
-              measurement = this.ctx.tokenMeter.measure(agent.session);
+              measurement = this.measureSession(agent);
               const after = measurement.totalTokens;
               if (budget) {
                 // Retain the reservation if metering comes in lower.
@@ -4819,6 +4871,10 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
           cancelled = true;
           markObservationCancelled(observation, signal.aborted ? abortReason() : "agent-aborted");
         } else {
+          if (error?.spineMeterError === true && options.turnStopping) {
+            state.stoppingMeterFailedStartSeq = latestTurnStart(ev)?.seq;
+            state.stoppingMeterFailedTailSeq = (ev.at(-1)?.type === "turn/end" ? ev.at(-2) : ev.at(-1))?.seq;
+          }
           setObservationReason(observation, message || "maintenance-error");
         }
         this.ctx.logger?.warn?.(`spine ${midTurn ? "mid-turn" : "after-turn"} skipped: ${message}`);
@@ -4964,6 +5020,14 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
     const messages = [];
     for (const seq of shadowedSeqs) {
       const event = session.eventAt(seq);
+      if (event?.type === "assistant/message") {
+        // A summarize hook may run the host adapter filter even for a local
+        // cut. Keep the original content and its index-aligned source together.
+        const reply = event.data?.message;
+        if (reply?.role !== "assistant" || reply.source?.kind !== "model") return skip("missing-assistant-source");
+        messages.push(reply);
+        continue;
+      }
       if (event?.type === "tool/result") {
         const id = event.data?.message?.toolCallId;
         let raw = id ? (this.permanentRawRefusalFor?.(session, id) || this.rawSeen.get(this.rawKey(session, id))) : null;
@@ -5999,8 +6063,8 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
     const resolved = resolveEngine({ ...route, engineMode });
     // An engine override selects the planner independently of billing.
     // Pass only the local signal so diagnostics never carry endpoint URLs.
-    if (billing && resolved.engine === "cloud" && isLocalEndpointUrl(route.baseURL))
-      return { ...resolved, transport: "local" };
+    const transport = billing && localTransport(route);
+    if (transport) return { ...resolved, transport };
     if (resolved.source !== "unknown") return resolved;
     const cacheObserved = observedCache(agent.session, events, route);
     return cacheObserved ? resolveEngine({ ...route, engineMode, cacheObserved }) : resolved;
@@ -7493,10 +7557,11 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
       error.code = "ESHADOWACCESS";
       throw error;
     }
-    // Local checkpoints promise a readable cut. The general oversize exception
-    // would rotate unrelated backups and publish a file readPrivate rejects.
-    if (required && rotationIO.markPendingCut && Buffer.byteLength(body) > shadowMaxBytes())
-      throw new Error("spine: cut exceeds shadow read limit; leaving the span");
+    // Cut and official checkpoints promise a readable archive. The general
+    // oversize exception would rotate unrelated backups and publish a file
+    // readPrivate rejects, so refuse before any capacity work.
+    if (rotationIO.markPendingCut && Buffer.byteLength(body) > shadowMaxBytes())
+      throw new Error("spine: shadow backup exceeds read limit; leaving the span");
     this.inflightSessionSaves ||= new Map();
     const saveKey = warnKey || DEFAULT_KEY;
     this.inflightSessionSaves.set(saveKey, (this.inflightSessionSaves.get(saveKey) || 0) + 1);

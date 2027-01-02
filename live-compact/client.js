@@ -410,6 +410,14 @@ window.__ModuleLoader__.load({
 
       // Detail reads are user-driven snapshots, separate from the ordinary poll.
       // Failure must never bounce the poll between the header and the full log.
+      // Unconsumed response bodies hold their fetch stream (and its shared-memory pipe) open in the page.
+      async function discardBody(response) {
+        try {
+          if (response.body) await response.body.cancel();
+          else if (typeof response.text === "function") await response.text();
+        } catch { /* An aborted or already-consumed body needs no further cleanup. */ }
+      }
+
       function useInspection(id, selector, revision, deny) {
         const [snapshot, setSnapshot] = useState(null);
         useEffect(() => {
@@ -424,9 +432,12 @@ window.__ModuleLoader__.load({
                 credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" },
                 ...(abort && { signal: abort.signal }),
               });
-              if (!active) return;
-              if (response.status === 401 || response.status === 403) return deny();
-              const value = response.ok && await response.json();
+              if (!response.ok || !active) {
+                await discardBody(response);
+                if (active && (response.status === 401 || response.status === 403)) return deny();
+                return finish({});
+              }
+              const value = await response.json();
               if (!active) return;
               if (sameStatus(value, id) && value.showStatusPill === false) return deny(value);
               finish(sameStatus(value, id) ? value : {});
@@ -588,6 +599,7 @@ window.__ModuleLoader__.load({
               ...(request.controller ? { signal: request.controller.signal } : {}),
             });
             if (!response.ok) {
+              await discardBody(response);
               if (current() && [401, 403].includes(response.status)) {
                 denied.current = id;
                 setData(null);
@@ -885,16 +897,60 @@ window.__ModuleLoader__.load({
       }
 
       const Component = typeof React.memo === "function" ? React.memo(LiveCompactPill) : LiveCompactPill;
+      // DS Bot mounts the composer dock but hides it with CSS. Wait for the
+      // first measurement so even a hidden composer never starts a second poll.
+      const dockState = { composerMounted: false, composerHidden: false, listeners: new Set() };
+      const subscribeDock = listener => {
+        dockState.listeners.add(listener);
+        return () => dockState.listeners.delete(listener);
+      };
+      const setDock = (mounted, hidden) => {
+        if (dockState.composerMounted === mounted && dockState.composerHidden === hidden) return;
+        dockState.composerMounted = mounted;
+        dockState.composerHidden = hidden;
+        for (const listener of dockState.listeners) listener();
+      };
+      function ComposerDockSlot(props) {
+        const probeRef = useRef(null);
+        const visible = React.useSyncExternalStore(subscribeDock, () => dockState.composerMounted && !dockState.composerHidden);
+        React.useLayoutEffect(() => {
+          const measure = () => {
+            const dock = probeRef.current?.closest?.("[data-composer-dock]");
+            setDock(true, !!dock && getComputedStyle(dock).display === "none");
+          };
+          measure();
+          const observer = new MutationObserver(measure);
+          observer.observe(document.head, { childList: true, subtree: true, characterData: true, attributes: true });
+          for (let node = probeRef.current?.parentElement; node; node = node.parentElement)
+            observer.observe(node, { attributes: true, attributeFilter: ["class", "style", "hidden", "data-composer-dock"] });
+          window.addEventListener("resize", measure);
+          return () => {
+            observer.disconnect();
+            window.removeEventListener("resize", measure);
+            setDock(false, false);
+          };
+        }, []);
+        return h(React.Fragment, null, h("span", { hidden: true, ref: probeRef }), visible && h(Component, props));
+      }
+      function InputDockFallback(props) {
+        const visible = React.useSyncExternalStore(subscribeDock, () => dockState.composerMounted && dockState.composerHidden);
+        return visible ? h(Component, props) : null;
+      }
+
       const noop = () => {};
-      const install = () => {
+      const register = (name, id, order, component) => {
         try {
-          const dispose = slots.inject("conversation.composer.dock", () => {
-            const stop = slots.register({ name: "conversation.composer.dock", id: "dsh-live-compact-status", order: 2,
-              locale, label: "Live Compact" }, Component);
+          const dispose = slots.inject(name, () => {
+            const stop = slots.register({ name, id, order, locale, label: "Live Compact" }, component);
             return typeof stop === "function" ? stop : noop;
           });
           return typeof dispose === "function" ? dispose : noop;
         } catch { return noop; }
+      };
+      const install = () => {
+        const composer = register("conversation.composer.dock", "dsh-live-compact-status", 2, ComposerDockSlot);
+        const fallback = register("conversation.input.dock", "dsh-live-compact-status-fallback", 14, InputDockFallback);
+        return () => { fallback(); composer(); };
       };
       // Subscribe to saved configuration, never unsaved form edits. Removing the
       // slot unmounts React, which aborts pending requests and clears the timer.
@@ -918,12 +974,13 @@ window.__ModuleLoader__.load({
     // END GENERATED DOCK
     const NS = "compaction-spine";
     const ROUTES = "statelessResponsesRoutes";
+    const SUMMARY_IDS = ["summarizationProvider", "summarizationModel"];
     // Both plugin surfaces share these fields and one edit session.
     const GROUPS = [
       { id: "basic", keys: ["engineMode", "billingMode", "takeoverPresets", "showStatusPill", "localCut", "appendOnlyReasoningGuard", ROUTES, "firstStepPrefix"] },
       { id: "archive", keys: ["ingressOffload", "ingressMinTokens", "stageFold", "penroUsableWindow", "penroPreset", "activeWorkHysteresis", "foldConservatism"] },
       { id: "limits", keys: ["minTokens", "keepRounds", "chunkMin", "chunkMax", "pointerTokens", "keepRoundTokens", "bigGate", "cooldownMs", "turnEndMinGain"] },
-      { id: "summary", keys: ["thresholdRatio", "headroomTokens", "retainTokens", "compactionRetries", "maxOverflowRetries", "forceCurrentModel"] },
+      { id: "summary", keys: ["thresholdRatio", "headroomTokens", "retainTokens", "compactionRetries", "maxOverflowRetries", ...SUMMARY_IDS, "forceCurrentModel"] },
     ];
     const KEYS = GROUPS.flatMap(group => group.keys);
     const BOOLEAN_DEFAULTS = {
@@ -1014,6 +1071,14 @@ window.__ModuleLoader__.load({
       };
     }
 
+    function summaryField(field) {
+      return {
+        field,
+        format: value => typeof value === "string" ? value : "",
+        parse: text => text.trim() ? { kind: "set", value: text.trim() } : { kind: "clear" },
+      };
+    }
+
     function numberField(name) {
       const field = settingsNumberField(name);
       return {
@@ -1063,7 +1128,9 @@ window.__ModuleLoader__.load({
       retainTokens: [["大压缩保留量", "默认保留 8,192 token。"], ["Tokens to retain", "Keep 8,192 tokens by default."]],
       compactionRetries: [["摘要校验重试", "0.2 / 0.3 单独生效。0.4 作为兼容项，以 maxOverflowRetries 为先。"], ["Summary validation retries", "Independent on 0.2 / 0.3. On 0.4 this is an alias and maxOverflowRetries takes precedence."]],
       maxOverflowRetries: [["上下文溢出重试", "0.2 / 0.3 与摘要校验重试分别生效。0.4 使用此原生字段，默认 1。"], ["Maximum overflow retries", "Independent of summary validation retries on 0.2 / 0.3. Native on 0.4, with a default of 1."]],
-      forceCurrentModel: [["大压缩使用当前模型", "开启后替代专用摘要模型，历史内容会发给当前模型的服务商。"], ["Use the current model for compaction", "Overrides the dedicated summary model and sends history to the selected provider."]],
+      summarizationProvider: [["摘要服务商 ID", "与摘要模型 ID 一起填写。两项都留空时默认使用当前会话模型。"], ["Summary provider ID", "Enter this with the summary model ID. Leave both blank to use the current session model by default."]],
+      summarizationModel: [["摘要模型 ID", "填写该服务商下用于大压缩的模型 ID。摘要所需的历史会发给该服务商。"], ["Summary model ID", "Enter the provider’s model ID for compaction. This provider receives the history to summarize."]],
+      forceCurrentModel: [["大压缩使用当前模型", "开启后忽略摘要服务商 ID 和摘要模型 ID，历史会发给当前模型的服务商。按模型配置的 modelPolicies 请在 cordis.patch.yml 中设置。"], ["Use the current model for compaction", "Overrides the summary provider and model IDs and sends history to the current provider. Configure per-model policies (modelPolicies) in cordis.patch.yml."]],
     };
     // The two older labels remain searchable. Display and save one field.
     const PREFIX_ALIASES = [...COPY.firstStepPrefix.map(([label]) => label),
@@ -1097,6 +1164,7 @@ window.__ModuleLoader__.load({
       groupError: "有设置需要修正", moreInfo: "策略详情", cutsOff: "本地小切已关闭。这些参数将在重新开启后使用。",
       modeHybridShort: "三层融合", modePenroShort: "Pure Penro", modeIngressShort: "仅入站归档", modeCustomShort: "自定义组合",
       save: "保存", saving: "保存中…",
+      summaryPairInvalid: "请同时填写摘要服务商 ID 和摘要模型 ID，或同时留空。",
       integerInvalid: "请输入不小于 {min} 的安全整数，留空清除覆盖。", ratioInvalid: "请输入大于 0 且小于 1 的数字，留空清除覆盖。",
       selectionInvalid: "请选择有效选项。自定义倍率必须为大于 0 的有限数字。",
       unavailable: "当前配置不可写", saveFailed: "保存失败，修改已保留，请检查后重试。",
@@ -1125,6 +1193,7 @@ window.__ModuleLoader__.load({
       groupError: "Check the highlighted settings", moreInfo: "Policy details", cutsOff: "Local cuts are off. These limits apply when you turn them back on.",
       modeHybridShort: "3-layer fusion", modePenroShort: "Pure Penro", modeIngressShort: "Ingress only", modeCustomShort: "Custom",
       save: "Save", saving: "Saving…",
+      summaryPairInvalid: "Enter both summary provider and model IDs, or leave both blank.",
       integerInvalid: "Enter a safe whole number of at least {min}. Leave blank to clear the override.", ratioInvalid: "Enter a number greater than 0 and less than 1. Leave blank to clear the override.",
       selectionInvalid: "Choose a valid option. A custom multiplier must be a finite number greater than 0.",
       unavailable: "Configuration is not writable", saveFailed: "Save failed. Your edits have been kept.",
@@ -1522,6 +1591,10 @@ window.__ModuleLoader__.load({
           disabled: !state.writable || state.saving, resetLabel: t("reset"), ...state[name],
           onEdit: text => props.edit(name, text), onReset: () => props.resetField(name),
         };
+        if (SUMMARY_IDS.includes(name)) return h(SettingsValueField, {
+          ...common, key: name, numeric: false, placeholder: t("automatic"),
+          overriddenLabel: t("overridden"), invalidLabel: t("summaryPairInvalid"),
+        });
         if (name === ROUTES) return h(SettingsRoutesField, {
           ...common, key: name, t, numeric: false, open: routesOpen, setOpen: setRoutesOpen,
           inherited: state.inherited[name], saved: state.savedSelections[name],
@@ -1661,7 +1734,8 @@ window.__ModuleLoader__.load({
           }
           return [];
         }
-        const specs = KEYS.map(name => name === ROUTES || Object.hasOwn(SELECT_DEFAULTS, name) ? selectionField(scope, name) : numberField(name));
+        const specs = KEYS.map(name => SUMMARY_IDS.includes(name) ? summaryField(name)
+          : name === ROUTES || Object.hasOwn(SELECT_DEFAULTS, name) ? selectionField(scope, name) : numberField(name));
         const model = new SettingsFormModel(scope, specs);
         const store = model.bind(() => {
           const fields = Object.fromEntries(KEYS.map(name => [name, model.field(name)]));
@@ -1678,15 +1752,26 @@ window.__ModuleLoader__.load({
           const mode = local && ingress && fold ? "modeHybrid" : !local && ingress && fold ? "modePenro" : !local && ingress && !fold ? "modeIngress" : "modeCustom";
           const savedSelections = Object.fromEntries(Object.keys(inherited).map(name => [name, snapshot.user?.[name]]));
           const shell = model.shell();
+          // Validate the pair on every draft projection, including the untouched partner.
+          const incomplete = SUMMARY_IDS.filter(name => fields[name].text.trim()).length === 1;
+          if (incomplete) {
+            for (const name of SUMMARY_IDS) fields[name] = { ...fields[name], invalid: true };
+          }
           const changed = shell.dirty ? specs.filter(({ field, format }) => {
             const draft = fields[field];
             return draft.invalid || (draft.overridden
               ? draft.text !== format(snapshot.value?.[field])
               : Object.hasOwn(snapshot.user ?? {}, field));
           }).map(spec => spec.field) : [];
-          return { ...shell, ...fields, inherited, savedSelections, changed,
+          return { ...shell, invalid: shell.invalid || incomplete, ...fields, inherited, savedSelections, changed,
             preview: { mode, local, ingress, fold, engineMode: effective("engineMode"), appendOnlyReasoningGuard: effective("appendOnlyReasoningGuard") } };
         });
+        const actions = model.actions();
+        const resetField = name => {
+          if (SUMMARY_IDS.includes(name)) SUMMARY_IDS.forEach(id => actions.resetField(id));
+          else actions.resetField(name);
+        };
+        const save = () => { if (!store.getSnapshot().invalid) return actions.save(); };
         ctx.effect(() => () => model.dispose(), "live-compact: form subscription");
         // Register independently so hosts without a bundle slot keep the component page.
         for (const [name, key] of [
@@ -1696,7 +1781,7 @@ window.__ModuleLoader__.load({
           ctx.effect(() => ctx.configForms.whileServed([NS], () =>
             ctx.slots.inject(name, () => ctx.slots.register({
               name, key, locale: "liveCompact",
-              inject: () => ({ hooks: { liveCompact: store }, ...model.actions(), loadPresets }),
+              inject: () => ({ hooks: { liveCompact: store }, ...actions, save, resetField, loadPresets }),
             }, SettingsPage))), "live-compact: " + name);
         }
       },

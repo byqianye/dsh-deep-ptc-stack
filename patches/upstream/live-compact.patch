@@ -1,17 +1,16 @@
 diff --git a/live-compact/gate.js b/live-compact/gate.js
-index 64e2ee57552db7d68c5886da2654561267f27e44..c87ff8a3e5d5d39b397cbe7e946424ab36b95697 100644
+index 3bca259d1c328dbc035d958a2adb69cbd6f8639a..e819523b3b71d1253736628464a3ae0d0d146760 100644
 --- a/live-compact/gate.js
 +++ b/live-compact/gate.js
-@@ -1 +1,2 @@
--import { createRequire } from "node:module";
+@@ -0,0 +1,2 @@
 +import { statSync } from "node:fs";
 +import { fileURLToPath } from "node:url";
-@@ -6 +7,3 @@ import { peerEngineProfile, presetEngineAdapters, profileAcceptsTakeover } from
+@@ -7 +9,3 @@ import { peerEngineProfile, presetEngineAdapters, profileAcceptsTakeover } from
 -const OURS = "dsh-live-compact";
 +// 融合版：引擎随主包发布，preset 行与官方预设接管都引用主包的子路径导出。
 +const OURS = "dsh-deep-ptc-stack/live-compact";
 +const SELF_SHELL = fileURLToPath(new URL("./shell.js", import.meta.url));
-@@ -67,10 +70,5 @@ export function warnCompactionStandDown(ctx, logger = contextProperty(ctx, "logg
+@@ -134,10 +138,5 @@ export function warnCompactionStandDown(ctx, logger = contextProperty(ctx, "logg
 -const require = createRequire(import.meta.url);
 -
 -export function packageLoadable(load = (name) => require(name)) {
@@ -27,23 +26,23 @@ index 64e2ee57552db7d68c5886da2654561267f27e44..c87ff8a3e5d5d39b397cbe7e946424ab
 +  // 会遮住父包作用域，原生 require.resolve(OURS) 在这里解析不到父包的自引用；改为直接检查
 +  // 同目录的 shell.js 是否存在。宿主加载 preset 行时由宿主模块路由解析 OURS 这个子路径导出。
 +  if (typeof load === "function") {
-@@ -78 +76 @@ export function packageLoadable(load = (name) => require(name)) {
+@@ -145 +144 @@ export function packageLoadable(load = (name) => require(name)) {
 -      require.resolve(OURS);
 +      load(OURS);
-@@ -81 +79,5 @@ export function packageLoadable(load = (name) => require(name)) {
+@@ -148 +147,5 @@ export function packageLoadable(load = (name) => require(name)) {
 -      return false;
 +      try {
 +        return typeof load.resolve === "function" ? Boolean(load.resolve(OURS)) : false;
 +      } catch {
 +        return false;
 +      }
-@@ -83,0 +86,5 @@ export function packageLoadable(load = (name) => require(name)) {
+@@ -150,0 +154,5 @@ export function packageLoadable(load = (name) => require(name)) {
 +  try {
 +    return statSync(SELF_SHELL).isFile();
 +  } catch {
 +    return false;
 +  }
-@@ -97,14 +104,9 @@ function takeoverSelected(config, entry, selector) {
+@@ -164,14 +172,9 @@ function takeoverSelected(config, entry, selector) {
 -  if (typeof selector === "boolean") return selector;
 -  if (!Array.isArray(selector)) return Boolean(selector);
 -  if (Array.isArray(config)) {
@@ -67,47 +66,47 @@ index 64e2ee57552db7d68c5886da2654561267f27e44..c87ff8a3e5d5d39b397cbe7e946424ab
 +  if (selector === true) return true;
 +  const canonical = id.replace(/^preset-/u, "");
 +  return Array.isArray(selector) && (selector.includes(canonical) || selector.includes("preset-" + canonical));
-@@ -546 +548 @@ export function installPresetGate(ctx, config = {}, { legacy = false, deferCommi
+@@ -691 +694 @@ export function installPresetGate(ctx, config = {}, { legacy = false, deferCommi
 -      if (!id && mounting && Array.isArray(enabled())) continue;
 +      if (!id && mounting) continue;
-@@ -571,2 +573,2 @@ export function installPresetGate(ctx, config = {}, { legacy = false, deferCommi
+@@ -724,2 +727,2 @@ export function installPresetGate(ctx, config = {}, { legacy = false, deferCommi
 -          if (success) ctx.logger?.info?.(`spine: 已接管已挂载预设 ${label}，压缩引擎 dsh-live-compact。`);
 -          else ctx.logger?.warn?.(`spine: 本会话未接管预设 ${label}，请检查 dsh-live-compact 加载和激活状态。`);
 +          if (success) ctx.logger?.info?.(`spine: 已接管已挂载预设 ${label}，压缩引擎 ${OURS}。`);
 +          else ctx.logger?.warn?.(`spine: 本会话未接管预设 ${label}，请检查 ${OURS} 加载和激活状态。`);
-@@ -594 +596 @@ export function installPresetGate(ctx, config = {}, { legacy = false, deferCommi
+@@ -748 +751 @@ export function installPresetGate(ctx, config = {}, { legacy = false, deferCommi
 -    if (isolatedGroup(entry) && !mounted && Array.isArray(selector) && afterRegistration()) return resolved;
 +    if (isolatedGroup(entry) && !mounted && afterRegistration()) return resolved;
 diff --git a/live-compact/index.js b/live-compact/index.js
-index 94c957bd14ece2eb3aa117fdc65fef9290814cfe..359c3af3180848298d023f2681b60bcac800aa21 100644
+index a972ab7732e91b3d0c49925b31db9e147f09967f..d4a4373d9fdc42647cc0ab7fa27b1e7b963464c1 100644
 --- a/live-compact/index.js
 +++ b/live-compact/index.js
-@@ -3211 +3211,2 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+@@ -3238 +3238,2 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
 -          if (this.standDown?.() || !this.ownsSession(session)) {
 +          const agent = this.hostService("agents")?.get?.(session.id) ?? liveAgentOf(state);
 +          if (!owns(this, agent)) {
-@@ -3254,2 +3255 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+@@ -3281,2 +3282 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
 -                if (paused(state) || this.disposed || !hybridSettings(this.liveConfig).localCut || this.standDown?.()) return;
 -                if (!this.ownsSession(session)) return;
 +                if (paused(state) || !owns(this, agent) || !hybridSettings(this.liveConfig).localCut) return;
-@@ -3283 +3283 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+@@ -3310 +3310 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
 -        if (!ownsProvider(this, agent) || this.standDown?.()) return;
 +        if (!owns(this, agent)) return;
-@@ -3294,2 +3294 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+@@ -3321,2 +3321 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
 -        if (status !== "idle" || !ownsAutomatic(this, agent) || !hybridSettings(this.liveConfig).localCut) return;
 -        if (this.standDown?.()) return;
 +        if (status !== "idle" || !owns(this, agent) || !hybridSettings(this.liveConfig).localCut) return;
-@@ -3342 +3341,2 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+@@ -3369 +3368,2 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
 -        if (ownsAutomatic(this, agent)) await this.runTurnStoppingMaintenance(agent, signal, turn);
 +        if (!owns(this, agent)) return;
 +        await this.runTurnStoppingMaintenance(agent, signal, turn);
-@@ -5454 +5454 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+@@ -5518 +5518 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
 -    if (!ownsAutomatic(this, agent) || this.standDown?.()) return null;
 +    if (!owns(this, agent)) return null;
-@@ -5804 +5804 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+@@ -5868 +5868 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
 -    if (!ownsAutomatic(this, agent) || this.standDown?.()) return null;
 +    if (!owns(this, agent)) return null;
-@@ -5914 +5914 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
+@@ -5978 +5978 @@ export default class SpineCompactionEngine extends BasicCompactionEngine {
 -    if (!ownsCompaction(this, agent, agent.session)) return null;
 +    if (!owns(this, agent)) return null;
 diff --git a/live-compact/penro-host.js b/live-compact/penro-host.js
