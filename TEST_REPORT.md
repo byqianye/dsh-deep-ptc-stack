@@ -1,5 +1,21 @@
 # Deep PTC test report
 
+## 3.0.5 · 2027-01-02 · Deep PTC 3.9.0, pstack 1.0.4 and Live Compact 1.4.4
+
+Linux x86_64 · Node.js 26.15.1 · npm 12.2.3. The update locks Deep PTC `v3.9.0` at `ffd9197af68a40f91602b71979c7c3e46b8f194a`, pstack `v1.0.4` at `eeeed4acaf1d6b6cf4680b48c3d1510f659b8a68`, and Live Compact `v1.4.4` at `d746c7832cc1dbfbee30de8cde146fc4d8575c38`.
+
+| Check | Result |
+| --- | --- |
+| `node scripts/upstream.mjs verify --sources …` | Passed for all three exact upstream pins, local patches and file fingerprints. |
+| `npm run check` | Passed the rebuilt client bundle, live-update, contract snapshot and preset checks. |
+| `npm test` | 891 tests, 889 passed, 2 skipped, 0 failed. Skips are Windows WPF-only cases. |
+| TUI manifest and tests | `npm run check:tui` passed; `npm run test:tui` passed 14/14. |
+| `npm run prepublish:check` | Passed including the advisor loader's nested package boundary and the 69 pstack skill directories. |
+| `npm run check:release` | Passed. It verified the packed archive and both DSH `0.3.0-rc.3` and `0.3.0-rc.4` host matrices with 10 isolated profile scenarios each. The Live Compact Worker ingress and archive-read smoke also passed under Node's Worker eval bootstrap. |
+| `git diff --check` | Passed. |
+
+The release matrix uses local recording-model host fixtures. It does not verify an interactive Desktop session or live provider request. The optional Deep PTC advisor peer requires DSH 0.4 prerelease auxiliary-model support, which is outside the rc.3/rc.4 release matrix and was not available on the installed Desktop during this run.
+
 ## 3.0.4 · 2026-12-29 · Deep PTC 3.7.0, pstack 1.0.3 and Live Compact 1.3.5
 
 Linux x86_64 · Node.js 26.15.1 · npm 12.2.3. The worktree locks Deep PTC 3.7.0 at 1b78b31ee055f9cde9ae7e270f1bf1b3664f2347, pstack 1.0.3 at 7a08148e166b5a0f1596f831bfb7aa66234489c5, and Live Compact 1.3.5 at 4f818bae75e5a69435904fe2431507a7aa6a8213.
