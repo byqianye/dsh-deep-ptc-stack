@@ -1,5 +1,5 @@
 diff --git a/cordis.patch.yml b/cordis.patch.yml
-index 4ce957eca268a990ed6c80864800dc9fc3378fe8..48cc8b8c3c91e2a28fade7933ac494c47991603d 100644
+index 0e61068b82025041b1fe471a7b401c8c11377daa..036b3a656a397e2cccefcd10c0a87ea50c9e6bad 100644
 --- a/cordis.patch.yml
 +++ b/cordis.patch.yml
 @@ -1 +1,25 @@
@@ -41,6 +41,29 @@ index 4ce957eca268a990ed6c80864800dc9fc3378fe8..48cc8b8c3c91e2a28fade7933ac494c4
 +        presetId: deep-ptc-stack
 +        fallbackId: standard
 +
+@@ -9 +44 @@
+-      name: dsh-deep-ptc-stack/advisor-slot
++      name: "./lib/advisor-slot/index.mjs"
+diff --git a/lib/advisor-slot/index.mjs b/lib/advisor-slot/index.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f1de089a8ffb48ce16f0a4c4c81658a751b7160d
+--- /dev/null
++++ b/lib/advisor-slot/index.mjs
+@@ -0,0 +1,2 @@
++// A separate package boundary keeps this loader row out of the browser client manifest.
++export * from '../tasks/advisor-slot.mjs';
+diff --git a/lib/advisor-slot/package.json b/lib/advisor-slot/package.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..447692740e7ef5d179f3b1e7dcbfbe8690e2070e
+--- /dev/null
++++ b/lib/advisor-slot/package.json
+@@ -0,0 +1,6 @@
++{
++  "name": "dsh-deep-ptc-stack-advisor-slot",
++  "version": "0.0.0",
++  "private": true,
++  "type": "module"
++}
 diff --git a/lib/core/lifecycle.mjs b/lib/core/lifecycle.mjs
 index 674b97c687078697cc1dbdd764276e724276dd2d..6bdf9abe029d494ce42e7fb977bb994489bd3151 100644
 --- a/lib/core/lifecycle.mjs
@@ -648,14 +671,14 @@ index 0000000000000000000000000000000000000000..ac34c7f55c140c73007fa6a3f8f1d277
 +  return { changed: true, reason: 'pointer-cleared', from: presetId, to: fallbackId }
 +}
 diff --git a/lib/index.mjs b/lib/index.mjs
-index bf09a01eb9f8a3836a1fc30ea816c36e25c90716..3568e6856d379d8ea91337bd71550940d6c2d889 100644
+index 0785ff8d57ad3c8173e8b4abff6937802d388586..1f20567a5f97148461c70912cc934d2ae156315a 100644
 --- a/lib/index.mjs
 +++ b/lib/index.mjs
-@@ -75,2 +75 @@ export const Config = z.object({
+@@ -76,2 +76 @@ export const Config = z.object({
 -  // No default: a profile that turned the old task brief off keeps the task system off until the user
 -  // turns it on (features.mjs reads `taskBrief` while this is unset).
 +  // Preserve the earlier taskBrief setting for migration; taskSystem is its current control.
-@@ -78,0 +78,2 @@ export const Config = z.object({
+@@ -80,0 +80,2 @@ export const Config = z.object({
 +  liveCompact: z.boolean().default(true).volatile(),
 +  pstackSkills: z.boolean().default(true).volatile(),
 diff --git a/lib/interaction/ledger.mjs b/lib/interaction/ledger.mjs
@@ -686,13 +709,6 @@ index afaf66f85396353facc40ac7b7a3f31a738ea07b..3921f1e6495bdb121c5e5399424f1d2c
 -    }
 -    if ($handle -eq [IntPtr]::Zero) {
 +    } else {
-diff --git a/lib/preset/base-snapshot.json b/lib/preset/base-snapshot.json
-index b729348b2b6139e6404114ac2ca123157bf05251..7d0fa7a969c8fdc34364afd6d81f6c713a67bc91 100644
---- a/lib/preset/base-snapshot.json
-+++ b/lib/preset/base-snapshot.json
-@@ -3 +3 @@
--  "verifiedUpstream": "0.4.0-rc.1",
-+  "verifiedUpstream": "0.4.0-rc.2",
 diff --git a/lib/preset/freshness.mjs b/lib/preset/freshness.mjs
 index 9167d736965807e873ca12519d670f9440cb2422..e0618f677b7665ee56a51092c2821ca863c562cc 100644
 --- a/lib/preset/freshness.mjs
@@ -2377,41 +2393,41 @@ index 52c563af689ff613cfcda7466e2dc33e0e857d84..53a4d60ed09d7b6e481f0aed13e14bee
 -    if (preset !== 'deep-ptc' || !sessionId || current !== sessionId ||
 +    if (preset !== 'deep-ptc-stack' || !sessionId || current !== sessionId ||
 diff --git a/src/client/conversation-cards.js b/src/client/conversation-cards.js
-index 739db47111ea91bb64ea18e52a34e7a39529c685..26443fe620e39016712c25a99905d4fffb424eaf 100644
+index 0aebf62df921ed309cd0f19b362efe2d44f4e2c3..c4f83cffbf9bf6ffa2d3ee696611216a48f20637 100644
 --- a/src/client/conversation-cards.js
 +++ b/src/client/conversation-cards.js
-@@ -525 +525,4 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
+@@ -527 +527,4 @@ export function createConversationCards({ QuestionDiscussion, lifecycle, React,
 -    const latest = latestVersions(state);
 +    const versions = state.versions ?? [];
 +    const ledger = Object.create(state);
 +    Object.defineProperty(ledger, 'versions', { value: versions });
 +    const latest = latestVersions(ledger);
-@@ -528 +531 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
+@@ -530 +533 @@ export function createConversationCards({ QuestionDiscussion, lifecycle, React,
 -    for (const row of state.versions ?? []) {
 +    for (const row of versions) {
-@@ -532 +535 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
+@@ -534 +537 @@ export function createConversationCards({ QuestionDiscussion, lifecycle, React,
 -      const reason = archivedReason(state, row, latest);
 +      const reason = archivedReason(ledger, row, latest);
-@@ -535 +538 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
+@@ -537 +540 @@ export function createConversationCards({ QuestionDiscussion, lifecycle, React,
 -    const index = { anchors, archived, waiting: waiting(state), cleaned: new Set() };
 +    const index = { versions, anchors, archived, waiting: waiting(ledger), cleaned: new Set() };
-@@ -556 +559,2 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
+@@ -558 +561,2 @@ export function createConversationCards({ QuestionDiscussion, lifecycle, React,
 -    const index = useLedgerIndex(useProjection('deepPtcCards'), sessionId);
 +    const state = useProjection('deepPtcCards');
 +    const index = useLedgerIndex(state, sessionId);
-@@ -557,0 +562 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
+@@ -559,0 +564 @@ export function createConversationCards({ QuestionDiscussion, lifecycle, React,
 +    const versions = index?.versions ?? [];
-@@ -561 +566,2 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
+@@ -563 +568,2 @@ export function createConversationCards({ QuestionDiscussion, lifecycle, React,
 -    const keys = mine.filter(version => needsDecision(version) && !index.archived.has(version))
 +    const archivedFor = version => index?.archived.get(version);
 +    const keys = mine.filter(version => needsDecision(version) && !archivedFor(version))
-@@ -563,0 +570,5 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
+@@ -565,0 +572,5 @@ export function createConversationCards({ QuestionDiscussion, lifecycle, React,
 +    React.useEffect(() => {
 +      if (!state || !index) return;
 +      const active = new Set(versions.filter(version => needsDecision(version) && !archivedFor(version)).map(versionKey));
 +      cardDrafts.reconcilePending(sessionId, active);
 +    }, [sessionId, state, index]);
-@@ -582,6 +593,2 @@ export function createConversationCards({ lifecycle, React, h, tf, commandError,
+@@ -584,6 +595,2 @@ export function createConversationCards({ QuestionDiscussion, lifecycle, React,
 -      if (!cardDrafts.begin(id)) return { ok: false, error: { message: 'unavailable' } };
 -      let result;
 -      try { result = await run(version.id, action, { rev: version.rev, ...extra }); }
@@ -2442,7 +2458,7 @@ index 4a344f11840e952be89cd5785a6828285a832ccd..b7c396c54cf10186c6d4a0cc742a50a2
 -    const active=preset==='deep-ptc' && !task?.side && !task?.delegated && features.effective('deepGroup');
 +    const active=preset==='deep-ptc-stack' && !task?.side && !task?.delegated && features.effective('deepGroup');
 diff --git a/src/client/index.js b/src/client/index.js
-index a4842a95ffbd28755e5336978504ba591df3f9ac..2e33e5c118cdd400c21a7b7dc63efc4b3aca1517 100644
+index 64b9684ca6d929a5dd979d81d2f2134a7e9294ad..b75e385473d747c3fb152903589e8205f4874794 100644
 --- a/src/client/index.js
 +++ b/src/client/index.js
 @@ -141 +141 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
@@ -2465,40 +2481,40 @@ index a4842a95ffbd28755e5336978504ba591df3f9ac..2e33e5c118cdd400c21a7b7dc63efc4b
 +      cardDrafts.finishPending(draftKey);
 +      throw error;
 +    }
-@@ -317 +325 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -319 +327 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -  const TAB_KIND = 'deep-ptc';
 +  const TAB_KIND = 'deep-ptc-stack';
-@@ -323 +331 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -325 +333 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -  const { ModelPanel, ModelHeader, legacy } = createModelConsole({ React,h,tf,ReactDOM,HOST,projectionValue,useFeatures,openSubagent,openConversationTab,commandError,DeepGroupHeaderButton,GROUP_STORE });
 +  const { ModelPanel, ModelHeader, legacy } = createModelConsole({ React, h, tf, ReactDOM, HOST, projectionValue, useFeatures, openSubagent, openConversationTab, commandError, DeepGroupHeaderButton, GROUP_STORE });
-@@ -329,0 +338,3 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -331,0 +340,3 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 +  // @client live-compact-settings
 +  const { LiveCompactSettings, dictionaries: liveCompactDictionaries, defaultNamespace: LIVE_COMPACT_NS } = createLiveCompactSettings({ React, h });
 +
-@@ -349 +360 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -351 +362 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -    useCardPresence(!preset || preset === 'deep-ptc' ? sessionId : undefined);
 +    useCardPresence(!preset || preset === 'deep-ptc-stack' ? sessionId : undefined);
-@@ -395 +406 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -397 +408 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -    const t = ctx.locale.bind('deep-ptc');
 +    const t = ctx.locale.bind('deep-ptc-stack');
-@@ -411 +422,3 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -413 +424,3 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -    ctx.effect(() => ctx.locale.register('deep-ptc', dictionaries));
 +    Object.assign(dictionaries.zh, liveCompactDictionaries.zh);
 +    Object.assign(dictionaries.en, liveCompactDictionaries.en);
 +    ctx.effect(() => ctx.locale.register('deep-ptc-stack', dictionaries));
-@@ -421 +434 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -423 +436 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -        setting: key => formValue(ctx.configForms.get(NS), key), deep: id => SESSIONS.map.get(id)?.preset === 'deep-ptc' }));
 +        setting: key => formValue(ctx.configForms.get(NS), key), deep: id => SESSIONS.map.get(id)?.preset === 'deep-ptc-stack' }));
-@@ -443 +456 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -445 +458 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -          name: 'plugins.item', id: 'deep-ptc', order: 41,
 +          name: 'plugins.item', id: 'deep-ptc-stack', order: 41,
-@@ -448 +461 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -450 +463 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -          name: 'settings.section', id: 'deep-ptc', order: 24,
 +          name: 'settings.section', id: 'deep-ptc-stack', order: 24,
-@@ -454 +467 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -456 +469 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -          name: 'settings.section.icon', id: 'deep-ptc',
 +          name: 'settings.section.icon', id: 'deep-ptc-stack',
-@@ -458,0 +472,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -460,0 +474,7 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 +    try {
 +      const liveForm = ctx.configForms.get(LIVE_COMPACT_NS);
 +      ctx.effect(() => ctx.configForms.whileServed([LIVE_COMPACT_NS], () => ctx.slots.inject('settings.section', () => ctx.slots.register({
@@ -2506,22 +2522,22 @@ index a4842a95ffbd28755e5336978504ba591df3f9ac..2e33e5c118cdd400c21a7b7dc63efc4b
 +        label: () => t('lc_title'), locale: 'deep-ptc-stack',
 +      }, props => h(LocalizedSlot, { ...props, component: props => h(LiveCompactSettings, { ...props, form: liveForm }) })))), `${PLUGIN}: live compact settings`);
 +    } catch {}
-@@ -559 +579 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -563 +583 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -      // Only an explicit legacy session opt-in can mount one of the old chat tabs.
 +      // Dynamic CLI chat tabs (Codex 对话 / Claude 对话 / Antigravity 对话) next to 对话 / 轨迹 / 统计 / 特点卡片.
-@@ -565 +585 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -569 +589 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -            const deepOn = current?.preset === 'deep-ptc' && formValue(form, 'deepGroup') !== false;
 +            const deepOn = current?.preset === 'deep-ptc-stack' && formValue(form, 'deepGroup') !== false;
-@@ -591 +611 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -596 +616 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -            const wanted = current?.preset === 'deep-ptc' && formValue(form, 'deepGroup') !== false;
 +            const wanted = current?.preset === 'deep-ptc-stack' && formValue(form, 'deepGroup') !== false;
-@@ -622 +642 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -627 +647 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -            const wanted = SESSIONS.current()?.preset === 'deep-ptc' && formValue(form, 'projectCards') !== false;
 +            const wanted = SESSIONS.current()?.preset === 'deep-ptc-stack' && formValue(form, 'projectCards') !== false;
-@@ -652 +672 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -657 +677 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -          const run = (id, input) => child.remote.commands.execute(id, '/deep-ptc-group ' + JSON.stringify({ ...input, sessionId:id }), []);
 +          const run = (id, input) => child.remote.commands.execute(id, '/deep-ptc-group ' + JSON.stringify({ ...input, sessionId: id }), []);
-@@ -656,4 +676,4 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
+@@ -661,4 +681,4 @@ window.__ModuleLoader__.load({ id: 'dsh-deep-ptc-stack', factory: require => {
 -        optional(child.slots, { name:'conversation.session.panel.section', id:'deep-ptc-stackls', order:3,
 -          locale:'deep-ptc-stack', label:()=>t('groupTitle') },
 -          props => h(Boundary,null,h(LocalizedSlot,{ ...props, form, component:ModelPanel })));
@@ -2739,12 +2755,12 @@ index c6ce2a20dea8be6476588c16468006788dfc460f..8582e7b75fb1f757c04e0a62153532ab
 -    if (preset !== 'deep-ptc' || delegated) return null;
 +    if (preset !== 'deep-ptc-stack' || delegated) return null;
 diff --git a/src/client/task-panel.js b/src/client/task-panel.js
-index 81085264135c37f39d020690303ce9eed1279e70..4996c28c7d97188af752436ad8c9303172188b8f 100644
+index 690cb8bac495a2e90569c0c2583e985a81ebda08..98adab1eeb9dc8f457bc302d350bd53fd2e0edf6 100644
 --- a/src/client/task-panel.js
 +++ b/src/client/task-panel.js
-@@ -210 +210 @@ export function createTaskPanel({ React, h, tf, projectionValue, useFeatures, It
+@@ -212 +212 @@ export function createTaskPanel({ Editor, React, h, tf, projectionValue, useFeat
 -    if (preset && preset !== 'deep-ptc') return null;
 +    if (preset && preset !== 'deep-ptc-stack') return null;
-@@ -263 +263 @@ export function createTaskPanel({ React, h, tf, projectionValue, useFeatures, It
+@@ -275 +275 @@ export function createTaskPanel({ Editor, React, h, tf, projectionValue, useFeat
 -    if (preset !== 'deep-ptc' || !features.effective('taskSystem') || exec.isSide) return null;
 +    if (preset !== 'deep-ptc-stack' || !features.effective('taskSystem') || exec.isSide) return null;

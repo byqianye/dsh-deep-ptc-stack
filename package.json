@@ -169,7 +169,8 @@
     "@deepseek-ai/dsh-compaction": ">=0.3.0-rc.2",
     "@deepseek-ai/dsh-compaction-basic": ">=0.3.0-rc.2",
     "react": ">=18",
-    "@deepseek-ai/dsh-sandbox-policy": ">=0.3.0-rc.1"
+    "@deepseek-ai/dsh-sandbox-policy": ">=0.3.0-rc.1",
+    "@deepseek-ai/dsh-auxiliary-model": ">=0.4.0-rc.1"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/schemastery": {
@@ -227,6 +228,9 @@
       "optional": true
     },
     "@deepseek-ai/dsh-sandbox-policy": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-auxiliary-model": {
       "optional": true
     }
   },
